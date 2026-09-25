@@ -9,10 +9,27 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { ArrowLeft, KeyRound, Bell, Trash2, ShieldAlert, Save, CalendarCheck, CalendarX, Loader2, Link2, Target } from "lucide-react";
+import {
+  ArrowLeft,
+  KeyRound,
+  Bell,
+  Trash2,
+  ShieldAlert,
+  Save,
+  CalendarCheck,
+  CalendarX,
+  Loader2,
+  Link2,
+  Target,
+} from "lucide-react";
 import { apiRequest, ApiError, errorMessage } from "@/lib/api";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
 import { studentApi } from "@/lib/student-api";
@@ -76,21 +93,43 @@ function ProfileSettings() {
       return;
     }
     try {
-      await apiRequest("/profile/password", { method: "PUT", body: { current_password: currentPassword, password: newPassword, password_confirmation: confirmPassword } });
-      setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+      await apiRequest("/profile/password", {
+        method: "PUT",
+        body: {
+          current_password: currentPassword,
+          password: newPassword,
+          password_confirmation: confirmPassword,
+        },
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
       toast.success(s.passwordUpdated);
-    } catch (cause) { toast.error(cause instanceof ApiError ? cause.message : s.passwordFailed); }
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : s.passwordFailed);
+    }
   }
 
   async function saveNotifications() {
     try {
-      await apiRequest("/profile", { method: "PUT", body: { notification_preferences: {
-        email_sessions: emailSessions, email_reviews: emailReviews, email_marketing: emailMarketing,
-        push_sessions: pushSessions, push_messages: pushMessages, push_community: pushCommunity,
-      } } });
+      await apiRequest("/profile", {
+        method: "PUT",
+        body: {
+          notification_preferences: {
+            email_sessions: emailSessions,
+            email_reviews: emailReviews,
+            email_marketing: emailMarketing,
+            push_sessions: pushSessions,
+            push_messages: pushMessages,
+            push_community: pushCommunity,
+          },
+        },
+      });
       await auth.refresh();
       toast.success(s.prefsSaved);
-    } catch (cause) { toast.error(cause instanceof ApiError ? cause.message : s.prefsFailed); }
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : s.prefsFailed);
+    }
   }
 
   async function deleteAccount() {
@@ -100,7 +139,9 @@ function ProfileSettings() {
       await auth.logout();
       setDeleteOpen(false);
       navigate({ to: "/", replace: true });
-    } catch (cause) { toast.error(cause instanceof ApiError ? cause.message : s.deleteFailed); }
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : s.deleteFailed);
+    }
   }
 
   const [deleteBodyBefore, deleteBodyAfter] = s.deleteDialogBody.split("{keyword}");
@@ -112,11 +153,14 @@ function ProfileSettings() {
     queryFn: calendarApi.status,
   });
   const calendarConnected = calendarStatus?.connected ?? false;
-  const invalidateCalendar = () => void queryClient.invalidateQueries({ queryKey: ["calendar", "status"] });
+  const invalidateCalendar = () =>
+    void queryClient.invalidateQueries({ queryKey: ["calendar", "status"] });
   const disconnectCalendar = useMutation({
     mutationFn: calendarApi.disconnect,
     onSuccess: () => {
-      toast.success(t.googleCalendar.disconnected, { description: t.googleCalendar.disconnectedBody });
+      toast.success(t.googleCalendar.disconnected, {
+        description: t.googleCalendar.disconnectedBody,
+      });
       invalidateCalendar();
     },
     onError: (cause) => toast.error(errorMessage(cause, t.googleCalendar.disconnectFailed)),
@@ -159,19 +203,39 @@ function ProfileSettings() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Label htmlFor="current">{s.currentPassword}</Label>
-              <Input id="current" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1.5" />
+              <Input
+                id="current"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="mt-1.5"
+              />
             </div>
             <div>
               <Label htmlFor="new">{s.newPassword}</Label>
-              <Input id="new" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1.5" />
+              <Input
+                id="new"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-1.5"
+              />
             </div>
             <div>
               <Label htmlFor="confirm">{s.confirmPassword}</Label>
-              <Input id="confirm" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1.5" />
+              <Input
+                id="confirm"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="mt-1.5"
+              />
             </div>
           </div>
           <div className="mt-4 flex justify-end">
-            <Button variant="brand" onClick={() => void changePassword()}><Save className="h-4 w-4" /> {s.updatePassword}</Button>
+            <Button variant="brand" onClick={() => void changePassword()}>
+              <Save className="h-4 w-4" /> {s.updatePassword}
+            </Button>
           </div>
         </Card>
 
@@ -186,9 +250,24 @@ function ProfileSettings() {
           <div>
             <p className="text-sm font-semibold text-muted-foreground">{s.email}</p>
             <div className="mt-3 space-y-3">
-              <ToggleRow label={s.sessionReminders} description={s.sessionRemindersHint} checked={emailSessions} onChange={setEmailSessions} />
-              <ToggleRow label={s.newReviews} description={s.newReviewsHint} checked={emailReviews} onChange={setEmailReviews} />
-              <ToggleRow label={s.productUpdates} description={s.productUpdatesHint} checked={emailMarketing} onChange={setEmailMarketing} />
+              <ToggleRow
+                label={s.sessionReminders}
+                description={s.sessionRemindersHint}
+                checked={emailSessions}
+                onChange={setEmailSessions}
+              />
+              <ToggleRow
+                label={s.newReviews}
+                description={s.newReviewsHint}
+                checked={emailReviews}
+                onChange={setEmailReviews}
+              />
+              <ToggleRow
+                label={s.productUpdates}
+                description={s.productUpdatesHint}
+                checked={emailMarketing}
+                onChange={setEmailMarketing}
+              />
             </div>
           </div>
 
@@ -197,14 +276,31 @@ function ProfileSettings() {
           <div>
             <p className="text-sm font-semibold text-muted-foreground">{s.push}</p>
             <div className="mt-3 space-y-3">
-              <ToggleRow label={s.upcomingSessions} description={s.upcomingSessionsHint} checked={pushSessions} onChange={setPushSessions} />
-              <ToggleRow label={s.newMessages} description={s.newMessagesHint} checked={pushMessages} onChange={setPushMessages} />
-              <ToggleRow label={s.communityActivity} description={s.communityActivityHint} checked={pushCommunity} onChange={setPushCommunity} />
+              <ToggleRow
+                label={s.upcomingSessions}
+                description={s.upcomingSessionsHint}
+                checked={pushSessions}
+                onChange={setPushSessions}
+              />
+              <ToggleRow
+                label={s.newMessages}
+                description={s.newMessagesHint}
+                checked={pushMessages}
+                onChange={setPushMessages}
+              />
+              <ToggleRow
+                label={s.communityActivity}
+                description={s.communityActivityHint}
+                checked={pushCommunity}
+                onChange={setPushCommunity}
+              />
             </div>
           </div>
 
           <div className="mt-6 flex justify-end">
-            <Button variant="brand" onClick={() => void saveNotifications()}><Save className="h-4 w-4" /> {s.savePreferences}</Button>
+            <Button variant="brand" onClick={() => void saveNotifications()}>
+              <Save className="h-4 w-4" /> {s.savePreferences}
+            </Button>
           </div>
         </Card>
 
@@ -222,16 +318,24 @@ function ProfileSettings() {
             <div className="flex items-center gap-3">
               <div
                 className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
-                  calendarConnected ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
+                  calendarConnected
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground"
                 }`}
               >
-                {calendarConnected ? <CalendarCheck className="h-5 w-5" /> : <CalendarX className="h-5 w-5" />}
+                {calendarConnected ? (
+                  <CalendarCheck className="h-5 w-5" />
+                ) : (
+                  <CalendarX className="h-5 w-5" />
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <p className="font-semibold">{t.googleCalendar.title}</p>
                   <Badge variant={calendarConnected ? "default" : "secondary"}>
-                    {calendarConnected ? t.googleCalendar.statusConnected : t.googleCalendar.statusNotConnected}
+                    {calendarConnected
+                      ? t.googleCalendar.statusConnected
+                      : t.googleCalendar.statusNotConnected}
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">{s.googleCalendarHint}</p>
@@ -271,9 +375,7 @@ function ProfileSettings() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="font-semibold">{s.deleteMyAccount}</p>
-              <p className="text-sm text-muted-foreground">
-                {s.deleteBody}
-              </p>
+              <p className="text-sm text-muted-foreground">{s.deleteBody}</p>
             </div>
             <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-4 w-4" /> {s.deleteAccount}
@@ -282,14 +384,22 @@ function ProfileSettings() {
         </Card>
       </div>
 
-      <Dialog open={deleteOpen} onOpenChange={(v) => { setDeleteOpen(v); if (!v) setDeleteConfirm(""); }}>
+      <Dialog
+        open={deleteOpen}
+        onOpenChange={(v) => {
+          setDeleteOpen(v);
+          if (!v) setDeleteConfirm("");
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="h-5 w-5" /> {s.deleteAccount}
             </DialogTitle>
             <DialogDescription>
-              {deleteBodyBefore}<span className="font-mono font-bold">DELETE</span>{deleteBodyAfter}
+              {deleteBodyBefore}
+              <span className="font-mono font-bold">DELETE</span>
+              {deleteBodyAfter}
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -298,8 +408,14 @@ function ProfileSettings() {
             placeholder={s.deletePlaceholder}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)}>{s.cancel}</Button>
-            <Button variant="destructive" disabled={deleteConfirm !== "DELETE"} onClick={() => void deleteAccount()}>
+            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
+              {s.cancel}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteConfirm !== "DELETE"}
+              onClick={() => void deleteAccount()}
+            >
               <Trash2 className="h-4 w-4" /> {s.deletePermanently}
             </Button>
           </DialogFooter>
@@ -309,8 +425,16 @@ function ProfileSettings() {
   );
 }
 
-function ToggleRow({ label, description, checked, onChange }: {
-  label: string; description: string; checked: boolean; onChange: (v: boolean) => void;
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 p-3">
@@ -341,7 +465,9 @@ function WeeklyGoalCard() {
   const save = useMutation({
     mutationFn: () => studentApi.setWeeklyGoal(value),
     onSuccess: (result) => {
-      queryClient.setQueryData<typeof data>(["dashboard"], (prev) => (prev ? { ...prev, weekly_goal: result.weekly_goal } : prev));
+      queryClient.setQueryData<typeof data>(["dashboard"], (prev) =>
+        prev ? { ...prev, weekly_goal: result.weekly_goal } : prev,
+      );
       toast.success(s.goalSaved);
     },
     onError: (cause) => toast.error(errorMessage(cause, s.goalSaveFailed)),
@@ -356,20 +482,41 @@ function WeeklyGoalCard() {
       <p className="mt-1 text-sm text-muted-foreground">{s.weeklyGoalHint}</p>
       <Separator className="my-4" />
       <p className="text-sm text-muted-foreground">
-        {isLoading
-          ? <Loader2 className="inline h-4 w-4 animate-spin" />
-          : data?.weekly_goal
-            ? fill(s.weeklyGoalProgress, { done: data.weekly_goal.completed_minutes, target: data.weekly_goal.target_minutes })
-            : s.weeklyGoalUnset}
+        {isLoading ? (
+          <Loader2 className="inline h-4 w-4 animate-spin" />
+        ) : data?.weekly_goal ? (
+          fill(s.weeklyGoalProgress, {
+            done: data.weekly_goal.completed_minutes,
+            target: data.weekly_goal.target_minutes,
+          })
+        ) : (
+          s.weeklyGoalUnset
+        )}
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[220px_auto] sm:items-end">
         <div>
           <Label htmlFor="weekly-goal">{s.weeklyGoalMinutes}</Label>
-          <Input id="weekly-goal" type="number" min={10} max={2400} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} className="mt-1.5" />
-          {minutes !== "" && !valid && <p className="mt-1 text-xs text-destructive">{s.goalRange}</p>}
+          <Input
+            id="weekly-goal"
+            type="number"
+            min={10}
+            max={2400}
+            step={5}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            className="mt-1.5"
+          />
+          {minutes !== "" && !valid && (
+            <p className="mt-1 text-xs text-destructive">{s.goalRange}</p>
+          )}
         </div>
         <Button variant="brand" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {s.saveGoal}
+          {save.isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}{" "}
+          {s.saveGoal}
         </Button>
       </div>
     </Card>

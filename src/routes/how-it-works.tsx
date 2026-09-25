@@ -10,9 +10,16 @@ export const Route = createFileRoute("/how-it-works")({
   head: () => ({
     meta: [
       { title: "How it works — Talimi" },
-      { name: "description", content: "See how Talimi turns your lectures into summaries and study tools in five simple steps." },
+      {
+        name: "description",
+        content:
+          "See how Talimi turns your lectures into summaries and study tools in five simple steps.",
+      },
       { property: "og:title", content: "How Talimi works" },
-      { property: "og:description", content: "Record or upload, AI summarizes, edit, generate study tools, review and export." },
+      {
+        property: "og:description",
+        content: "Record or upload, AI summarizes, edit, generate study tools, review and export.",
+      },
     ],
   }),
   component: HowItWorks,
@@ -39,7 +46,10 @@ function HowItWorks() {
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           <div className="space-y-6">
             {steps.map((s) => (
-              <Card key={s.n} className="flex items-start gap-6 border-border/70 p-6 shadow-soft sm:p-8">
+              <Card
+                key={s.n}
+                className="flex items-start gap-6 border-border/70 p-6 shadow-soft sm:p-8"
+              >
                 <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-brand text-primary-foreground shadow-soft">
                   <s.icon className="h-6 w-6" />
                 </div>
@@ -53,7 +63,9 @@ function HowItWorks() {
           </div>
           <div className="mt-12 text-center">
             <Button asChild variant="hero" size="xl">
-              <Link to="/signup">{t.howItWorksPage.cta} <ArrowRight className="h-4 w-4 rtl:rotate-180" /></Link>
+              <Link to="/signup">
+                {t.howItWorksPage.cta} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+              </Link>
             </Button>
           </div>
         </div>

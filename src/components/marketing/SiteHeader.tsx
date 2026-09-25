@@ -58,7 +58,12 @@ export function SiteHeader() {
             <SheetContent side={dir === "rtl" ? "left" : "right"} className="w-72">
               <div className="mb-8 mt-2 flex items-center justify-between">
                 <Logo />
-                <Button variant="ghost" size="icon" onClick={() => setOpen(false)} aria-label={t.siteHeader.close}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setOpen(false)}
+                  aria-label={t.siteHeader.close}
+                >
                   <X />
                 </Button>
               </div>

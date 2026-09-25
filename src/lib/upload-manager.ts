@@ -444,11 +444,14 @@ async function run(id: string, file: File, referenceBook?: File) {
     const bookFailed = current?.stage === "book";
     patch(id, {
       status: "failed",
-      error: cause instanceof ApiError
-        ? (bookFailed ? `Reference book upload failed: ${cause.message}` : cause.message)
-        : bookFailed
-          ? "The reference book could not be uploaded. Please try again."
-          : "Upload failed. Please try again.",
+      error:
+        cause instanceof ApiError
+          ? bookFailed
+            ? `Reference book upload failed: ${cause.message}`
+            : cause.message
+          : bookFailed
+            ? "The reference book could not be uploaded. Please try again."
+            : "Upload failed. Please try again.",
     });
   } finally {
     controllers.delete(id);
@@ -484,7 +487,10 @@ export function startLectureUpload({
     uploadedBytes: 0,
     uploadPercent: 0,
     processingPercent: 0,
-    hint: referenceBook && !metadata.bookId ? "Uploading your reference book…" : "Uploading your lecture…",
+    hint:
+      referenceBook && !metadata.bookId
+        ? "Uploading your reference book…"
+        : "Uploading your lecture…",
     stalled: false,
     metadata,
     durationSeconds,
@@ -521,7 +527,9 @@ export async function retryOfflineUploads() {
         metadata: upload.metadata,
         durationSeconds: upload.durationSeconds,
         referenceBook: upload.referenceBook
-          ? new File([upload.referenceBook.blob], upload.referenceBook.fileName, { type: upload.referenceBook.mimeType })
+          ? new File([upload.referenceBook.blob], upload.referenceBook.fileName, {
+              type: upload.referenceBook.mimeType,
+            })
           : undefined,
       });
     }

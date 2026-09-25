@@ -7,7 +7,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Eye, Pencil, Archive, Trash2, Check, X, RotateCcw, UserCog } from "lucide-react";
+import {
+  MoreHorizontal,
+  Eye,
+  Pencil,
+  Archive,
+  Trash2,
+  Check,
+  X,
+  RotateCcw,
+  UserCog,
+} from "lucide-react";
 import { useAppT } from "@/lib/i18n-app";
 
 type Handler = () => void;
@@ -46,12 +56,7 @@ export function AdminActionsMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={label ?? ta.actions}
-          type="button"
-        >
+        <Button variant="ghost" size="icon" aria-label={label ?? ta.actions} type="button">
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
@@ -62,11 +67,17 @@ export function AdminActionsMenu({
           </DropdownMenuItem>
         )}
         {onReject && (
-          <DropdownMenuItem onSelect={run(onReject)} className="text-destructive focus:text-destructive">
+          <DropdownMenuItem
+            onSelect={run(onReject)}
+            className="text-destructive focus:text-destructive"
+          >
             <X className="me-2 h-4 w-4" /> {ta.reject}
           </DropdownMenuItem>
         )}
-        {hasApproval && (onView || onEdit || onArchive || onResetUsage || onImpersonate || onDelete) && <DropdownMenuSeparator />}
+        {hasApproval &&
+          (onView || onEdit || onArchive || onResetUsage || onImpersonate || onDelete) && (
+            <DropdownMenuSeparator />
+          )}
         {onView && (
           <DropdownMenuItem onSelect={run(onView)}>
             <Eye className="me-2 h-4 w-4" /> {ta.view}
@@ -92,7 +103,9 @@ export function AdminActionsMenu({
             <RotateCcw className="me-2 h-4 w-4" /> {ta.resetUsage}
           </DropdownMenuItem>
         )}
-        {(onView || onEdit || onArchive || onResetUsage || onImpersonate) && onDelete && <DropdownMenuSeparator />}
+        {(onView || onEdit || onArchive || onResetUsage || onImpersonate) && onDelete && (
+          <DropdownMenuSeparator />
+        )}
         {onDelete && (
           <DropdownMenuItem
             onSelect={run(onDelete)}
@@ -105,4 +118,3 @@ export function AdminActionsMenu({
     </DropdownMenu>
   );
 }
-

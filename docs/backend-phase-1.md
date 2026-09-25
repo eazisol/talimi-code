@@ -58,18 +58,18 @@ Indexes: FKs, `lectures(user_id,status)`, `orders(user_id,status)`, `usage_count
 
 ## 3. Auth endpoints
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/auth/register` | step-1 fields: name, email, password, role(student only in phase 1) |
-| POST | `/auth/onboarding` | country, college_id, major_id, study_year, locale (auth required) |
-| POST | `/auth/login` | returns token + user |
-| POST | `/auth/logout` | |
-| GET | `/auth/me` | current user + plan + usage |
-| POST | `/auth/forgot-password` | sends reset link |
-| POST | `/auth/reset-password` | token, password |
-| PUT | `/profile` | name, phone, avatar, locale, college, major, year |
-| PUT | `/profile/password` | current + new |
-| DELETE | `/profile` | soft delete account |
+| Method | Path                    | Notes                                                               |
+| ------ | ----------------------- | ------------------------------------------------------------------- |
+| POST   | `/auth/register`        | step-1 fields: name, email, password, role(student only in phase 1) |
+| POST   | `/auth/onboarding`      | country, college_id, major_id, study_year, locale (auth required)   |
+| POST   | `/auth/login`           | returns token + user                                                |
+| POST   | `/auth/logout`          |                                                                     |
+| GET    | `/auth/me`              | current user + plan + usage                                         |
+| POST   | `/auth/forgot-password` | sends reset link                                                    |
+| POST   | `/auth/reset-password`  | token, password                                                     |
+| PUT    | `/profile`              | name, phone, avatar, locale, college, major, year                   |
+| PUT    | `/profile/password`     | current + new                                                       |
+| DELETE | `/profile`              | soft delete account                                                 |
 
 Public reference data: `GET /colleges`, `GET /colleges/{id}/majors`, `GET /majors`.
 
@@ -81,12 +81,14 @@ Public reference data: `GET /colleges`, `GET /colleges/{id}/majors`, `GET /major
 Fields: `audio` (mp3/wav/m4a/aac/ogg, max 500MB), `course_id` or `course_name`, `lecture_no`, `title?`, `language`, `use_course_context` bool, `book_id?`.
 
 Flow:
+
 1. Validate + enforce quota (`usage_counters` vs plan limit; free = 3/month). Over quota → `403 {code:"quota_exceeded"}`.
 2. Store file on private disk, create `lectures` row (`status=queued`), increment counter.
 3. Dispatch `ProcessLectureJob`.
 4. Return `201 {lecture: {...}}` — frontend polls.
 
 `ProcessLectureJob`:
+
 - `status=transcribing` → OpenAI **audio transcription** (`whisper-1` or `gpt-4o-transcribe`) with `language` hint. Save `summaries.transcript`.
 - `status=summarizing` → OpenAI **chat completion** with a structured prompt:
   - system: study-summary writer, output Markdown with headings, key concepts, definitions, exam tips; reply in the requested language (auto = language of transcript).
@@ -103,6 +105,7 @@ Config: `OPENAI_API_KEY`, `OPENAI_SUMMARY_MODEL`, `OPENAI_TRANSCRIBE_MODEL` in `
 ## 5. Student REST surface
 
 **Lectures / summaries**
+
 - `GET /lectures` filter `course_id,status,q`, paginated
 - `GET /lectures/{id}` · `DELETE /lectures/{id}`
 - `GET /summaries` (list, filter by course/folder/q) · `GET /summaries/{id}`
@@ -165,7 +168,7 @@ Keep the existing frontend screens for those untouched — they stay as static d
 
 ## 10. Frontend contract checklist
 
-The frontend now calls the API base configured by `VITE_API_BASE_URL` (production default: `https://api.talimi.co/api/v1`). Before deploying the frontend, the Laravel API must provide:
+The frontend calls the API base configured by `VITE_API_BASE_URL`. Local development defaults to `http://127.0.0.1:8000/api/v1` when the variable is unset. Production builds should set `VITE_API_BASE_URL` explicitly (for example `https://api.talimi.co/api/v1`); otherwise the client falls back to same-origin `/api/v1`. Before deploying the frontend, the Laravel API must provide:
 
 - CORS access for the deployed frontend and local development origins, including the `Authorization` and `Content-Type` headers.
 - Bearer tokens returned as `token` by register/login, with all private routes protected by Sanctum.

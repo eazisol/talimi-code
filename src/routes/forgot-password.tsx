@@ -22,13 +22,20 @@ function ForgotPassword() {
 
   async function sendReset(event: React.FormEvent) {
     event.preventDefault();
-    setLoading(true); setError("");
+    setLoading(true);
+    setError("");
     try {
-      await apiRequest("/auth/forgot-password", { method: "POST", auth: false, body: { email: email.trim() } });
+      await apiRequest("/auth/forgot-password", {
+        method: "POST",
+        auth: false,
+        body: { email: email.trim() },
+      });
       setSent(true);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : t.forgotPasswordPage.failed);
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (sent) {
@@ -46,9 +53,7 @@ function ForgotPassword() {
         <div className="space-y-6">
           <div className="flex items-start gap-3 rounded-lg border border-border bg-secondary/40 p-4">
             <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-            <div className="text-sm text-muted-foreground">
-              {t.forgotPasswordPage.expiry}
-            </div>
+            <div className="text-sm text-muted-foreground">{t.forgotPasswordPage.expiry}</div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button variant="outline" size="lg" onClick={() => setSent(false)}>
@@ -78,10 +83,7 @@ function ForgotPassword() {
         </>
       }
     >
-      <form
-        className="space-y-5"
-        onSubmit={sendReset}
-      >
+      <form className="space-y-5" onSubmit={sendReset}>
         <div className="space-y-2">
           <Label htmlFor="email">{t.forgotPasswordPage.emailLabel}</Label>
           <Input
@@ -93,11 +95,13 @@ function ForgotPassword() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            {t.forgotPasswordPage.hint}
-          </p>
+          <p className="text-xs text-muted-foreground">{t.forgotPasswordPage.hint}</p>
         </div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <Button type="submit" variant="hero" size="lg" className="w-full" disabled={loading}>
           {loading ? t.forgotPasswordPage.sending : t.forgotPasswordPage.submit}
         </Button>

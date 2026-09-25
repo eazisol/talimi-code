@@ -43,7 +43,8 @@ export function MobileAppControls() {
 
     const viewport = document.querySelector<HTMLMetaElement>("meta[name='viewport']");
     const previousViewport = viewport?.getAttribute("content") ?? null;
-    const nextViewport = "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no";
+    const nextViewport =
+      "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no";
     viewport?.setAttribute("content", nextViewport);
 
     document.documentElement.classList.add("talimi-mobile-app");
@@ -92,16 +93,23 @@ export function MobileAppControls() {
       window.location.assign(`${window.location.origin}${path}${parsed.search}`);
     };
 
-    void App.getLaunchUrl().then((launch) => {
-      if (launch?.url) void openCallback(launch.url);
-    }).catch(() => undefined);
+    void App.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url) void openCallback(launch.url);
+      })
+      .catch(() => undefined);
 
     App.addListener("appUrlOpen", ({ url }) => {
       void openCallback(url);
-    }).then((handle) => {
-      if (cancelled) void handle.remove();
-      else cleanup = () => { void handle.remove(); };
-    }).catch(() => undefined);
+    })
+      .then((handle) => {
+        if (cancelled) void handle.remove();
+        else
+          cleanup = () => {
+            void handle.remove();
+          };
+      })
+      .catch(() => undefined);
 
     return () => {
       cancelled = true;
@@ -179,7 +187,7 @@ export function MobileAppControls() {
       aria-hidden
       className={cn(
         "pointer-events-none fixed left-1/2 top-3 z-[70] grid h-11 w-11 -translate-x-1/2 place-items-center rounded-full border border-border/70 bg-background/95 shadow-card backdrop-blur-xl transition-[opacity,transform]",
-        (pull > 0 || refreshing) ? "opacity-100" : "-translate-y-8 opacity-0",
+        pull > 0 || refreshing ? "opacity-100" : "-translate-y-8 opacity-0",
       )}
       style={{
         transform: `translate(-50%, ${refreshing ? 10 : Math.max(-32, pull - REFRESH_TRIGGER)}px) scale(${Math.max(0.72, Math.min(1, pull / REFRESH_TRIGGER))})`,

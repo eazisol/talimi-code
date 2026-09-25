@@ -6,8 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  FileText, FileSpreadsheet, FileImage, Presentation, Folder, File,
-  Search, ExternalLink, HardDrive, Loader2, RefreshCw, Unplug,
+  FileText,
+  FileSpreadsheet,
+  FileImage,
+  Presentation,
+  Folder,
+  File,
+  Search,
+  ExternalLink,
+  HardDrive,
+  Loader2,
+  RefreshCw,
+  Unplug,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { connectGoogleDrive, driveApi, type DriveFile } from "@/lib/google-api";
@@ -16,10 +26,22 @@ import { fill, useAppT } from "@/lib/i18n-app";
 function GoogleIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-      <path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-      <path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-      <path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+      <path
+        fill="currentColor"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="currentColor"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="currentColor"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="currentColor"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
     </svg>
   );
 }
@@ -53,7 +75,11 @@ function formatSize(bytes: number | null) {
 
 function formatDate(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(value).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function DrivePage() {
@@ -74,7 +100,10 @@ function DrivePage() {
 
   const connect = useMutation({
     mutationFn: connectGoogleDrive,
-    onSuccess: () => { setError(""); void queryClient.invalidateQueries({ queryKey: ["drive"] }); },
+    onSuccess: () => {
+      setError("");
+      void queryClient.invalidateQueries({ queryKey: ["drive"] });
+    },
     onError: (cause: Error) => setError(cause.message),
   });
 
@@ -93,12 +122,16 @@ function DrivePage() {
           <div>
             <h2 className="font-display text-xl font-bold">{t.drive.heading}</h2>
             <p className="text-sm text-muted-foreground">
-              {connected ? status.data?.email ?? t.drive.connected : t.drive.notConnected}
+              {connected ? (status.data?.email ?? t.drive.connected) : t.drive.notConnected}
             </p>
           </div>
         </div>
         <div className="flex flex-col items-end gap-2">
-          {connected && <Badge className="gap-1 bg-gradient-brand text-primary-foreground">{t.drive.connectedBadge}</Badge>}
+          {connected && (
+            <Badge className="gap-1 bg-gradient-brand text-primary-foreground">
+              {t.drive.connectedBadge}
+            </Badge>
+          )}
           <div className="flex gap-2">
             <Button
               variant="hero"
@@ -107,15 +140,31 @@ function DrivePage() {
               disabled={connect.isPending}
               onClick={() => connect.mutate()}
             >
-              {connect.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleIcon className="h-4 w-4" />}
+              {connect.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <GoogleIcon className="h-4 w-4" />
+              )}
               <span className="hidden sm:inline">{connected ? t.drive.sync : t.drive.connect}</span>
             </Button>
             {connected && (
               <>
-                <Button variant="outline" size="sm" className="gap-1.5" aria-label={t.drive.refresh} onClick={() => void files.refetch()}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  aria-label={t.drive.refresh}
+                  onClick={() => void files.refetch()}
+                >
                   <RefreshCw className={`h-4 w-4 ${files.isFetching ? "animate-spin" : ""}`} />
                 </Button>
-                <Button variant="outline" size="sm" className="gap-1.5" aria-label={t.drive.disconnect} onClick={() => disconnect.mutate()}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  aria-label={t.drive.disconnect}
+                  onClick={() => disconnect.mutate()}
+                >
                   <Unplug className="h-4 w-4" />
                 </Button>
               </>
@@ -124,21 +173,26 @@ function DrivePage() {
         </div>
       </div>
 
-      {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       {!connected ? (
         <Card className="grid place-items-center gap-3 border-dashed p-12 text-center">
           <HardDrive className="h-8 w-8 text-muted-foreground" />
           <h3 className="font-display text-lg font-semibold">{t.drive.connectTitle}</h3>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            {t.drive.connectBody}
-          </p>
+          <p className="max-w-sm text-sm text-muted-foreground">{t.drive.connectBody}</p>
         </Card>
       ) : (
         <>
           <form
             className="mb-5 relative max-w-sm"
-            onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              setQuery(search.trim());
+            }}
           >
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -179,18 +233,34 @@ function DrivePage() {
                   className="group flex items-center gap-4 border-b border-border/50 px-5 py-3 transition-colors last:border-0 hover:bg-secondary/40 sm:grid sm:grid-cols-[1fr_120px_140px_100px]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tint} text-primary-foreground`}>
+                    <div
+                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tint} text-primary-foreground`}
+                    >
                       <Icon className="h-4 w-4" />
                     </div>
                     <span className="truncate text-sm font-medium">{f.name}</span>
                   </div>
-                  <span className="hidden truncate text-sm text-muted-foreground sm:block">{f.owner}</span>
-                  <span className="hidden truncate text-sm text-muted-foreground sm:block">{formatDate(f.modified_at)}</span>
+                  <span className="hidden truncate text-sm text-muted-foreground sm:block">
+                    {f.owner}
+                  </span>
+                  <span className="hidden truncate text-sm text-muted-foreground sm:block">
+                    {formatDate(f.modified_at)}
+                  </span>
                   <div className="ms-auto flex items-center gap-1 sm:ms-0 sm:justify-end">
                     <span className="text-sm text-muted-foreground">{formatSize(f.size)}</span>
                     {f.web_view_link && (
-                      <Button asChild variant="ghost" size="icon" className="h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100">
-                        <a href={f.web_view_link} target="_blank" rel="noreferrer" aria-label={fill(t.drive.openInDrive, { name: f.name })}>
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100"
+                      >
+                        <a
+                          href={f.web_view_link}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={fill(t.drive.openInDrive, { name: f.name })}
+                        >
                           <ExternalLink className="h-4 w-4" />
                         </a>
                       </Button>

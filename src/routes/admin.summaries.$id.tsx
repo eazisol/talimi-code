@@ -25,9 +25,15 @@ export const Route = createFileRoute("/admin/summaries/$id")({
   head: () => ({
     meta: [
       { title: "Summary detail — Admin — Talimi" },
-      { name: "description", content: "Review a student summary: play recording, read transcript, moderate content." },
+      {
+        name: "description",
+        content: "Review a student summary: play recording, read transcript, moderate content.",
+      },
       { property: "og:title", content: "Summary detail — Admin — Talimi" },
-      { property: "og:description", content: "Review a student summary: play recording, read transcript, moderate content." },
+      {
+        property: "og:description",
+        content: "Review a student summary: play recording, read transcript, moderate content.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -45,10 +51,13 @@ const statusColor: Record<string, string> = {
 
 /** Status values stay English in data; only the rendered label changes. */
 const statusLabel = (t: AppDict, status: string) =>
-  status === "Published" ? t.adminSummaries.statusPublished
-  : status === "Draft" ? t.adminSummaries.statusDraft
-  : status === "Flagged" ? t.adminSummaries.statusFlagged
-  : status;
+  status === "Published"
+    ? t.adminSummaries.statusPublished
+    : status === "Draft"
+      ? t.adminSummaries.statusDraft
+      : status === "Flagged"
+        ? t.adminSummaries.statusFlagged
+        : status;
 
 function NotFound() {
   const { t } = useAppT();
@@ -56,7 +65,9 @@ function NotFound() {
     <AppShell title={t.adminSummaries.notFoundTitle} role="admin" activeLabel="Summaries">
       <Card className="p-8 text-center">
         <p className="mb-4 text-muted-foreground">{t.adminSummaries.notFoundBody}</p>
-        <Button asChild><Link to="/admin/summaries">{t.adminSummaries.backToSummaries}</Link></Button>
+        <Button asChild>
+          <Link to="/admin/summaries">{t.adminSummaries.backToSummaries}</Link>
+        </Button>
       </Card>
     </AppShell>
   );
@@ -68,7 +79,10 @@ function SummaryDetail() {
   const ts = t.adminSummaries;
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { data: item, isLoading } = useQuery({ queryKey: ["admin", "summary", id], queryFn: () => fetchAdminSummary(id) });
+  const { data: item, isLoading } = useQuery({
+    queryKey: ["admin", "summary", id],
+    queryFn: () => fetchAdminSummary(id),
+  });
   const remove = useMutation({
     mutationFn: () => deleteAdminSummary(id),
     onSuccess: () => {
@@ -94,7 +108,9 @@ function SummaryDetail() {
     <AppShell title={ts.detailTitle} role="admin" activeLabel="Summaries">
       <div className="mb-4 flex items-center justify-between gap-3">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/admin/summaries"><ArrowLeft className="me-2 h-4 w-4 rtl:rotate-180" /> {ts.backToSummaries}</Link>
+          <Link to="/admin/summaries">
+            <ArrowLeft className="me-2 h-4 w-4 rtl:rotate-180" /> {ts.backToSummaries}
+          </Link>
         </Button>
       </div>
 
@@ -108,7 +124,10 @@ function SummaryDetail() {
             </div>
             <h1 className="text-2xl font-bold">{item.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {byBefore}<span className="font-medium text-foreground">{item.student}</span>{byAfter} · {item.course} · {fill(ts.wordsCount, { count: item.words.toLocaleString() })}
+              {byBefore}
+              <span className="font-medium text-foreground">{item.student}</span>
+              {byAfter} · {item.course} ·{" "}
+              {fill(ts.wordsCount, { count: item.words.toLocaleString() })}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -129,19 +148,29 @@ function SummaryDetail() {
             <Button size="sm" variant="outline">
               <Archive className="me-2 h-4 w-4" /> {ts.archive}
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => remove.mutate()}
+              disabled={remove.isPending}
+            >
               <Trash2 className="me-2 h-4 w-4" /> {ts.delete}
             </Button>
           </div>
         </div>
-
       </Card>
 
       <Tabs defaultValue="recording" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="recording"><Play className="me-2 h-4 w-4" /> {ts.tabRecording}</TabsTrigger>
-          <TabsTrigger value="transcript"><FileText className="me-2 h-4 w-4" /> {ts.tabTranscript}</TabsTrigger>
-          <TabsTrigger value="summary"><Sparkles className="me-2 h-4 w-4" /> {ts.tabSummary}</TabsTrigger>
+          <TabsTrigger value="recording">
+            <Play className="me-2 h-4 w-4" /> {ts.tabRecording}
+          </TabsTrigger>
+          <TabsTrigger value="transcript">
+            <FileText className="me-2 h-4 w-4" /> {ts.tabTranscript}
+          </TabsTrigger>
+          <TabsTrigger value="summary">
+            <Sparkles className="me-2 h-4 w-4" /> {ts.tabSummary}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="recording">
@@ -172,7 +201,9 @@ function SummaryDetail() {
         <TabsContent value="summary">
           <Card className="border-border/70 p-6 shadow-soft">
             <pre className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {item.content_html ? item.content_html.replace(/<[^>]+>/g, "") : item.content_markdown ?? ts.noSummary}
+              {item.content_html
+                ? item.content_html.replace(/<[^>]+>/g, "")
+                : (item.content_markdown ?? ts.noSummary)}
             </pre>
           </Card>
         </TabsContent>

@@ -7,7 +7,11 @@ export const Route = createFileRoute("/admin/users")({
   head: () => ({
     meta: [
       { title: "Users — Admin — Talimi" },
-      { name: "description", content: "Manage registered students: filter by date, status and subscription, search, view and edit." },
+      {
+        name: "description",
+        content:
+          "Manage registered students: filter by date, status and subscription, search, view and edit.",
+      },
     ],
   }),
   component: UsersAdmin,
@@ -18,7 +22,11 @@ function UsersAdmin() {
   return (
     <div>
       <StudentVerificationQueue />
-      <PeopleAdminLive title={t.adminPeople.usersTitle} role="student" addLabel={t.adminPeople.addUser} />
+      <PeopleAdminLive
+        title={t.adminPeople.usersTitle}
+        role="student"
+        addLabel={t.adminPeople.addUser}
+      />
     </div>
   );
 }

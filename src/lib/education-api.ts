@@ -33,7 +33,9 @@ export async function createMajor(name: string) {
 }
 
 export async function updateMajor(id: string, name: string) {
-  return toMajor(await apiRequest<RawMajor>(`/admin/majors/${id}`, { method: "PUT", body: { name } }));
+  return toMajor(
+    await apiRequest<RawMajor>(`/admin/majors/${id}`, { method: "PUT", body: { name } }),
+  );
 }
 
 export function deleteMajor(id: string) {
@@ -56,11 +58,15 @@ const body = (input: CollegeInput) => ({
 });
 
 export async function createCollege(input: CollegeInput) {
-  return toCollege(await apiRequest<RawCollege>("/admin/colleges", { method: "POST", body: body(input) }));
+  return toCollege(
+    await apiRequest<RawCollege>("/admin/colleges", { method: "POST", body: body(input) }),
+  );
 }
 
 export async function updateCollege(id: string, input: CollegeInput) {
-  return toCollege(await apiRequest<RawCollege>(`/admin/colleges/${id}`, { method: "PUT", body: body(input) }));
+  return toCollege(
+    await apiRequest<RawCollege>(`/admin/colleges/${id}`, { method: "PUT", body: body(input) }),
+  );
 }
 
 export function deleteCollege(id: string) {

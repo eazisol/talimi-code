@@ -6,7 +6,11 @@ export const Route = createFileRoute("/admin/list")({
   head: () => ({
     meta: [
       { title: "Admins — Admin — Talimi" },
-      { name: "description", content: "Manage platform administrators: filter by date and status, search, view and edit." },
+      {
+        name: "description",
+        content:
+          "Manage platform administrators: filter by date and status, search, view and edit.",
+      },
     ],
   }),
   component: AdminsAdmin,
@@ -14,5 +18,11 @@ export const Route = createFileRoute("/admin/list")({
 
 function AdminsAdmin() {
   const { t } = useAppT();
-  return <PeopleAdminLive title={t.adminPeople.adminsTitle} role="admin" addLabel={t.adminPeople.addAdmin} />;
+  return (
+    <PeopleAdminLive
+      title={t.adminPeople.adminsTitle}
+      role="admin"
+      addLabel={t.adminPeople.addAdmin}
+    />
+  );
 }

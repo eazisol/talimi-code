@@ -12,15 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SuccessState } from "@/components/app/StateViews";
-import {
-  Star,
-  Video,
-  MessageSquare,
-  ShieldAlert,
-  Clock,
-  ArrowLeft,
-  Send,
-} from "lucide-react";
+import { Star, Video, MessageSquare, ShieldAlert, Clock, ArrowLeft, Send } from "lucide-react";
 import { fill, useAppT } from "@/lib/i18n-app";
 
 const searchSchema = z.object({
@@ -32,9 +24,15 @@ export const Route = createFileRoute("/feedback")({
   head: () => ({
     meta: [
       { title: "Session review — Talimi" },
-      { name: "description", content: "Rate your session and flag issues privately with the Talimi admin team." },
+      {
+        name: "description",
+        content: "Rate your session and flag issues privately with the Talimi admin team.",
+      },
       { property: "og:title", content: "Session review — Talimi" },
-      { property: "og:description", content: "Rate your session and flag issues privately with the Talimi admin team." },
+      {
+        property: "og:description",
+        content: "Rate your session and flag issues privately with the Talimi admin team.",
+      },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -161,13 +159,15 @@ function FeedbackPage() {
         <div className="mx-auto max-w-xl">
           <SuccessState
             title={t.feedback.thanks}
-            message={
-              hadProblem
-                ? t.feedback.successProblem
-                : t.feedback.successPlain
-            }
-            primary={{ label: t.feedback.backToSessions, onClick: () => navigate({ to: "/sessions" }) }}
-            secondary={{ label: t.feedback.bookAnother, onClick: () => navigate({ to: "/mentors" }) }}
+            message={hadProblem ? t.feedback.successProblem : t.feedback.successPlain}
+            primary={{
+              label: t.feedback.backToSessions,
+              onClick: () => navigate({ to: "/sessions" }),
+            }}
+            secondary={{
+              label: t.feedback.bookAnother,
+              onClick: () => navigate({ to: "/mentors" }),
+            }}
           />
         </div>
       </AppShell>
@@ -178,7 +178,9 @@ function FeedbackPage() {
     <AppShell title={t.feedback.title} role={role} activeLabel="Sessions">
       <div className="mx-auto max-w-2xl">
         <Button variant="ghost" size="sm" asChild className="mb-3">
-          <Link to="/sessions"><ArrowLeft className="me-1 h-4 w-4" /> {t.feedback.backToSessions}</Link>
+          <Link to="/sessions">
+            <ArrowLeft className="me-1 h-4 w-4" /> {t.feedback.backToSessions}
+          </Link>
         </Button>
 
         {/* Preloaded session card */}
@@ -219,7 +221,10 @@ function FeedbackPage() {
             <Star className="h-4 w-4 text-chart-4" />
             <AlertTitle>{t.feedback.oneMoreStep}</AlertTitle>
             <AlertDescription>
-              {fill(t.feedback.reminder, { duration: session.duration.toLowerCase(), partner: partnerLabel })}
+              {fill(t.feedback.reminder, {
+                duration: session.duration.toLowerCase(),
+                partner: partnerLabel,
+              })}
             </AlertDescription>
           </Alert>
         )}
@@ -230,7 +235,9 @@ function FeedbackPage() {
 
           <div className="mt-6">
             <Label className="text-sm font-semibold">{t.feedback.overallRating}</Label>
-            <div className="mt-2"><Stars value={rating} onChange={setRating} /></div>
+            <div className="mt-2">
+              <Stars value={rating} onChange={setRating} />
+            </div>
           </div>
 
           <div className="mt-6">
@@ -258,15 +265,16 @@ function FeedbackPage() {
 
           <div className="mt-6">
             <Label htmlFor="comment" className="text-sm font-semibold">
-              {t.feedback.publicComment} <span className="text-muted-foreground">{fill(t.feedback.sharedWith, { partner: partnerLabel })}</span>
+              {t.feedback.publicComment}{" "}
+              <span className="text-muted-foreground">
+                {fill(t.feedback.sharedWith, { partner: partnerLabel })}
+              </span>
             </Label>
             <Textarea
               id="comment"
               rows={4}
               placeholder={
-                role === "mentor"
-                  ? t.feedback.mentorPlaceholder
-                  : t.feedback.studentPlaceholder
+                role === "mentor" ? t.feedback.mentorPlaceholder : t.feedback.studentPlaceholder
               }
               value={comment}
               onChange={(e) => setComment(e.target.value)}
@@ -282,7 +290,9 @@ function FeedbackPage() {
               <p className="text-xs text-muted-foreground">{t.feedback.helpsMatches}</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{recommend ? t.feedback.yes : t.feedback.no}</span>
+              <span className="text-xs text-muted-foreground">
+                {recommend ? t.feedback.yes : t.feedback.no}
+              </span>
               <Switch checked={recommend} onCheckedChange={setRecommend} />
             </div>
           </div>
@@ -319,9 +329,7 @@ function FeedbackPage() {
           )}
 
           <div className="mt-6 flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              {t.feedback.reminderNote}
-            </p>
+            <p className="text-xs text-muted-foreground">{t.feedback.reminderNote}</p>
             <div className="flex gap-2">
               <Button variant="outline" asChild>
                 <Link to="/sessions">{t.feedback.doItLater}</Link>

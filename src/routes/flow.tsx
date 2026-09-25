@@ -2,13 +2,49 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { PageHeader } from "@/components/marketing/PageHeader";
 import {
-  Home, Sparkles, ListChecks, Tag, Info, Newspaper, HelpCircle, Mail, LifeBuoy,
-  LogIn, UserPlus, LayoutDashboard, Mic, FileText, GraduationCap, Users,
-  CalendarDays, MessagesSquare, BookMarked, UserCircle, PenSquare,
-  MessageSquare, IdCard, Presentation, ShieldCheck, ArrowRight,
-  Video, Star, Wallet, Settings, DollarSign, Flag, CreditCard,
-  Layers, CalendarCheck, HardDrive, MessageSquareHeart, KeyRound, Inbox,
-  ClipboardCheck, UsersRound, Shield, Building2,
+  Home,
+  Sparkles,
+  ListChecks,
+  Tag,
+  Info,
+  Newspaper,
+  HelpCircle,
+  Mail,
+  LifeBuoy,
+  LogIn,
+  UserPlus,
+  LayoutDashboard,
+  Mic,
+  FileText,
+  GraduationCap,
+  Users,
+  CalendarDays,
+  MessagesSquare,
+  BookMarked,
+  UserCircle,
+  PenSquare,
+  MessageSquare,
+  IdCard,
+  Presentation,
+  ShieldCheck,
+  ArrowRight,
+  Video,
+  Star,
+  Wallet,
+  Settings,
+  DollarSign,
+  Flag,
+  CreditCard,
+  Layers,
+  CalendarCheck,
+  HardDrive,
+  MessageSquareHeart,
+  KeyRound,
+  Inbox,
+  ClipboardCheck,
+  UsersRound,
+  Shield,
+  Building2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -73,7 +109,12 @@ const columns: FlowColumn[] = [
     items: [
       { label: "Log in", to: "/login", icon: LogIn, desc: "Existing users" },
       { label: "Sign up", to: "/signup", icon: UserPlus, desc: "Create an account" },
-      { label: "Forgot password", to: "/forgot-password", icon: KeyRound, desc: "Reset your password" },
+      {
+        label: "Forgot password",
+        to: "/forgot-password",
+        icon: KeyRound,
+        desc: "Reset your password",
+      },
     ],
   },
   {
@@ -84,22 +125,42 @@ const columns: FlowColumn[] = [
       { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, desc: "Home base" },
       { label: "Record / Upload", to: "/record", icon: Mic, desc: "Capture lectures" },
       { label: "Summaries", to: "/summaries", icon: FileText, desc: "AI summaries" },
-      { label: "WhatsApp Summaries", to: "/whatsapp-summaries", icon: MessagesSquare, desc: "From study groups" },
+      {
+        label: "WhatsApp Summaries",
+        to: "/whatsapp-summaries",
+        icon: MessagesSquare,
+        desc: "From study groups",
+      },
       { label: "My Books", to: "/books", icon: BookMarked, desc: "Reference books" },
       { label: "Study Tools", to: "/study", icon: GraduationCap, desc: "Quizzes & more" },
       { label: "Flashcards", to: "/study", icon: Layers, desc: "Add & study cards" },
       { label: "Quizzes", to: "/study", icon: ListChecks, desc: "Create from summaries" },
       { label: "Community", to: "/community", icon: Users, desc: "Feed & forum" },
       { label: "Mentors", to: "/mentors", icon: Users, desc: "Find & book" },
-      { label: "Booking", to: "/booking", icon: CalendarCheck, desc: "Book sessions with advanced students" },
+      {
+        label: "Booking",
+        to: "/booking",
+        icon: CalendarCheck,
+        desc: "Book sessions with advanced students",
+      },
       { label: "Calendar", to: "/calendar", icon: CalendarDays, desc: "Upcoming sessions" },
       { label: "My Sessions", to: "/sessions", icon: Video, desc: "Upcoming & past sessions" },
       { label: "Messages", to: "/messages", icon: MessagesSquare, desc: "Chat with mentors" },
-      { label: "Feedback / Review", to: "/feedback", icon: MessageSquareHeart, desc: "Rate a past session" },
+      {
+        label: "Feedback / Review",
+        to: "/feedback",
+        icon: MessageSquareHeart,
+        desc: "Rate a past session",
+      },
       { label: "Google Drive", to: "/drive", icon: HardDrive, desc: "Connected files & docs" },
       { label: "Profile", to: "/profile", icon: UserCircle, desc: "Account & level" },
       { label: "Edit Profile", to: "/profile/edit", icon: PenSquare, desc: "Details & language" },
-      { label: "Account Settings", to: "/profile/settings", icon: Settings, desc: "Password & notifications" },
+      {
+        label: "Account Settings",
+        to: "/profile/settings",
+        icon: Settings,
+        desc: "Password & notifications",
+      },
     ],
   },
   {
@@ -107,10 +168,34 @@ const columns: FlowColumn[] = [
     title: "Detail Views",
     accent: "bg-muted text-foreground",
     items: [
-      { label: "Summary + Editor", to: "/summaries/$id", params: { id: "1" }, icon: PenSquare, desc: "Open & edit a summary" },
-      { label: "Mentor Profile", to: "/mentors/$id", params: { id: "sarah-chen" }, icon: IdCard, desc: "Bio, pricing, booking" },
-      { label: "Community Group", to: "/communities/$id", params: { id: "cs-fundamentals" }, icon: UsersRound, desc: "Group feed & members" },
-      { label: "Session Review", to: "/review/$id", params: { id: "s-1" }, icon: ClipboardCheck, desc: "Post-session rating" },
+      {
+        label: "Summary + Editor",
+        to: "/summaries/$id",
+        params: { id: "1" },
+        icon: PenSquare,
+        desc: "Open & edit a summary",
+      },
+      {
+        label: "Mentor Profile",
+        to: "/mentors/$id",
+        params: { id: "sarah-chen" },
+        icon: IdCard,
+        desc: "Bio, pricing, booking",
+      },
+      {
+        label: "Community Group",
+        to: "/communities/$id",
+        params: { id: "cs-fundamentals" },
+        icon: UsersRound,
+        desc: "Group feed & members",
+      },
+      {
+        label: "Session Review",
+        to: "/review/$id",
+        params: { id: "s-1" },
+        icon: ClipboardCheck,
+        desc: "Post-session rating",
+      },
       { label: "Chat Thread", to: "/messages", icon: MessageSquare, desc: "Student ↔ mentor" },
       { label: "Subscription", to: "/pricing", icon: CreditCard, desc: "Plan & billing" },
     ],
@@ -126,7 +211,12 @@ const columns: FlowColumn[] = [
       { label: "Reviews", to: "/mentor/reviews", icon: Star, desc: "Approve student reviews" },
       { label: "Messages / Inbox", to: "/mentor/messages", icon: Inbox, desc: "Mentor inbox" },
       { label: "Earnings", to: "/mentor/earnings", icon: Wallet, desc: "Payouts & history" },
-      { label: "Public Profile", to: "/mentor/profile", icon: UserCircle, desc: "How students see you" },
+      {
+        label: "Public Profile",
+        to: "/mentor/profile",
+        icon: UserCircle,
+        desc: "How students see you",
+      },
       { label: "Settings", to: "/mentor/settings", icon: Settings, desc: "Profile & pricing" },
     ],
   },
@@ -141,10 +231,26 @@ const columns: FlowColumn[] = [
       { label: "Admins", to: "/admin/list", icon: Shield, desc: "Manage admins" },
       { label: "Orders", to: "/admin/orders", icon: DollarSign, desc: "Purchase history" },
       { label: "Summaries", to: "/admin/summaries", icon: FileText, desc: "Review summaries" },
-      { label: "Summary Detail", to: "/admin/summaries/$id", params: { id: "s-1" }, icon: FileText, desc: "Moderate a summary" },
+      {
+        label: "Summary Detail",
+        to: "/admin/summaries/$id",
+        params: { id: "s-1" },
+        icon: FileText,
+        desc: "Moderate a summary",
+      },
       { label: "Reviews", to: "/admin/reviews", icon: Star, desc: "Moderate mentor reviews" },
-      { label: "Feedbacks", to: "/admin/feedbacks", icon: MessageSquareHeart, desc: "Session feedback" },
-      { label: "Colleges", to: "/admin/colleges", icon: Building2, desc: "Universities & their majors" },
+      {
+        label: "Feedbacks",
+        to: "/admin/feedbacks",
+        icon: MessageSquareHeart,
+        desc: "Session feedback",
+      },
+      {
+        label: "Colleges",
+        to: "/admin/colleges",
+        icon: Building2,
+        desc: "Universities & their majors",
+      },
       { label: "Majors", to: "/admin/majors", icon: FileText, desc: "Fields of study" },
       { label: "Blog", to: "/admin/blog", icon: PenSquare, desc: "Manage articles" },
       { label: "Community", to: "/admin/community", icon: Flag, desc: "Moderate forum & reports" },
@@ -167,7 +273,9 @@ function FlowPage() {
         {/* Entry point */}
         <div className="mb-8 flex justify-center">
           <div className="rounded-2xl border border-accent/40 bg-accent/10 px-6 py-4 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Entry point</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Entry point
+            </p>
             <p className="mt-1 font-display text-lg font-bold">Visitor</p>
           </div>
         </div>
@@ -181,7 +289,9 @@ function FlowPage() {
                   <ArrowRight className="h-5 w-5" />
                 </div>
               )}
-              <div className={`mb-3 rounded-xl px-4 py-2.5 text-center font-display text-sm font-bold ${col.accent}`}>
+              <div
+                className={`mb-3 rounded-xl px-4 py-2.5 text-center font-display text-sm font-bold ${col.accent}`}
+              >
                 {col.title}
               </div>
               <div className="space-y-3">

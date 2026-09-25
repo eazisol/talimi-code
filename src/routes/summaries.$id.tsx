@@ -6,23 +6,60 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Tabs, TabsContent, TabsList, TabsTrigger,
-} from "@/components/ui/tabs";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  ArrowLeft, Edit3, Check, Layers, Sparkles, Share2,
-  Download, ListChecks, BookOpen, Save, Bot, FolderInput, HelpCircle, FolderPlus,
-  Bold, Italic, Underline, Highlighter, MoreVertical, Pencil, Trash2, History,
-  AlignLeft, AlignCenter, AlignRight, PilcrowLeft, PilcrowRight, Wand2,
+  ArrowLeft,
+  Edit3,
+  Check,
+  Layers,
+  Sparkles,
+  Share2,
+  Download,
+  ListChecks,
+  BookOpen,
+  Save,
+  Bot,
+  FolderInput,
+  HelpCircle,
+  FolderPlus,
+  Bold,
+  Italic,
+  Underline,
+  Highlighter,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  History,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  PilcrowLeft,
+  PilcrowRight,
+  Wand2,
 } from "lucide-react";
 
-import { studentApi, type AiHistoryEntryDto, type CourseDto, type FolderDto, type QuizDto } from "@/lib/student-api";
+import {
+  studentApi,
+  type AiHistoryEntryDto,
+  type CourseDto,
+  type FolderDto,
+  type QuizDto,
+} from "@/lib/student-api";
 import { toList } from "@/lib/api";
 import { apiDownload, ApiError } from "@/lib/api";
 import { isTalimiMobileApp } from "@/lib/mobile-app";
@@ -47,14 +84,25 @@ const BLOCK_SELECTOR = "p, div, h1, h2, h3, h4, h5, h6, li, blockquote, section,
  * touched, so manual overrides always win over the language default.
  */
 function applyLanguageDirection(root: HTMLElement, fallback: "ltr" | "rtl") {
-  const blocks = [...root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)].filter((el) => !el.querySelector(BLOCK_SELECTOR));
+  const blocks = [...root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)].filter(
+    (el) => !el.querySelector(BLOCK_SELECTOR),
+  );
   const targets = blocks.length ? blocks : [root];
   targets.forEach((block) => {
     if (block.hasAttribute("dir")) return; // user override
     const text = block.textContent ?? "";
     const rtl = RTL_CHARS.test(text);
     const ltr = LTR_CHARS.test(text);
-    const dir = rtl && !ltr ? "rtl" : rtl && ltr ? (text.search(RTL_CHARS) < text.search(LTR_CHARS) ? "rtl" : "ltr") : ltr ? "ltr" : fallback;
+    const dir =
+      rtl && !ltr
+        ? "rtl"
+        : rtl && ltr
+          ? text.search(RTL_CHARS) < text.search(LTR_CHARS)
+            ? "rtl"
+            : "ltr"
+          : ltr
+            ? "ltr"
+            : fallback;
     block.style.direction = dir;
     if (!block.style.textAlign) block.style.textAlign = dir === "rtl" ? "right" : "left";
   });
@@ -81,7 +129,6 @@ function markdownToHtml(markdown: string) {
     })
     .join("");
 }
-
 
 /** Best-effort HTML → markdown so the plain-text editor and backend stay in sync. */
 function htmlToMarkdown(html: string) {
@@ -113,7 +160,9 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
   host.innerHTML = html;
 
   const blockSelector = "p, div, h1, h2, h3, h4, h5, h6, li, blockquote, section, article, pre";
-  const blocks = [...host.querySelectorAll<HTMLElement>(blockSelector)].filter((el) => !el.querySelector(blockSelector));
+  const blocks = [...host.querySelectorAll<HTMLElement>(blockSelector)].filter(
+    (el) => !el.querySelector(blockSelector),
+  );
   const targets = blocks.length ? blocks : [host];
 
   targets.forEach((block) => {
@@ -193,7 +242,6 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
   return host.innerHTML;
 }
 
-
 function SummaryDetail() {
   const { id } = Route.useParams();
   const { t } = useAppT();
@@ -267,38 +315,50 @@ function SummaryDetail() {
   useEffect(() => () => setChromeHidden(false), []);
 
   useEffect(() => {
-    studentApi.summary(id).then((summary) => {
-      setTitle(summary.title);
-      setRenameDraft(summary.title);
-      const markdown = summary.content_markdown ?? "";
-      setBody(markdown);
-      const nextHtml = summary.content_html?.trim() ? summary.content_html : markdownToHtml(markdown);
-      // Hebrew/Arabic lectures read right-to-left by default; fall back to
-      // sniffing the text when the language wasn't recorded.
-      const lang = (summary.language ?? "").toLowerCase();
-      const isRtl = lang === "he" || lang === "ar" || lang.startsWith("he-") || lang.startsWith("ar-")
-        || ((lang === "" || lang === "auto") && /[\u0590-\u05FF\u0600-\u06FF]/.test(markdown || nextHtml));
-      setContentDir(isRtl ? "rtl" : "ltr");
-      setHtml(nextHtml);
-      setInitialHtml(nextHtml);
-      if (contentRef.current) {
-        contentRef.current.innerHTML = nextHtml;
-        applyLanguageDirection(contentRef.current, isRtl ? "rtl" : "ltr");
-        appliedHtmlRef.current = contentRef.current.innerHTML;
-      }
-      setDirty(false);
-      setCourse(summary.course?.name ?? "");
-      setCourseDraft(summary.course?.name ?? "");
-      setDeckId(summary.deck_id ?? null);
-      setDuration(summary.lecture?.duration_seconds ?? null);
-      setCreatedAt(summary.created_at ?? null);
-      setFolders(summary.folders ?? []);
-    }).catch((cause) => setLoadError(cause instanceof ApiError ? cause.message : "load-error"))
+    studentApi
+      .summary(id)
+      .then((summary) => {
+        setTitle(summary.title);
+        setRenameDraft(summary.title);
+        const markdown = summary.content_markdown ?? "";
+        setBody(markdown);
+        const nextHtml = summary.content_html?.trim()
+          ? summary.content_html
+          : markdownToHtml(markdown);
+        // Hebrew/Arabic lectures read right-to-left by default; fall back to
+        // sniffing the text when the language wasn't recorded.
+        const lang = (summary.language ?? "").toLowerCase();
+        const isRtl =
+          lang === "he" ||
+          lang === "ar" ||
+          lang.startsWith("he-") ||
+          lang.startsWith("ar-") ||
+          ((lang === "" || lang === "auto") &&
+            /[\u0590-\u05FF\u0600-\u06FF]/.test(markdown || nextHtml));
+        setContentDir(isRtl ? "rtl" : "ltr");
+        setHtml(nextHtml);
+        setInitialHtml(nextHtml);
+        if (contentRef.current) {
+          contentRef.current.innerHTML = nextHtml;
+          applyLanguageDirection(contentRef.current, isRtl ? "rtl" : "ltr");
+          appliedHtmlRef.current = contentRef.current.innerHTML;
+        }
+        setDirty(false);
+        setCourse(summary.course?.name ?? "");
+        setCourseDraft(summary.course?.name ?? "");
+        setDeckId(summary.deck_id ?? null);
+        setDuration(summary.lecture?.duration_seconds ?? null);
+        setCreatedAt(summary.created_at ?? null);
+        setFolders(summary.folders ?? []);
+      })
+      .catch((cause) => setLoadError(cause instanceof ApiError ? cause.message : "load-error"))
       .finally(() => setLoading(false));
-    Promise.all([studentApi.folders(), studentApi.courses()]).then(([folderData, courseData]) => {
-      setFolders(toList(folderData));
-      setCourses(toList(courseData));
-    }).catch(() => undefined);
+    Promise.all([studentApi.folders(), studentApi.courses()])
+      .then(([folderData, courseData]) => {
+        setFolders(toList(folderData));
+        setCourses(toList(courseData));
+      })
+      .catch(() => undefined);
   }, [id]);
 
   async function generateQuestions() {
@@ -310,7 +370,10 @@ function SummaryDetail() {
       // Reuse an already-created quiz so retries never hit the create endpoint again.
       let full = quizIdRef.current
         ? await studentApi.quiz(quizIdRef.current)
-        : await studentApi.createQuiz({ summary_id: id, title: fill(t.summaryEditor.practiceQuizTitle, { title }) });
+        : await studentApi.createQuiz({
+            summary_id: id,
+            title: fill(t.summaryEditor.practiceQuizTitle, { title }),
+          });
       if (full?.id !== undefined && full?.id !== null) quizIdRef.current = full.id;
       setQuiz(full);
 
@@ -338,16 +401,23 @@ function SummaryDetail() {
     }
   }
 
-
   async function share() {
-
-    try { const result = await studentApi.shareSummary(id); await navigator.clipboard?.writeText(result.share_url); toast.success(t.summaryEditor.shareCopied); }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.shareFailed); }
+    try {
+      const result = await studentApi.shareSummary(id);
+      await navigator.clipboard?.writeText(result.share_url);
+      toast.success(t.summaryEditor.shareCopied);
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.shareFailed);
+    }
   }
   async function deleteSummary() {
     if (!window.confirm(t.summaryEditor.deleteConfirm)) return;
-    try { await studentApi.deleteSummary(id); navigate({ to: "/summaries" }); }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.deleteFailed); }
+    try {
+      await studentApi.deleteSummary(id);
+      navigate({ to: "/summaries" });
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.deleteFailed);
+    }
   }
 
   async function saveContent() {
@@ -355,11 +425,16 @@ function SummaryDetail() {
     try {
       const nextHtml = markdownToHtml(body);
       await studentApi.updateSummary(id, { content_markdown: body, content_html: nextHtml });
-      setHtml(nextHtml); setInitialHtml(nextHtml); setDirty(false); setEditing(false);
+      setHtml(nextHtml);
+      setInitialHtml(nextHtml);
+      setDirty(false);
+      setEditing(false);
       toast.success(t.summaryEditor.saved);
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.saveFailed);
+    } finally {
+      setSaving(false);
     }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.saveFailed); }
-    finally { setSaving(false); }
   }
 
   async function saveFormatting() {
@@ -367,17 +442,28 @@ function SummaryDetail() {
     const nextMarkdown = htmlToMarkdown(nextHtml);
     setSaving(true);
     try {
-      await studentApi.updateSummary(id, { content_html: nextHtml, content_markdown: nextMarkdown });
-      setHtml(nextHtml); setBody(nextMarkdown); setInitialHtml(nextHtml); setDirty(false);
+      await studentApi.updateSummary(id, {
+        content_html: nextHtml,
+        content_markdown: nextMarkdown,
+      });
+      setHtml(nextHtml);
+      setBody(nextMarkdown);
+      setInitialHtml(nextHtml);
+      setDirty(false);
       toast.success(t.summaryEditor.formattingSaved);
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.changesFailed);
+    } finally {
+      setSaving(false);
     }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.changesFailed); }
-    finally { setSaving(false); }
   }
 
   function discardFormatting() {
     setHtml(initialHtml);
-    if (contentRef.current) { contentRef.current.innerHTML = initialHtml; appliedHtmlRef.current = initialHtml; }
+    if (contentRef.current) {
+      contentRef.current.innerHTML = initialHtml;
+      appliedHtmlRef.current = initialHtml;
+    }
     setDirty(false);
   }
 
@@ -392,11 +478,16 @@ function SummaryDetail() {
     toast.success(t.summaryEditor.beautified);
   }
 
-
   async function saveTitle() {
     if (!renameDraft.trim()) return;
-    try { await studentApi.updateSummary(id, { title: renameDraft.trim() }); setTitle(renameDraft.trim()); setRenameOpen(false); toast.success(t.summaryEditor.renamed); }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.renameFailed); }
+    try {
+      await studentApi.updateSummary(id, { title: renameDraft.trim() });
+      setTitle(renameDraft.trim());
+      setRenameOpen(false);
+      toast.success(t.summaryEditor.renamed);
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.renameFailed);
+    }
   }
 
   function onSelect() {
@@ -436,7 +527,12 @@ function SummaryDetail() {
   function selectionInsideSummary(sel: Selection) {
     const content = contentRef.current;
     if (!content || sel.rangeCount === 0) return false;
-    return Boolean(sel.anchorNode && sel.focusNode && content.contains(sel.anchorNode) && content.contains(sel.focusNode));
+    return Boolean(
+      sel.anchorNode &&
+      sel.focusNode &&
+      content.contains(sel.anchorNode) &&
+      content.contains(sel.focusNode),
+    );
   }
 
   function activeRange() {
@@ -463,24 +559,34 @@ function SummaryDetail() {
     const range = activeRange();
     if (!range || range.collapsed) return;
     const node = document.createElement(tagName);
-    try { range.surroundContents(node); }
-    catch { node.appendChild(range.extractContents()); range.insertNode(node); }
+    try {
+      range.surroundContents(node);
+    } catch {
+      node.appendChild(range.extractContents());
+      range.insertNode(node);
+    }
     finishFormatting();
   }
 
   function highlight() {
     const range = activeRange();
     if (!range || range.collapsed) return;
-    const existing = ((range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-      ? range.commonAncestorContainer
-      : range.commonAncestorContainer.parentElement) as HTMLElement | null)?.closest("mark");
+    const existing = (
+      (range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement) as HTMLElement | null
+    )?.closest("mark");
     if (existing) {
       const text = document.createTextNode(existing.textContent ?? "");
       existing.replaceWith(text);
     } else {
       const mark = document.createElement("mark");
-      try { range.surroundContents(mark); }
-      catch { mark.appendChild(range.extractContents()); range.insertNode(mark); }
+      try {
+        range.surroundContents(mark);
+      } catch {
+        mark.appendChild(range.extractContents());
+        range.insertNode(mark);
+      }
     }
     finishFormatting();
   }
@@ -489,7 +595,8 @@ function SummaryDetail() {
     const root = contentRef.current;
     if (!root) return [];
     const range = activeRange();
-    const blockSelector = "p, div, h1, h2, h3, h4, h5, h6, li, blockquote, section, article, pre, td";
+    const blockSelector =
+      "p, div, h1, h2, h3, h4, h5, h6, li, blockquote, section, article, pre, td";
 
     const toBlock = (node: Node | null): HTMLElement | null => {
       if (!node) return null;
@@ -530,7 +637,9 @@ function SummaryDetail() {
     // align="" attributes that the backend sanitizer drops on save.
     const blocks = selectionBlocks();
     if (!blocks.length) return;
-    blocks.forEach((block) => { block.style.textAlign = align; });
+    blocks.forEach((block) => {
+      block.style.textAlign = align;
+    });
     commitBlockStyle();
   }
 
@@ -545,7 +654,6 @@ function SummaryDetail() {
     commitBlockStyle();
   }
 
-
   function format(command: string, value?: string) {
     if (nativeMobileApp) {
       if (command === "bold") wrapRange("strong");
@@ -559,7 +667,10 @@ function SummaryDetail() {
     setDirty(true);
     // Refresh selection text for the fixed bottom toolbar.
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) { setSelection(null); return; }
+    if (!sel || sel.isCollapsed) {
+      setSelection(null);
+      return;
+    }
     const text = sel.toString().trim();
     if (text) setSelection({ text });
   }
@@ -587,7 +698,9 @@ function SummaryDetail() {
       setAiHistory(await studentApi.aiHistory(id));
     } catch (cause) {
       setAiHistory([]);
-      setAiHistoryError(cause instanceof ApiError ? cause.message : t.summaryEditor.aiHistoryLoadFailed);
+      setAiHistoryError(
+        cause instanceof ApiError ? cause.message : t.summaryEditor.aiHistoryLoadFailed,
+      );
     }
   }
 
@@ -609,12 +722,22 @@ function SummaryDetail() {
     setAskAnswer("");
     try {
       const selection = askText || undefined;
-      const result = await studentApi.askAi({ question, summary_id: id, ...(selection ? { selection } : {}) });
+      const result = await studentApi.askAi({
+        question,
+        summary_id: id,
+        ...(selection ? { selection } : {}),
+      });
       setAskAnswer(result.answer);
       // The server kept it; mirror that at the top of the list without a refetch.
       if (result.history_id) {
         setAiHistory((current) => [
-          { id: result.history_id as number, question, selection: selection ?? null, answer: result.answer, created_at: new Date().toISOString() },
+          {
+            id: result.history_id as number,
+            question,
+            selection: selection ?? null,
+            answer: result.answer,
+            created_at: new Date().toISOString(),
+          },
           ...(current ?? []),
         ]);
       }
@@ -632,19 +755,45 @@ function SummaryDetail() {
   }
   async function moveTo(folderId: string | number) {
     try {
-      const item = await studentApi.addFolderItem(folderId, { text: moveText, source: title, summary_id: id });
-      setFolders((folders) => folders.map((folder) => String(folder.id) === String(folderId) ? { ...folder, items: [...(folder.items ?? []), item] } : folder));
+      const item = await studentApi.addFolderItem(folderId, {
+        text: moveText,
+        source: title,
+        summary_id: id,
+      });
+      setFolders((folders) =>
+        folders.map((folder) =>
+          String(folder.id) === String(folderId)
+            ? { ...folder, items: [...(folder.items ?? []), item] }
+            : folder,
+        ),
+      );
       announceStudentDataChange("folders");
-      setMoved(folders.find((folder) => String(folder.id) === String(folderId))?.name ?? t.summaryEditor.folderFallback);
-    } catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.highlightFailed); }
+      setMoved(
+        folders.find((folder) => String(folder.id) === String(folderId))?.name ??
+          t.summaryEditor.folderFallback,
+      );
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.highlightFailed);
+    }
   }
   async function addFolder() {
     if (!newFolder.trim()) return;
-    try { const folder = await studentApi.createFolder(newFolder.trim()); setFolders((folders) => [...folders, folder]); setNewFolder(""); announceStudentDataChange("folders"); }
-    catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.folderFailed); }
+    try {
+      const folder = await studentApi.createFolder(newFolder.trim());
+      setFolders((folders) => [...folders, folder]);
+      setNewFolder("");
+      announceStudentDataChange("folders");
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.folderFailed);
+    }
   }
 
-  const keyPoints = body.split("\n").map((line) => line.trim()).filter((line) => /^[-*]\s+/.test(line)).map((line) => line.replace(/^[-*]\s+/, "")).slice(0, 8);
+  const keyPoints = body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^[-*]\s+/.test(line))
+    .map((line) => line.replace(/^[-*]\s+/, ""))
+    .slice(0, 8);
 
   return (
     <AppShell
@@ -652,29 +801,67 @@ function SummaryDetail() {
       activeLabel="Summaries"
       action={
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={() => void share()} title={t.summaryEditor.share}><Share2 className="h-5 w-5" /></Button>
-          <Button variant="hero" size="sm" className="gap-1.5" onClick={() => void apiDownload(`/summaries/${id}/pdf`, `${title}.pdf`).catch(() => toast.error(t.summaryEditor.pdfFailed))}>
-            <Download className="h-4 w-4" /> <span className="hidden sm:inline">{t.summaryEditor.downloadPdf}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => void share()}
+            title={t.summaryEditor.share}
+          >
+            <Share2 className="h-5 w-5" />
+          </Button>
+          <Button
+            variant="hero"
+            size="sm"
+            className="gap-1.5"
+            onClick={() =>
+              void apiDownload(`/summaries/${id}/pdf`, `${title}.pdf`).catch(() =>
+                toast.error(t.summaryEditor.pdfFailed),
+              )
+            }
+          >
+            <Download className="h-4 w-4" />{" "}
+            <span className="hidden sm:inline">{t.summaryEditor.downloadPdf}</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" title={t.summaryEditor.moreActions}><MoreVertical className="h-5 w-5" /></Button>
+              <Button variant="ghost" size="icon" title={t.summaryEditor.moreActions}>
+                <MoreVertical className="h-5 w-5" />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => { setRenameDraft(title); setRenameOpen(true); }}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setRenameDraft(title);
+                  setRenameOpen(true);
+                }}
+              >
                 <Pencil className="h-4 w-4" /> {t.summaryEditor.rename}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { setCourseDraft(String(courses.find((item) => item.name === course)?.id ?? "")); setMoveCourseOpen(true); }}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setCourseDraft(String(courses.find((item) => item.name === course)?.id ?? ""));
+                  setMoveCourseOpen(true);
+                }}
+              >
                 <FolderInput className="h-4 w-4" /> {t.summaryEditor.moveToCourse}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { setMoveText(title); setMoved(null); setMoveOpen(true); }}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setMoveText(title);
+                  setMoved(null);
+                  setMoveOpen(true);
+                }}
+              >
                 <FolderPlus className="h-4 w-4" /> {t.summaryEditor.moveToFolder}
               </DropdownMenuItem>
-               <DropdownMenuItem onSelect={() => void share()}>
+              <DropdownMenuItem onSelect={() => void share()}>
                 <Share2 className="h-4 w-4" /> {t.summaryEditor.shareLink}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-               <DropdownMenuItem onSelect={() => void deleteSummary()} className="text-destructive focus:text-destructive">
+              <DropdownMenuItem
+                onSelect={() => void deleteSummary()}
+                className="text-destructive focus:text-destructive"
+              >
                 <Trash2 className="h-4 w-4" /> {t.summaryEditor.delete}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -683,51 +870,123 @@ function SummaryDetail() {
       }
     >
       <div className="mx-auto max-w-4xl">
-        <Link to="/summaries" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <Link
+          to="/summaries"
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t.summaryEditor.backToSummaries}
         </Link>
 
-        {loading && <div className="grid min-h-64 place-items-center text-sm text-muted-foreground">{t.summaryEditor.loading}</div>}
-        {loadError && <div role="alert" className="mb-4 rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{loadError === "load-error" ? t.summaryEditor.loadFailed : loadError}</div>}
+        {loading && (
+          <div className="grid min-h-64 place-items-center text-sm text-muted-foreground">
+            {t.summaryEditor.loading}
+          </div>
+        )}
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-destructive/30 p-4 text-sm text-destructive"
+          >
+            {loadError === "load-error" ? t.summaryEditor.loadFailed : loadError}
+          </div>
+        )}
         {/* Header */}
         <div className="mb-6 overflow-hidden rounded-2xl bg-gradient-hero p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-gradient-brand text-primary-foreground">{course || t.shell.general}</Badge>
-            {duration !== null && <Badge variant="secondary">{fill(t.summaryEditor.lectureMinutes, { count: Math.round(duration / 60) })}</Badge>}
-            {createdAt && <Badge variant="secondary">{new Date(createdAt).toLocaleDateString()}</Badge>}
+            <Badge className="bg-gradient-brand text-primary-foreground">
+              {course || t.shell.general}
+            </Badge>
+            {duration !== null && (
+              <Badge variant="secondary">
+                {fill(t.summaryEditor.lectureMinutes, { count: Math.round(duration / 60) })}
+              </Badge>
+            )}
+            {createdAt && (
+              <Badge variant="secondary">{new Date(createdAt).toLocaleDateString()}</Badge>
+            )}
           </div>
           <h1 className="mt-3 font-display text-3xl font-extrabold">{title}</h1>
-          <p className="mt-2 max-w-2xl text-muted-foreground">
-            {t.summaryEditor.heroBody}
-          </p>
+          <p className="mt-2 max-w-2xl text-muted-foreground">{t.summaryEditor.heroBody}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="brand" size="sm" onClick={() => void generateQuestions()}>
               <HelpCircle className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
             </Button>
             <Button asChild variant="soft" size="sm">
-               <Link to="/study" search={{ deck: deckId ? String(deckId) : undefined, tab: "flashcards" }}>
+              <Link
+                to="/study"
+                search={{ deck: deckId ? String(deckId) : undefined, tab: "flashcards" }}
+              >
                 <Layers className="h-4 w-4" /> {t.summaryEditor.flashcards}
               </Link>
             </Button>
-            <Button variant="soft" size="sm" onClick={() => { setAskText(""); setAskQuestion(""); setAskAnswer(""); setAskError(""); setAskOpen(true); }}><Sparkles className="h-4 w-4" /> {t.summaryEditor.askAi}</Button>
-            <Button variant="soft" size="sm" onClick={() => void apiDownload(`/summaries/${id}/pdf`, `${title}.pdf`).catch(() => toast.error(t.summaryEditor.pdfFailed))}><Download className="h-4 w-4" /> {t.summaryEditor.downloadPdf}</Button>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => {
+                setAskText("");
+                setAskQuestion("");
+                setAskAnswer("");
+                setAskError("");
+                setAskOpen(true);
+              }}
+            >
+              <Sparkles className="h-4 w-4" /> {t.summaryEditor.askAi}
+            </Button>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() =>
+                void apiDownload(`/summaries/${id}/pdf`, `${title}.pdf`).catch(() =>
+                  toast.error(t.summaryEditor.pdfFailed),
+                )
+              }
+            >
+              <Download className="h-4 w-4" /> {t.summaryEditor.downloadPdf}
+            </Button>
           </div>
 
           <Separator className="my-4" />
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => { setRenameDraft(title); setRenameOpen(true); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRenameDraft(title);
+                setRenameOpen(true);
+              }}
+            >
               <Pencil className="h-4 w-4" /> {t.summaryEditor.rename}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => { setCourseDraft(String(courses.find((item) => item.name === course)?.id ?? "")); setMoveCourseOpen(true); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCourseDraft(String(courses.find((item) => item.name === course)?.id ?? ""));
+                setMoveCourseOpen(true);
+              }}
+            >
               <FolderInput className="h-4 w-4" /> {t.summaryEditor.moveToCourse}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => { setMoveText(title); setMoved(null); setMoveOpen(true); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setMoveText(title);
+                setMoved(null);
+                setMoveOpen(true);
+              }}
+            >
               <FolderPlus className="h-4 w-4" /> {t.summaryEditor.moveToFolder}
             </Button>
             <Button variant="outline" size="sm" onClick={() => void share()}>
               <Share2 className="h-4 w-4" /> {t.summaryEditor.share}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => void deleteSummary()} className="text-destructive hover:text-destructive">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void deleteSummary()}
+              className="text-destructive hover:text-destructive"
+            >
               <Trash2 className="h-4 w-4" /> {t.summaryEditor.delete}
             </Button>
           </div>
@@ -738,8 +997,12 @@ function SummaryDetail() {
           <div className="min-w-0 lg:col-span-2">
             <Tabs defaultValue="summary">
               <TabsList>
-                <TabsTrigger value="summary"><BookOpen className="h-4 w-4" /> {t.summaryEditor.tabSummary}</TabsTrigger>
-                <TabsTrigger value="keypoints"><ListChecks className="h-4 w-4" /> {t.summaryEditor.tabKeyPoints}</TabsTrigger>
+                <TabsTrigger value="summary">
+                  <BookOpen className="h-4 w-4" /> {t.summaryEditor.tabSummary}
+                </TabsTrigger>
+                <TabsTrigger value="keypoints">
+                  <ListChecks className="h-4 w-4" /> {t.summaryEditor.tabKeyPoints}
+                </TabsTrigger>
               </TabsList>
 
               <TabsContent value="summary" className="mt-4">
@@ -747,24 +1010,48 @@ function SummaryDetail() {
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-bold">{t.summaryEditor.aiSummary}</h3>
                     {editing ? (
-                      <Button variant="brand" size="sm" disabled={saving} onClick={() => void saveContent()}>
-                        <Save className="h-4 w-4" /> {saving ? t.summaryEditor.saving : t.summaryEditor.save}
+                      <Button
+                        variant="brand"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => void saveContent()}
+                      >
+                        <Save className="h-4 w-4" />{" "}
+                        {saving ? t.summaryEditor.saving : t.summaryEditor.save}
                       </Button>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
-                        {dirty && <Button variant="ghost" size="sm" onClick={discardFormatting}>{t.summaryEditor.discard}</Button>}
-                        <Button variant="outline" size="sm" disabled={saving || editing} onClick={beautifyContent}>
+                        {dirty && (
+                          <Button variant="ghost" size="sm" onClick={discardFormatting}>
+                            {t.summaryEditor.discard}
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={saving || editing}
+                          onClick={beautifyContent}
+                        >
                           <Wand2 className="h-4 w-4" /> {t.summaryEditor.beautify}
                         </Button>
-                        <Button variant={dirty ? "brand" : "outline"} size="sm" disabled={saving || !dirty} onClick={() => void saveFormatting()}>
-                          <Save className="h-4 w-4" /> {saving ? t.summaryEditor.saving : dirty ? t.summaryEditor.saveChanges : t.summaryEditor.savedLabel}
+                        <Button
+                          variant={dirty ? "brand" : "outline"}
+                          size="sm"
+                          disabled={saving || !dirty}
+                          onClick={() => void saveFormatting()}
+                        >
+                          <Save className="h-4 w-4" />{" "}
+                          {saving
+                            ? t.summaryEditor.saving
+                            : dirty
+                              ? t.summaryEditor.saveChanges
+                              : t.summaryEditor.savedLabel}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
                           <Edit3 className="h-4 w-4" /> {t.summaryEditor.editText}
                         </Button>
                       </div>
                     )}
-
                   </div>
                   {editing ? (
                     <Textarea
@@ -793,12 +1080,15 @@ function SummaryDetail() {
                           onCut={suppressNativeSummaryClipboard}
                           onPaste={suppressNativeSummaryClipboard}
                           onBeforeInput={suppressNativeSummaryBeforeInput}
-                          onInput={() => { setDirty(true); setHtml(contentRef.current?.innerHTML ?? ""); }}
+                          onInput={() => {
+                            setDirty(true);
+                            setHtml(contentRef.current?.innerHTML ?? "");
+                          }}
                           contentEditable={!nativeMobileApp}
                           suppressContentEditableWarning
                           className={cn(
                             "relative space-y-3 break-words rounded-lg text-sm leading-relaxed text-foreground/90 outline-none selection:bg-primary/20 focus-visible:ring-2 focus-visible:ring-primary/30 [&_h3]:font-display [&_h3]:text-lg [&_h3]:font-extrabold [&_h4]:pt-2 [&_h4]:font-display [&_h4]:text-base [&_h4]:font-bold [&_mark]:rounded [&_mark]:bg-primary/30 [&_mark]:px-0.5 [&_mark]:text-foreground [&_table]:mt-2 [&_table]:max-w-full [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:break-words [&_td]:border [&_td]:p-1.5 [&_td]:align-top [&_th]:break-words [&_th]:border [&_th]:p-1.5 [&_img]:max-w-full [&_img]:h-auto [&_video]:max-w-full [&_iframe]:max-w-full [&_pre]:max-w-full [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_blockquote]:max-w-full [&_ul]:ps-5 [&_ol]:ps-5",
-                            nativeMobileApp && "talimi-summary-native-menu-suppressed"
+                            nativeMobileApp && "talimi-summary-native-menu-suppressed",
                           )}
                         />
                       </div>
@@ -810,27 +1100,121 @@ function SummaryDetail() {
                         >
                           <div className="mx-auto flex w-max min-w-max items-center gap-2 sm:gap-3">
                             <div className="flex items-center gap-0.5 sm:gap-1">
-                              <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.bold} onClick={() => format("bold")}><Bold className="h-5 w-5" /></Button>
-                              <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.italic} onClick={() => format("italic")}><Italic className="h-5 w-5" /></Button>
-                              <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.underline} onClick={() => format("underline")}><Underline className="h-5 w-5" /></Button>
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.highlight} onClick={highlight}><Highlighter className="h-5 w-5" /></Button>
-                             </div>
-                             <Separator orientation="vertical" className="h-6" />
-                             <div className="flex items-center gap-0.5 sm:gap-1">
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.alignLeft} onClick={() => setAlignment("left")}><AlignLeft className="h-5 w-5" /></Button>
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.alignCenter} onClick={() => setAlignment("center")}><AlignCenter className="h-5 w-5" /></Button>
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.alignRight} onClick={() => setAlignment("right")}><AlignRight className="h-5 w-5" /></Button>
-                             </div>
-                             <Separator orientation="vertical" className="h-6" />
-                             <div className="flex items-center gap-0.5 sm:gap-1">
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.ltr} onClick={() => setDirection("ltr")}><PilcrowRight className="h-5 w-5" /></Button>
-                               <Button variant="ghost" size="icon" className="h-10 w-10" title={t.summaryEditor.rtl} onClick={() => setDirection("rtl")}><PilcrowLeft className="h-5 w-5" /></Button>
-                             </div>
-                             <Separator orientation="vertical" className="h-6" />
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.bold}
+                                onClick={() => format("bold")}
+                              >
+                                <Bold className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.italic}
+                                onClick={() => format("italic")}
+                              >
+                                <Italic className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.underline}
+                                onClick={() => format("underline")}
+                              >
+                                <Underline className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.highlight}
+                                onClick={highlight}
+                              >
+                                <Highlighter className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            <div className="flex items-center gap-0.5 sm:gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.alignLeft}
+                                onClick={() => setAlignment("left")}
+                              >
+                                <AlignLeft className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.alignCenter}
+                                onClick={() => setAlignment("center")}
+                              >
+                                <AlignCenter className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.alignRight}
+                                onClick={() => setAlignment("right")}
+                              >
+                                <AlignRight className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            <div className="flex items-center gap-0.5 sm:gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.ltr}
+                                onClick={() => setDirection("ltr")}
+                              >
+                                <PilcrowRight className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditor.rtl}
+                                onClick={() => setDirection("rtl")}
+                              >
+                                <PilcrowLeft className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
                             <div className="flex items-center gap-1">
-                              <Button variant="ghost" size="sm" className="h-10 gap-1.5" onClick={openAsk}><Bot className="h-4 w-4" /> {t.summaryEditor.askAi}</Button>
-                              <Button variant="ghost" size="sm" className="h-10 gap-1.5" onClick={openMove}><FolderInput className="h-4 w-4" /> {t.summaryEditor.move}</Button>
-                              <Button variant="outline" size="sm" className="h-10 gap-1.5" title={t.summaryEditor.done} onClick={finishFormatting}><Check className="h-4 w-4" /> {t.summaryEditor.done}</Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                onClick={openAsk}
+                              >
+                                <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                onClick={openMove}
+                              >
+                                <FolderInput className="h-4 w-4" /> {t.summaryEditor.move}
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                title={t.summaryEditor.done}
+                                onClick={finishFormatting}
+                              >
+                                <Check className="h-4 w-4" /> {t.summaryEditor.done}
+                              </Button>
                             </div>
                           </div>
                         </div>
@@ -844,29 +1228,37 @@ function SummaryDetail() {
                 <Card className="border-border/70 p-4 shadow-soft sm:p-6">
                   <h3 className="mb-4 font-bold">{t.summaryEditor.keyTakeaways}</h3>
                   <ul className="space-y-3">
-                     {keyPoints.map((k, i) => (
+                    {keyPoints.map((k, i) => (
                       <li key={i} className="flex items-start gap-3">
-                        <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{i + 1}</span>
+                        <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">
+                          {i + 1}
+                        </span>
                         <span className="text-sm leading-relaxed">{k}</span>
                       </li>
-                     ))}
-                     {keyPoints.length === 0 && <li className="text-sm text-muted-foreground">{t.summaryEditor.noKeyPoints}</li>}
+                    ))}
+                    {keyPoints.length === 0 && (
+                      <li className="text-sm text-muted-foreground">
+                        {t.summaryEditor.noKeyPoints}
+                      </li>
+                    )}
                   </ul>
                 </Card>
               </TabsContent>
             </Tabs>
           </div>
 
-
           {/* Sidebar */}
           <div className="space-y-6">
             <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
               <Sparkles className="h-6 w-6 text-primary" />
               <h3 className="mt-2 font-bold">{t.summaryEditor.quizCardTitle}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t.summaryEditor.quizCardBody}
-              </p>
-              <Button variant="brand" size="sm" className="mt-4 w-full" onClick={() => void generateQuestions()}>
+              <p className="mt-1 text-sm text-muted-foreground">{t.summaryEditor.quizCardBody}</p>
+              <Button
+                variant="brand"
+                size="sm"
+                className="mt-4 w-full"
+                onClick={() => void generateQuestions()}
+              >
                 <Check className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
               </Button>
             </Card>
@@ -877,7 +1269,9 @@ function SummaryDetail() {
                 <h3 className="flex items-center gap-2 font-bold">
                   <History className="h-5 w-5 text-primary" /> {t.summaryEditor.aiHistory}
                 </h3>
-                {aiHistory && aiHistory.length > 0 && <Badge variant="secondary">{aiHistory.length}</Badge>}
+                {aiHistory && aiHistory.length > 0 && (
+                  <Badge variant="secondary">{aiHistory.length}</Badge>
+                )}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{t.summaryEditor.aiHistoryHint}</p>
 
@@ -892,7 +1286,11 @@ function SummaryDetail() {
                   </div>
                 )}
                 {(aiHistory ?? []).map((entry) => (
-                  <article key={entry.id} dir="auto" className="rounded-xl bg-secondary/50 p-3 text-start text-sm">
+                  <article
+                    key={entry.id}
+                    dir="auto"
+                    className="rounded-xl bg-secondary/50 p-3 text-start text-sm"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{entry.question}</p>
                       <Button
@@ -908,19 +1306,37 @@ function SummaryDetail() {
                     </div>
                     {entry.selection && (
                       <p className="mt-1 border-s-2 border-primary/40 ps-2 text-xs italic text-muted-foreground">
-                        {fill(t.summaryEditor.aboutPassage, { text: entry.selection.length > 120 ? `${entry.selection.slice(0, 120)}…` : entry.selection })}
+                        {fill(t.summaryEditor.aboutPassage, {
+                          text:
+                            entry.selection.length > 120
+                              ? `${entry.selection.slice(0, 120)}…`
+                              : entry.selection,
+                        })}
                       </p>
                     )}
-                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90">{entry.answer}</p>
+                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90">
+                      {entry.answer}
+                    </p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground">
-                        {entry.created_at ? new Date(entry.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""}
+                        {entry.created_at
+                          ? new Date(entry.created_at).toLocaleString(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : ""}
                       </span>
                       <Button
                         variant="ghost"
                         size="sm"
                         className="h-7 gap-1 px-2 text-xs"
-                        onClick={() => { setAskText(entry.selection ?? ""); setAskQuestion(entry.question); setAskAnswer(""); setAskError(""); setAskOpen(true); }}
+                        onClick={() => {
+                          setAskText(entry.selection ?? "");
+                          setAskQuestion(entry.question);
+                          setAskAnswer("");
+                          setAskError("");
+                          setAskOpen(true);
+                        }}
                       >
                         <Sparkles className="h-3.5 w-3.5" /> {t.summaryEditor.askAgain}
                       </Button>
@@ -937,7 +1353,9 @@ function SummaryDetail() {
       <Dialog open={askOpen} onOpenChange={setAskOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Bot className="h-5 w-5 text-primary" /> {t.summaryEditor.askAi}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-primary" /> {t.summaryEditor.askAi}
+            </DialogTitle>
             <DialogDescription>{t.summaryEditor.askDescription}</DialogDescription>
           </DialogHeader>
           {askText && (
@@ -951,18 +1369,32 @@ function SummaryDetail() {
             placeholder={t.summaryEditor.askPlaceholder}
             className="min-h-[80px]"
           />
-          {askError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">{askError}</p>}
+          {askError && (
+            <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+              {askError}
+            </p>
+          )}
           {(asking || askAnswer) && (
             <div className="max-h-[40vh] overflow-y-auto rounded-lg bg-secondary/50 p-3 text-sm">
-              <p className="mb-1 flex items-center gap-1.5 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> {t.summaryEditor.aiAnswer}</p>
-              {asking
-                ? <p className="text-muted-foreground">{t.summaryEditor.thinking}</p>
-                : <p className="whitespace-pre-wrap text-muted-foreground">{askAnswer}</p>}
+              <p className="mb-1 flex items-center gap-1.5 font-semibold">
+                <Sparkles className="h-4 w-4 text-primary" /> {t.summaryEditor.aiAnswer}
+              </p>
+              {asking ? (
+                <p className="text-muted-foreground">{t.summaryEditor.thinking}</p>
+              ) : (
+                <p className="whitespace-pre-wrap text-muted-foreground">{askAnswer}</p>
+              )}
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAskOpen(false)}>{t.summaryEditor.close}</Button>
-            <Button variant="brand" disabled={asking || !askQuestion.trim()} onClick={() => void submitAsk()}>
+            <Button variant="outline" onClick={() => setAskOpen(false)}>
+              {t.summaryEditor.close}
+            </Button>
+            <Button
+              variant="brand"
+              disabled={asking || !askQuestion.trim()}
+              onClick={() => void submitAsk()}
+            >
               {asking ? t.summaryEditor.asking : t.summaryEditor.ask}
             </Button>
           </DialogFooter>
@@ -973,7 +1405,9 @@ function SummaryDetail() {
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><FolderInput className="h-5 w-5 text-primary" /> {t.summaryEditor.moveToFolder}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <FolderInput className="h-5 w-5 text-primary" /> {t.summaryEditor.moveToFolder}
+            </DialogTitle>
             <DialogDescription>{t.summaryEditor.moveFolderDescription}</DialogDescription>
           </DialogHeader>
           <blockquote className="rounded-lg border-s-2 border-primary bg-secondary/50 p-3 text-sm italic text-muted-foreground">
@@ -981,7 +1415,10 @@ function SummaryDetail() {
           </blockquote>
           {moved ? (
             <div className="flex items-center gap-2 rounded-lg bg-success/10 p-3 text-sm text-success">
-              <Check className="h-4 w-4" /> {fill(t.summaryEditor.savedTo, { folder: moved })} <Link to="/folders" className="font-semibold underline">{t.summaryEditor.viewFolders}</Link>
+              <Check className="h-4 w-4" /> {fill(t.summaryEditor.savedTo, { folder: moved })}{" "}
+              <Link to="/folders" className="font-semibold underline">
+                {t.summaryEditor.viewFolders}
+              </Link>
             </div>
           ) : (
             <>
@@ -989,12 +1426,18 @@ function SummaryDetail() {
                 {folders.map((f) => (
                   <button
                     key={f.id}
-                     onClick={() => void moveTo(f.id)}
+                    onClick={() => void moveTo(f.id)}
                     className="flex items-center gap-3 rounded-lg border border-border p-3 text-start text-sm transition-colors hover:border-primary hover:bg-secondary/40"
                   >
-                    <span className={`grid h-8 w-8 place-items-center rounded-lg ${f.color} text-primary-foreground`}><FolderInput className="h-4 w-4" /></span>
+                    <span
+                      className={`grid h-8 w-8 place-items-center rounded-lg ${f.color} text-primary-foreground`}
+                    >
+                      <FolderInput className="h-4 w-4" />
+                    </span>
                     <span className="flex-1 font-medium">{f.name}</span>
-                     <span className="text-xs text-muted-foreground">{f.items_count ?? f.items?.length ?? 0}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {f.items_count ?? f.items?.length ?? 0}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1005,7 +1448,9 @@ function SummaryDetail() {
                   placeholder={t.summaryEditor.newFolderPlaceholder}
                   className="h-9 flex-1 rounded-lg border border-border bg-background px-3 text-sm"
                 />
-                 <Button variant="outline" size="sm" onClick={() => void addFolder()}><FolderPlus className="h-4 w-4" /> {t.summaryEditor.add}</Button>
+                <Button variant="outline" size="sm" onClick={() => void addFolder()}>
+                  <FolderPlus className="h-4 w-4" /> {t.summaryEditor.add}
+                </Button>
               </div>
             </>
           )}
@@ -1016,43 +1461,77 @@ function SummaryDetail() {
       <Dialog open={questionsOpen} onOpenChange={setQuestionsOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
           <DialogHeader className="shrink-0">
-            <DialogTitle className="flex items-center gap-2"><HelpCircle className="h-5 w-5 text-primary" /> {t.summaryEditor.generatedQuestions}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <HelpCircle className="h-5 w-5 text-primary" /> {t.summaryEditor.generatedQuestions}
+            </DialogTitle>
             <DialogDescription>{t.summaryEditor.generatedDescription}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 overflow-y-auto pe-1 max-h-[55vh]">
-            {quizLoading && <div className="grid min-h-32 place-items-center text-sm text-muted-foreground">{t.summaryEditor.generating}</div>}
-            {!quizLoading && quizError && <div role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{quizError}</div>}
-            {!quizLoading && !quizError && (quiz?.questions ?? []).map((item, i) => (
-              <Card key={item.id ?? i} className="flex items-start gap-3 border-border/70 p-4 shadow-soft">
-                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium leading-relaxed">{item.question}</p>
-                  {item.options?.length ? (
-                    <ul className="mt-2 space-y-1">
-                      {item.options.map((option, oi) => (
-                        <li key={oi} className="text-sm text-muted-foreground">
-                          <span className="font-semibold text-foreground">{String.fromCharCode(65 + oi)}.</span> {option}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <Badge variant="secondary" className="mt-2">{item.options?.length ? t.summaryEditor.multipleChoice : t.summaryEditor.openQuestion}</Badge>
-                </div>
-              </Card>
-            ))}
+            {quizLoading && (
+              <div className="grid min-h-32 place-items-center text-sm text-muted-foreground">
+                {t.summaryEditor.generating}
+              </div>
+            )}
+            {!quizLoading && quizError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive"
+              >
+                {quizError}
+              </div>
+            )}
+            {!quizLoading &&
+              !quizError &&
+              (quiz?.questions ?? []).map((item, i) => (
+                <Card
+                  key={item.id ?? i}
+                  className="flex items-start gap-3 border-border/70 p-4 shadow-soft"
+                >
+                  <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-relaxed">{item.question}</p>
+                    {item.options?.length ? (
+                      <ul className="mt-2 space-y-1">
+                        {item.options.map((option, oi) => (
+                          <li key={oi} className="text-sm text-muted-foreground">
+                            <span className="font-semibold text-foreground">
+                              {String.fromCharCode(65 + oi)}.
+                            </span>{" "}
+                            {option}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <Badge variant="secondary" className="mt-2">
+                      {item.options?.length
+                        ? t.summaryEditor.multipleChoice
+                        : t.summaryEditor.openQuestion}
+                    </Badge>
+                  </div>
+                </Card>
+              ))}
             {!quizLoading && !quizError && (quiz?.questions?.length ?? 0) === 0 && (
               <p className="text-sm text-muted-foreground">{t.summaryEditor.noQuestions}</p>
             )}
           </div>
           <DialogFooter className="shrink-0">
             {!quizLoading && (quizError || (quiz?.questions?.length ?? 0) === 0) && (
-              <Button variant="outline" onClick={() => void generateQuestions()}>{t.summaryEditor.tryAgain}</Button>
+              <Button variant="outline" onClick={() => void generateQuestions()}>
+                {t.summaryEditor.tryAgain}
+              </Button>
             )}
 
-            <Button asChild variant="soft"><Link to="/study" search={{ tab: "quiz" }}><Layers className="h-4 w-4" /> {t.summaryEditor.practiceInStudy}</Link></Button>
-            <Button variant="brand" onClick={() => setQuestionsOpen(false)}>{t.summaryEditor.done}</Button>
+            <Button asChild variant="soft">
+              <Link to="/study" search={{ tab: "quiz" }}>
+                <Layers className="h-4 w-4" /> {t.summaryEditor.practiceInStudy}
+              </Link>
+            </Button>
+            <Button variant="brand" onClick={() => setQuestionsOpen(false)}>
+              {t.summaryEditor.done}
+            </Button>
           </DialogFooter>
-
         </DialogContent>
       </Dialog>
 
@@ -1060,7 +1539,9 @@ function SummaryDetail() {
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Pencil className="h-5 w-5 text-primary" /> {t.summaryEditor.renameTitle}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5 text-primary" /> {t.summaryEditor.renameTitle}
+            </DialogTitle>
           </DialogHeader>
           <input
             value={renameDraft}
@@ -1069,8 +1550,12 @@ function SummaryDetail() {
             autoFocus
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameOpen(false)}>{t.summaryEditor.cancel}</Button>
-            <Button variant="brand" onClick={() => void saveTitle()}>{t.summaryEditor.save}</Button>
+            <Button variant="outline" onClick={() => setRenameOpen(false)}>
+              {t.summaryEditor.cancel}
+            </Button>
+            <Button variant="brand" onClick={() => void saveTitle()}>
+              {t.summaryEditor.save}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1079,16 +1564,49 @@ function SummaryDetail() {
       <Dialog open={moveCourseOpen} onOpenChange={setMoveCourseOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><FolderInput className="h-5 w-5 text-primary" /> {t.summaryEditor.moveToCourse}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <FolderInput className="h-5 w-5 text-primary" /> {t.summaryEditor.moveToCourse}
+            </DialogTitle>
             <DialogDescription>{t.summaryEditor.moveCourseDescription}</DialogDescription>
           </DialogHeader>
-           <select value={courseDraft} onChange={(event) => setCourseDraft(event.target.value)} className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm">
-             <option value="">{t.summaryEditor.selectCourse}</option>
-             {courses.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-           </select>
+          <select
+            value={courseDraft}
+            onChange={(event) => setCourseDraft(event.target.value)}
+            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+          >
+            <option value="">{t.summaryEditor.selectCourse}</option>
+            {courses.map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.name}
+              </option>
+            ))}
+          </select>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setMoveCourseOpen(false)}>{t.summaryEditor.cancel}</Button>
-             <Button variant="brand" onClick={() => void (async () => { if (!courseDraft) return; try { await studentApi.moveSummary(id, { course_id: courseDraft }); setCourse(courses.find((item) => String(item.id) === courseDraft)?.name ?? course); setMoveCourseOpen(false); announceStudentDataChange("summaries", "courses"); } catch (cause) { toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.moveFailed); } })()}>{t.summaryEditor.move}</Button>
+            <Button variant="outline" onClick={() => setMoveCourseOpen(false)}>
+              {t.summaryEditor.cancel}
+            </Button>
+            <Button
+              variant="brand"
+              onClick={() =>
+                void (async () => {
+                  if (!courseDraft) return;
+                  try {
+                    await studentApi.moveSummary(id, { course_id: courseDraft });
+                    setCourse(
+                      courses.find((item) => String(item.id) === courseDraft)?.name ?? course,
+                    );
+                    setMoveCourseOpen(false);
+                    announceStudentDataChange("summaries", "courses");
+                  } catch (cause) {
+                    toast.error(
+                      cause instanceof ApiError ? cause.message : t.summaryEditor.moveFailed,
+                    );
+                  }
+                })()
+              }
+            >
+              {t.summaryEditor.move}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

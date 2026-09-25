@@ -112,7 +112,10 @@ const en = {
       certificate: { label: "Degree certificate", upload: "Upload degree certificate" },
       transcript: { label: "Academic transcript", upload: "Upload academic transcript" },
       cv: { label: "CV / résumé", upload: "Upload CV / résumé" },
-      license: { label: "Professional license (if relevant)", upload: "Upload professional license" },
+      license: {
+        label: "Professional license (if relevant)",
+        upload: "Upload professional license",
+      },
     },
     payoutTitle: "Payout account",
     payoutBody:
@@ -327,8 +330,7 @@ const ar: Sections = {
 const he: Sections = {
   authShell: {
     headline: "ללמוד בחוכמה, לא בכוח.",
-    subtitle:
-      "הצטרפו לאלפי סטודנטים שהופכים הרצאות לסיכומים, כרטיסיות ומבחנים עם Talimi.",
+    subtitle: "הצטרפו לאלפי סטודנטים שהופכים הרצאות לסיכומים, כרטיסיות ומבחנים עם Talimi.",
     bulletSummaries: "סיכומי בינה מלאכותית מיידיים לכל הרצאה",
     bulletFlashcards: "כרטיסיות ומבחנים שנוצרים אוטומטית",
     bulletCommunity: "קהילה של לומדים ומנטורים",

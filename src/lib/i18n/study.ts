@@ -802,7 +802,7 @@ const he: Sections = {
     aiHistoryHint: "כל תשובה על הסיכום הזה נשמרת כאן.",
     noAiHistory: "עדיין לא נשאלו שאלות על הסיכום הזה.",
     aiHistoryLoadFailed: "לא ניתן לטעון את היסטוריית ה-AI.",
-    aboutPassage: "לגבי: \"{text}\"",
+    aboutPassage: 'לגבי: "{text}"',
     removeFromHistory: "הסרה מההיסטוריה",
     historyRemoved: "הוסר מהיסטוריית ה-AI.",
     historyRemoveFailed: "לא ניתן להסיר את התשובה הזו.",

@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiRequest, getAuthToken, setAuthToken } from "@/lib/api";
 import { setUploadSessionRefresher } from "@/lib/upload-manager";
@@ -48,7 +56,8 @@ export type AuthMe = {
 };
 
 type AuthMePayload = Omit<AuthMe, "usage"> & {
-  usage?: AuthMe["usage"] | { used?: number; limit?: number | null; remaining?: number | null } | null;
+  usage?:
+    AuthMe["usage"] | { used?: number; limit?: number | null; remaining?: number | null } | null;
 };
 
 type AuthContextValue = {
@@ -104,7 +113,11 @@ function normalizeMe(payload: unknown): AuthMe | null {
 }
 
 function invalidSessionError() {
-  return new ApiError("We couldn't verify that login. Please check your details and try again.", 401, "INVALID_SESSION");
+  return new ApiError(
+    "We couldn't verify that login. Please check your details and try again.",
+    401,
+    "INVALID_SESSION",
+  );
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -137,7 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   // Background uploads live outside React, so hand them a way to refresh the quota
   // once a lecture lands.
@@ -148,7 +163,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await apiRequest<{ token?: unknown; user?: unknown }>("/auth/login", {
-      method: "POST", auth: false, body: { email, password },
+      method: "POST",
+      auth: false,
+      body: { email, password },
     });
 
     // Only a real bearer token counts as a successful login. Anything else (an empty
@@ -175,26 +192,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * Replaces the current session with another token. Every cached query belongs
    * to the previous identity, so it is all dropped before the swap.
    */
-  const adoptSession = useCallback(async (token: string) => {
-    await queryClient.cancelQueries();
-    queryClient.clear();
+  const adoptSession = useCallback(
+    async (token: string) => {
+      await queryClient.cancelQueries();
+      queryClient.clear();
 
-    const previous = getAuthToken();
-    setAuthToken(token);
+      const previous = getAuthToken();
+      setAuthToken(token);
 
-    const next = normalizeMe(await apiRequest<unknown>("/auth/me").catch(() => null));
-    if (!next) {
-      // Put the caller back where they were rather than stranding them signed out.
-      setAuthToken(previous);
-      throw invalidSessionError();
-    }
+      const next = normalizeMe(await apiRequest<unknown>("/auth/me").catch(() => null));
+      if (!next) {
+        // Put the caller back where they were rather than stranding them signed out.
+        setAuthToken(previous);
+        throw invalidSessionError();
+      }
 
-    setMe(next);
-    return next;
-  }, [queryClient]);
+      setMe(next);
+      return next;
+    },
+    [queryClient],
+  );
 
   const stopImpersonating = useCallback(async () => {
-    const result = await apiRequest<{ token?: unknown }>("/auth/stop-impersonating", { method: "POST" });
+    const result = await apiRequest<{ token?: unknown }>("/auth/stop-impersonating", {
+      method: "POST",
+    });
     const token = typeof result?.token === "string" ? result.token.trim() : "";
     if (!token) throw invalidSessionError();
 
@@ -203,20 +225,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await queryClient.cancelQueries();
-    try { await apiRequest("/auth/logout", { method: "POST" }); } catch { /* clear locally regardless */ }
+    try {
+      await apiRequest("/auth/logout", { method: "POST" });
+    } catch {
+      /* clear locally regardless */
+    }
     setAuthToken(null);
     setMe(null);
     queryClient.clear();
   }, [queryClient]);
 
-  const value = useMemo<AuthContextValue>(() => ({
-    me,
-    user: me?.user ?? null,
-    loading,
-    isAuthenticated: Boolean(me),
-    impersonation: me?.impersonation ?? null,
-    login, logout, refresh, adoptSession, stopImpersonating,
-  }), [me, loading, login, logout, refresh, adoptSession, stopImpersonating]);
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      me,
+      user: me?.user ?? null,
+      loading,
+      isAuthenticated: Boolean(me),
+      impersonation: me?.impersonation ?? null,
+      login,
+      logout,
+      refresh,
+      adoptSession,
+      stopImpersonating,
+    }),
+    [me, loading, login, logout, refresh, adoptSession, stopImpersonating],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

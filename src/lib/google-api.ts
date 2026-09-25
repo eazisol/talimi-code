@@ -9,12 +9,16 @@ export type GoogleAuthResult = {
 };
 
 /** What Google told us about someone who has no Talimi account yet. */
-export type GoogleSignupPrefill = { code: string; email: string; name: string; avatar?: string | null };
+export type GoogleSignupPrefill = {
+  code: string;
+  email: string;
+  name: string;
+  avatar?: string | null;
+};
 
 /** Either a ready session (existing account) or a registration to complete. */
 export type GoogleSignInOutcome =
-  | ({ kind: "session" } & GoogleAuthResult)
-  | ({ kind: "signup" } & GoogleSignupPrefill);
+  ({ kind: "session" } & GoogleAuthResult) | ({ kind: "signup" } & GoogleSignupPrefill);
 
 export type DriveFile = {
   id: string;
@@ -261,7 +265,9 @@ export const calendarApi = {
   updateEvent: (id: number, body: CalendarEventInput) =>
     apiRequest<CalendarEventResult>(`/calendar/events/${id}`, { method: "PUT", body }),
   deleteEvent: (id: number) =>
-    apiRequest<{ message: string; google_warning?: string }>(`/calendar/events/${id}`, { method: "DELETE" }),
+    apiRequest<{ message: string; google_warning?: string }>(`/calendar/events/${id}`, {
+      method: "DELETE",
+    }),
   disconnect: () => apiRequest<{ message: string }>("/calendar/disconnect", { method: "DELETE" }),
 };
 

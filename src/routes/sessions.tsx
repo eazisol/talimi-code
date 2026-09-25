@@ -11,7 +11,11 @@ import { Video, MessageSquare, CalendarDays, Star, RotateCcw, Loader2, X } from 
 import { errorMessage } from "@/lib/api";
 import { useAppT } from "@/lib/i18n-app";
 import {
-  AVATAR_TINTS, formatSession, initialsOf, sessionsApi, type SessionDto,
+  AVATAR_TINTS,
+  formatSession,
+  initialsOf,
+  sessionsApi,
+  type SessionDto,
 } from "@/lib/sessions-api";
 
 export const Route = createFileRoute("/sessions")({
@@ -20,7 +24,10 @@ export const Route = createFileRoute("/sessions")({
       { title: "My sessions — Talimi" },
       { name: "description", content: "Your upcoming and past sessions with service providers." },
       { property: "og:title", content: "My sessions — Talimi" },
-      { property: "og:description", content: "Track bookings, join calls and review your providers." },
+      {
+        property: "og:description",
+        content: "Track bookings, join calls and review your providers.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -47,16 +54,25 @@ export function MySessions() {
     let active = true;
     sessionsApi
       .list({ scope: "student" })
-      .then((data) => { if (active) setSessions(data); })
-      .catch((cause) => { if (active) setError(errorMessage(cause, t.sessions.loadError)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then((data) => {
+        if (active) setSessions(data);
+      })
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause, t.sessions.loadError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const rows = useMemo(() => {
     if (tab === "all") return sessions;
-    if (tab === "upcoming") return sessions.filter((s) => s.status === "upcoming" || s.status === "pending");
+    if (tab === "upcoming")
+      return sessions.filter((s) => s.status === "upcoming" || s.status === "pending");
     if (tab === "completed") return sessions.filter((s) => s.status === "completed");
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
@@ -76,9 +92,7 @@ export function MySessions() {
     <AppShell title={t.sessions.title} activeLabel="My sessions">
       <div className="mb-6 overflow-hidden rounded-2xl bg-gradient-cta p-7 text-primary-foreground shadow-glow">
         <h2 className="font-display text-2xl font-extrabold">{t.sessions.heading}</h2>
-        <p className="mt-1 max-w-xl text-primary-foreground/85">
-          {t.sessions.heroBody}
-        </p>
+        <p className="mt-1 max-w-xl text-primary-foreground/85">{t.sessions.heroBody}</p>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="mb-5">
@@ -104,18 +118,31 @@ export function MySessions() {
           {rows.map((s, i) => {
             const when = formatSession(s.scheduled_at);
             return (
-              <Card key={s.id} className="flex flex-wrap items-center gap-4 border-border/70 p-4 shadow-soft">
+              <Card
+                key={s.id}
+                className="flex flex-wrap items-center gap-4 border-border/70 p-4 shadow-soft"
+              >
                 <Avatar className="h-11 w-11 shrink-0">
-                  <AvatarFallback className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}>
+                  <AvatarFallback
+                    className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}
+                  >
                     {initialsOf(s.mentor.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{s.mentor.name ?? t.sessions.providerFallback}</p>
-                  <p className="truncate text-sm text-muted-foreground">{s.topic || t.sessions.defaultTopic}</p>
+                  <p className="truncate font-semibold">
+                    {s.mentor.name ?? t.sessions.providerFallback}
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {s.topic || t.sessions.defaultTopic}
+                  </p>
                 </div>
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  {s.type === "zoom" ? <Video className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+                  {s.type === "zoom" ? (
+                    <Video className="h-4 w-4" />
+                  ) : (
+                    <MessageSquare className="h-4 w-4" />
+                  )}
                   {s.type === "zoom" ? t.sessions.video : t.sessions.chat}
                 </div>
                 <div className="text-sm">
@@ -125,15 +152,18 @@ export function MySessions() {
                 <p className="w-16 text-end font-semibold">${s.price}</p>
                 <Badge className={statusClass[s.status]}>{t.sessions.status[s.status]}</Badge>
                 <div className="flex flex-wrap gap-2">
-                  {s.status === "upcoming" && (
-                    s.meeting_url ? (
+                  {s.status === "upcoming" &&
+                    (s.meeting_url ? (
                       <Button asChild size="sm" variant="hero">
-                        <a href={s.meeting_url} target="_blank" rel="noreferrer">{t.sessions.join}</a>
+                        <a href={s.meeting_url} target="_blank" rel="noreferrer">
+                          {t.sessions.join}
+                        </a>
                       </Button>
                     ) : (
-                      <Button asChild size="sm" variant="hero"><Link to="/messages">{t.sessions.openChat}</Link></Button>
-                    )
-                  )}
+                      <Button asChild size="sm" variant="hero">
+                        <Link to="/messages">{t.sessions.openChat}</Link>
+                      </Button>
+                    ))}
                   {(s.status === "upcoming" || s.status === "pending") && (
                     <Button size="sm" variant="outline" className="gap-1" onClick={() => cancel(s)}>
                       <X className="h-4 w-4" /> {t.sessions.cancel}
@@ -147,7 +177,9 @@ export function MySessions() {
                     </Button>
                   )}
                   {s.status === "completed" && s.review && (
-                    <Badge variant="secondary" className="gap-1"><Star className="h-3 w-3 fill-current" /> {t.sessions.reviewed}</Badge>
+                    <Badge variant="secondary" className="gap-1">
+                      <Star className="h-3 w-3 fill-current" /> {t.sessions.reviewed}
+                    </Badge>
                   )}
                   {s.mentor.slug && s.status !== "upcoming" && s.status !== "pending" && (
                     <Button asChild size="sm" variant="outline" className="gap-1">
@@ -164,7 +196,9 @@ export function MySessions() {
             <div className="grid place-items-center py-16 text-center text-muted-foreground">
               <CalendarDays className="mb-3 h-8 w-8" />
               {t.sessions.empty}
-              <Button asChild variant="soft" size="sm" className="mt-4"><Link to="/mentors">{t.sessions.findProvider}</Link></Button>
+              <Button asChild variant="soft" size="sm" className="mt-4">
+                <Link to="/mentors">{t.sessions.findProvider}</Link>
+              </Button>
             </div>
           )}
         </div>

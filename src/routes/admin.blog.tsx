@@ -10,17 +10,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { Search, PenSquare } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
-import { createBlogPost, deleteBlogPost, fetchBlogPosts, updateBlogPost, type BlogPostRow } from "@/lib/admin-api";
+import {
+  createBlogPost,
+  deleteBlogPost,
+  fetchBlogPosts,
+  updateBlogPost,
+  type BlogPostRow,
+} from "@/lib/admin-api";
 import { errorMessage } from "@/lib/api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 
@@ -28,7 +48,10 @@ export const Route = createFileRoute("/admin/blog")({
   head: () => ({
     meta: [
       { title: "Blog — Admin — Talimi" },
-      { name: "description", content: "Write and manage articles published to the Talimi website." },
+      {
+        name: "description",
+        content: "Write and manage articles published to the Talimi website.",
+      },
     ],
   }),
   component: BlogAdmin,
@@ -41,9 +64,21 @@ const statusColor: Record<string, string> = {
 };
 
 const blogStatusLabel = (t: AppDict, status: string) =>
-  status === "published" ? t.adminBlog.published : status === "draft" ? t.adminBlog.draft : status === "archived" ? t.adminBlog.archived : status;
+  status === "published"
+    ? t.adminBlog.published
+    : status === "draft"
+      ? t.adminBlog.draft
+      : status === "archived"
+        ? t.adminBlog.archived
+        : status;
 
-type Draft = { title: string; category: string; status: BlogPostRow["status"]; excerpt: string; body: string };
+type Draft = {
+  title: string;
+  category: string;
+  status: BlogPostRow["status"];
+  excerpt: string;
+  body: string;
+};
 
 const EMPTY: Draft = { title: "", category: "Product", status: "draft", excerpt: "", body: "" };
 
@@ -55,31 +90,43 @@ function BlogAdmin() {
   const [add, setAdd] = useState(false);
 
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["admin", "blog"], queryFn: () => fetchBlogPosts(true) });
-  const posts = data ?? [];
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "blog"],
+    queryFn: () => fetchBlogPosts(true),
+  });
   const invalidate = () => qc.invalidateQueries({ queryKey: ["admin", "blog"] });
 
   const save = useMutation({
     mutationFn: ({ id, values }: { id?: number; values: Draft }) =>
       id ? updateBlogPost(id, values) : createBlogPost(values),
-    onSuccess: () => { toast.success(t.adminBlog.saved); invalidate(); setEdit(null); setAdd(false); },
+    onSuccess: () => {
+      toast.success(t.adminBlog.saved);
+      invalidate();
+      setEdit(null);
+      setAdd(false);
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminBlog.saveError)),
   });
 
   const remove = useMutation({
     mutationFn: (id: number) => deleteBlogPost(id),
-    onSuccess: () => { toast.success(t.adminBlog.deleted); invalidate(); },
+    onSuccess: () => {
+      toast.success(t.adminBlog.deleted);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminBlog.deleteError)),
   });
 
   const rows = useMemo(() => {
+    const list = data ?? [];
     const q = search.trim().toLowerCase();
-    return posts.filter((a) => {
-      if (q && !(a.title.toLowerCase().includes(q) || (a.author ?? "").toLowerCase().includes(q))) return false;
+    return list.filter((a) => {
+      if (q && !(a.title.toLowerCase().includes(q) || (a.author ?? "").toLowerCase().includes(q)))
+        return false;
       if (status !== "all" && a.status !== status) return false;
       return true;
     });
-  }, [posts, search, status]);
+  }, [data, search, status]);
 
   return (
     <AppShell
@@ -88,7 +135,8 @@ function BlogAdmin() {
       activeLabel="Blog"
       action={
         <Button variant="hero" size="sm" className="gap-1.5" onClick={() => setAdd(true)}>
-          <PenSquare className="h-4 w-4" /> <span className="hidden sm:inline">{t.adminBlog.newArticle}</span>
+          <PenSquare className="h-4 w-4" />{" "}
+          <span className="hidden sm:inline">{t.adminBlog.newArticle}</span>
         </Button>
       }
     >
@@ -96,10 +144,17 @@ function BlogAdmin() {
         <div className="grid gap-3 md:grid-cols-3">
           <div className="relative md:col-span-2">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder={t.adminBlog.searchPlaceholder} className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              placeholder={t.adminBlog.searchPlaceholder}
+              className="ps-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger><SelectValue placeholder={t.adminBlog.status} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={t.adminBlog.status} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.adminBlog.allStatuses}</SelectItem>
               <SelectItem value="published">{t.adminBlog.published}</SelectItem>
@@ -132,12 +187,22 @@ function BlogAdmin() {
                   <p className="font-medium">{a.title}</p>
                   <p className="line-clamp-1 text-xs text-muted-foreground">{a.excerpt}</p>
                 </TableCell>
-                <TableCell className="hidden sm:table-cell"><Badge variant="secondary">{a.category}</Badge></TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <Badge variant="secondary">{a.category}</Badge>
+                </TableCell>
                 <TableCell className="hidden text-sm md:table-cell">{a.author ?? "—"}</TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{a.published_at ?? a.created_at ?? "—"}</TableCell>
-                <TableCell><Badge className={statusColor[a.status]}>{blogStatusLabel(t, a.status)}</Badge></TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                  {a.published_at ?? a.created_at ?? "—"}
+                </TableCell>
+                <TableCell>
+                  <Badge className={statusColor[a.status]}>{blogStatusLabel(t, a.status)}</Badge>
+                </TableCell>
                 <TableCell className="text-end">
-                  <AdminActionsMenu onView={() => setEdit(a)} onEdit={() => setEdit(a)} onDelete={() => remove.mutate(a.id)} />
+                  <AdminActionsMenu
+                    onView={() => setEdit(a)}
+                    onEdit={() => setEdit(a)}
+                    onDelete={() => remove.mutate(a.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}
@@ -156,7 +221,10 @@ function BlogAdmin() {
         open={!!edit || add}
         article={edit}
         saving={save.isPending}
-        onClose={() => { setEdit(null); setAdd(false); }}
+        onClose={() => {
+          setEdit(null);
+          setAdd(false);
+        }}
         onSave={(values) => save.mutate({ id: edit?.id, values })}
       />
     </AppShell>
@@ -164,7 +232,11 @@ function BlogAdmin() {
 }
 
 function ArticleForm({
-  open, article, saving, onClose, onSave,
+  open,
+  article,
+  saving,
+  onClose,
+  onSave,
 }: {
   open: boolean;
   article: BlogPostRow | null;
@@ -177,15 +249,17 @@ function ArticleForm({
   const [form, setForm] = useState<Draft>(EMPTY);
 
   useEffect(() => {
-    setForm(article
-      ? {
-          title: article.title,
-          category: article.category,
-          status: article.status,
-          excerpt: article.excerpt ?? "",
-          body: article.body ?? "",
-        }
-      : EMPTY);
+    setForm(
+      article
+        ? {
+            title: article.title,
+            category: article.category,
+            status: article.status,
+            excerpt: article.excerpt ?? "",
+            body: article.body ?? "",
+          }
+        : EMPTY,
+    );
   }, [article, open]);
 
   return (
@@ -198,17 +272,30 @@ function ArticleForm({
         <div className="grid gap-4">
           <div className="grid gap-1.5">
             <Label>{t.adminBlog.title}</Label>
-            <Input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder={t.adminBlog.titlePlaceholder} />
+            <Input
+              value={form.title}
+              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              placeholder={t.adminBlog.titlePlaceholder}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label>{t.adminBlog.category}</Label>
-              <Input value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} placeholder={t.adminBlog.categoryPlaceholder} />
+              <Input
+                value={form.category}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                placeholder={t.adminBlog.categoryPlaceholder}
+              />
             </div>
             <div className="grid gap-1.5">
               <Label>{t.adminBlog.status}</Label>
-              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as Draft["status"] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+              <Select
+                value={form.status}
+                onValueChange={(v) => setForm((f) => ({ ...f, status: v as Draft["status"] }))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="published">{t.adminBlog.published}</SelectItem>
                   <SelectItem value="draft">{t.adminBlog.draft}</SelectItem>
@@ -219,16 +306,29 @@ function ArticleForm({
           </div>
           <div className="grid gap-1.5">
             <Label>{t.adminBlog.excerpt}</Label>
-            <Textarea value={form.excerpt} onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))} placeholder={t.adminBlog.excerptPlaceholder} />
+            <Textarea
+              value={form.excerpt}
+              onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
+              placeholder={t.adminBlog.excerptPlaceholder}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label>{t.adminBlog.content}</Label>
-            <Textarea className="min-h-40" value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} placeholder={t.adminBlog.contentPlaceholder} />
+            <Textarea
+              className="min-h-40"
+              value={form.body}
+              onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
+              placeholder={t.adminBlog.contentPlaceholder}
+            />
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>{t.adminBlog.cancel}</Button>
-          <Button variant="hero" disabled={!form.title || saving} onClick={() => onSave(form)}>{isEdit ? t.adminBlog.save : t.adminBlog.publish}</Button>
+          <Button variant="outline" onClick={onClose}>
+            {t.adminBlog.cancel}
+          </Button>
+          <Button variant="hero" disabled={!form.title || saving} onClick={() => onSave(form)}>
+            {isEdit ? t.adminBlog.save : t.adminBlog.publish}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

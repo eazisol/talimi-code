@@ -2,15 +2,36 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bot, ChevronRight, ChevronLeft, X, Sparkle, Compass, MessageCircle, Bug, Send, Loader2, ImagePlus, History, Plus, Trash2 } from "lucide-react";
+import {
+  Bot,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Sparkle,
+  Compass,
+  MessageCircle,
+  Bug,
+  Send,
+  Loader2,
+  ImagePlus,
+  History,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
@@ -19,7 +40,11 @@ import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 import { errorMessage } from "@/lib/api";
 import { chatbotIcon } from "@/lib/chatbot-icons";
 import { fetchChatbotTree, type ChatbotOption, type ChatbotTree } from "@/lib/chatbot-api";
-import { studentApi, type AssistantConversationSummary, type AssistantTurn } from "@/lib/student-api";
+import {
+  studentApi,
+  type AssistantConversationSummary,
+  type AssistantTurn,
+} from "@/lib/student-api";
 import type { AppRole } from "@/components/app/AppShell";
 import { ASSISTANT_OPEN_EVENT } from "@/lib/assistant-events";
 
@@ -41,112 +66,224 @@ const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
 const fallbackTrees = (t: AppDict, locale: Lang): Record<AppRole, ChatbotTree> => {
   const x = t.assistant.tree;
   return {
-  student: {
-    role: "student",
-    locale,
-    greeting: {
-      title: x.studentTitle,
-      body: x.studentBody,
+    student: {
+      role: "student",
+      locale,
+      greeting: {
+        title: x.studentTitle,
+        body: x.studentBody,
+      },
+      options: [
+        {
+          id: "f-s1",
+          label: x.s1,
+          hint: x.s1Hint,
+          icon: "Mic",
+          children: [
+            {
+              id: "f-s1b",
+              label: x.s1b,
+              hint: x.s1bHint,
+              icon: "FileText",
+              to: "/summaries",
+              children: [],
+            },
+            {
+              id: "f-s1c",
+              label: x.s1c,
+              hint: x.s1cHint,
+              icon: "MessagesSquare",
+              to: "/whatsapp-summaries",
+              children: [],
+            },
+          ],
+        },
+        {
+          id: "f-s2",
+          label: x.s2,
+          hint: x.s2Hint,
+          icon: "GraduationCap",
+          children: [
+            {
+              id: "f-s2a",
+              label: x.s2a,
+              hint: x.s2aHint,
+              icon: "GraduationCap",
+              to: "/study",
+              children: [],
+            },
+            {
+              id: "f-s2b",
+              label: x.s2b,
+              hint: x.s2bHint,
+              icon: "BookMarked",
+              to: "/books",
+              children: [],
+            },
+          ],
+        },
+        {
+          id: "f-s3",
+          label: x.s3,
+          hint: x.s3Hint,
+          icon: "Users",
+          children: [
+            {
+              id: "f-s3a",
+              label: x.s3a,
+              hint: x.s3aHint,
+              icon: "Users",
+              to: "/mentors",
+              children: [],
+            },
+            {
+              id: "f-s3b",
+              label: x.s3b,
+              hint: x.s3bHint,
+              icon: "CalendarClock",
+              to: "/sessions",
+              children: [],
+            },
+            {
+              id: "f-s3c",
+              label: x.s3c,
+              hint: x.s3cHint,
+              icon: "MessagesSquare",
+              to: "/messages",
+              children: [],
+            },
+          ],
+        },
+        {
+          id: "f-s4",
+          label: x.s4,
+          hint: x.s4Hint,
+          icon: "UserCircle",
+          children: [
+            { id: "f-s4a", label: x.s4a, icon: "UserCircle", to: "/profile", children: [] },
+            { id: "f-s4b", label: x.s4b, icon: "CreditCard", to: "/pricing", children: [] },
+            { id: "f-s4c", label: x.s4c, icon: "HelpCircle", to: "/support", children: [] },
+          ],
+        },
+      ],
     },
-    options: [
-      {
-        id: "f-s1", label: x.s1, hint: x.s1Hint, icon: "Mic",
-        children: [
-          { id: "f-s1b", label: x.s1b, hint: x.s1bHint, icon: "FileText", to: "/summaries", children: [] },
-          { id: "f-s1c", label: x.s1c, hint: x.s1cHint, icon: "MessagesSquare", to: "/whatsapp-summaries", children: [] },
-        ],
-      },
-      {
-        id: "f-s2", label: x.s2, hint: x.s2Hint, icon: "GraduationCap",
-        children: [
-          { id: "f-s2a", label: x.s2a, hint: x.s2aHint, icon: "GraduationCap", to: "/study", children: [] },
-          { id: "f-s2b", label: x.s2b, hint: x.s2bHint, icon: "BookMarked", to: "/books", children: [] },
-        ],
-      },
-      {
-        id: "f-s3", label: x.s3, hint: x.s3Hint, icon: "Users",
-        children: [
-          { id: "f-s3a", label: x.s3a, hint: x.s3aHint, icon: "Users", to: "/mentors", children: [] },
-          { id: "f-s3b", label: x.s3b, hint: x.s3bHint, icon: "CalendarClock", to: "/sessions", children: [] },
-          { id: "f-s3c", label: x.s3c, hint: x.s3cHint, icon: "MessagesSquare", to: "/messages", children: [] },
-        ],
-      },
-      {
-        id: "f-s4", label: x.s4, hint: x.s4Hint, icon: "UserCircle",
-        children: [
-          { id: "f-s4a", label: x.s4a, icon: "UserCircle", to: "/profile", children: [] },
-          { id: "f-s4b", label: x.s4b, icon: "CreditCard", to: "/pricing", children: [] },
-          { id: "f-s4c", label: x.s4c, icon: "HelpCircle", to: "/support", children: [] },
-        ],
-      },
-    ],
-  },
-  mentor: {
-    role: "mentor",
-    locale,
-    greeting: { title: x.mentorTitle, body: x.mentorBody },
-    options: [
-      {
-        id: "f-m1", label: x.m1, hint: x.m1Hint, icon: "Video",
-        children: [
-          { id: "f-m1a", label: x.m1a, icon: "Video", to: "/mentor/sessions", children: [] },
-          { id: "f-m1b", label: x.m1b, hint: x.m1bHint, icon: "Settings", to: "/mentor/settings", children: [] },
-        ],
-      },
-      {
-        id: "f-m2", label: x.m2, hint: x.m2Hint, icon: "Users",
-        children: [
-          { id: "f-m2a", label: x.m2a, icon: "Users", to: "/mentor/students", children: [] },
-          { id: "f-m2b", label: x.m2b, hint: x.m2bHint, icon: "MessagesSquare", to: "/mentor/messages", children: [] },
-          { id: "f-m2c", label: x.m2c, icon: "Star", to: "/mentor/reviews", children: [] },
-        ],
-      },
-      {
-        id: "f-m3", label: x.m3, hint: x.m3Hint, icon: "Wallet",
-        children: [
-          { id: "f-m3a", label: x.m3a, icon: "Wallet", to: "/mentor/earnings", children: [] },
-          { id: "f-m3b", label: x.m3b, icon: "LayoutDashboard", to: "/mentor", children: [] },
-        ],
-      },
-      {
-        id: "f-m4", label: x.m4, hint: x.m4Hint, icon: "UserCircle",
-        children: [
-          { id: "f-m4a", label: x.m4a, icon: "UserCircle", to: "/mentor/profile", children: [] },
-          { id: "f-m4b", label: x.m4b, hint: x.m4bHint, icon: "MessagesSquare", to: "/community", children: [] },
-        ],
-      },
-    ],
-  },
-  admin: {
-    role: "admin",
-    locale,
-    greeting: { title: x.adminTitle, body: x.adminBody },
-    options: [
-      {
-        id: "f-a1", label: x.a1, icon: "Users",
-        children: [
-          { id: "f-a1a", label: x.a1a, icon: "Users", to: "/admin/users", children: [] },
-          { id: "f-a1b", label: x.a1b, icon: "ShieldCheck", to: "/admin/mentors", children: [] },
-          { id: "f-a1c", label: x.a1c, icon: "ShieldCheck", to: "/admin/list", children: [] },
-        ],
-      },
-      {
-        id: "f-a2", label: x.a2, icon: "FileText",
-        children: [
-          { id: "f-a2a", label: x.a2a, icon: "FileText", to: "/admin/summaries", children: [] },
-          { id: "f-a2b", label: x.a2b, icon: "MessagesSquare", to: "/admin/community", children: [] },
-          { id: "f-a2c", label: x.a2c, icon: "MessagesSquare", to: "/admin/feedbacks", children: [] },
-        ],
-      },
-      {
-        id: "f-a3", label: x.a3, icon: "CreditCard",
-        children: [
-          { id: "f-a3a", label: x.a3a, icon: "CreditCard", to: "/admin/orders", children: [] },
-          { id: "f-a3b", label: x.a3b, icon: "LayoutDashboard", to: "/admin", children: [] },
-        ],
-      },
-    ],
-  },
+    mentor: {
+      role: "mentor",
+      locale,
+      greeting: { title: x.mentorTitle, body: x.mentorBody },
+      options: [
+        {
+          id: "f-m1",
+          label: x.m1,
+          hint: x.m1Hint,
+          icon: "Video",
+          children: [
+            { id: "f-m1a", label: x.m1a, icon: "Video", to: "/mentor/sessions", children: [] },
+            {
+              id: "f-m1b",
+              label: x.m1b,
+              hint: x.m1bHint,
+              icon: "Settings",
+              to: "/mentor/settings",
+              children: [],
+            },
+          ],
+        },
+        {
+          id: "f-m2",
+          label: x.m2,
+          hint: x.m2Hint,
+          icon: "Users",
+          children: [
+            { id: "f-m2a", label: x.m2a, icon: "Users", to: "/mentor/students", children: [] },
+            {
+              id: "f-m2b",
+              label: x.m2b,
+              hint: x.m2bHint,
+              icon: "MessagesSquare",
+              to: "/mentor/messages",
+              children: [],
+            },
+            { id: "f-m2c", label: x.m2c, icon: "Star", to: "/mentor/reviews", children: [] },
+          ],
+        },
+        {
+          id: "f-m3",
+          label: x.m3,
+          hint: x.m3Hint,
+          icon: "Wallet",
+          children: [
+            { id: "f-m3a", label: x.m3a, icon: "Wallet", to: "/mentor/earnings", children: [] },
+            { id: "f-m3b", label: x.m3b, icon: "LayoutDashboard", to: "/mentor", children: [] },
+          ],
+        },
+        {
+          id: "f-m4",
+          label: x.m4,
+          hint: x.m4Hint,
+          icon: "UserCircle",
+          children: [
+            { id: "f-m4a", label: x.m4a, icon: "UserCircle", to: "/mentor/profile", children: [] },
+            {
+              id: "f-m4b",
+              label: x.m4b,
+              hint: x.m4bHint,
+              icon: "MessagesSquare",
+              to: "/community",
+              children: [],
+            },
+          ],
+        },
+      ],
+    },
+    admin: {
+      role: "admin",
+      locale,
+      greeting: { title: x.adminTitle, body: x.adminBody },
+      options: [
+        {
+          id: "f-a1",
+          label: x.a1,
+          icon: "Users",
+          children: [
+            { id: "f-a1a", label: x.a1a, icon: "Users", to: "/admin/users", children: [] },
+            { id: "f-a1b", label: x.a1b, icon: "ShieldCheck", to: "/admin/mentors", children: [] },
+            { id: "f-a1c", label: x.a1c, icon: "ShieldCheck", to: "/admin/list", children: [] },
+          ],
+        },
+        {
+          id: "f-a2",
+          label: x.a2,
+          icon: "FileText",
+          children: [
+            { id: "f-a2a", label: x.a2a, icon: "FileText", to: "/admin/summaries", children: [] },
+            {
+              id: "f-a2b",
+              label: x.a2b,
+              icon: "MessagesSquare",
+              to: "/admin/community",
+              children: [],
+            },
+            {
+              id: "f-a2c",
+              label: x.a2c,
+              icon: "MessagesSquare",
+              to: "/admin/feedbacks",
+              children: [],
+            },
+          ],
+        },
+        {
+          id: "f-a3",
+          label: x.a3,
+          icon: "CreditCard",
+          children: [
+            { id: "f-a3a", label: x.a3a, icon: "CreditCard", to: "/admin/orders", children: [] },
+            { id: "f-a3b", label: x.a3b, icon: "LayoutDashboard", to: "/admin", children: [] },
+          ],
+        },
+      ],
+    },
   };
 };
 
@@ -178,8 +315,12 @@ export function AssistantBot() {
   const current = path.length ? (path[path.length - 1].children ?? []) : tree.options;
 
   // Reset the guided path whenever the role changes or the panel closes.
-  useEffect(() => { setPath([]); }, [role, open]);
-  useEffect(() => { if (!open) setMode("guide"); }, [open]);
+  useEffect(() => {
+    setPath([]);
+  }, [role, open]);
+  useEffect(() => {
+    if (!open) setMode("guide");
+  }, [open]);
 
   // The sidebar's "Report a problem" (and anything else) can open a specific tab.
   useEffect(() => {
@@ -251,7 +392,11 @@ export function AssistantBot() {
             </div>
           </div>
 
-          <div role="tablist" aria-label={t.assistant.modeLabel} className="flex gap-1 border-b border-border p-2">
+          <div
+            role="tablist"
+            aria-label={t.assistant.modeLabel}
+            className="flex gap-1 border-b border-border p-2"
+          >
             {MODES(t).map((item) => (
               <button
                 key={item.id}
@@ -261,7 +406,9 @@ export function AssistantBot() {
                 onClick={() => setMode(item.id)}
                 className={cn(
                   "flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors",
-                  mode === item.id ? "bg-secondary text-primary" : "text-muted-foreground hover:bg-secondary/60",
+                  mode === item.id
+                    ? "bg-secondary text-primary"
+                    : "text-muted-foreground hover:bg-secondary/60",
                 )}
               >
                 <item.icon className="h-3.5 w-3.5" />
@@ -274,7 +421,12 @@ export function AssistantBot() {
             <>
               {path.length > 0 && (
                 <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-                  <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" onClick={() => setPath((p) => p.slice(0, -1))}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 gap-1 px-2"
+                    onClick={() => setPath((p) => p.slice(0, -1))}
+                  >
                     <ChevronLeft className="h-4 w-4 rtl:rotate-180" /> {t.assistant.back}
                   </Button>
                   <span className="truncate text-xs font-semibold text-muted-foreground">
@@ -298,9 +450,13 @@ export function AssistantBot() {
                             <Icon className="h-[18px] w-[18px]" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">{option.label}</span>
+                            <span className="block truncate text-sm font-semibold">
+                              {option.label}
+                            </span>
                             {option.hint && (
-                              <span className="block truncate text-xs text-muted-foreground">{option.hint}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {option.hint}
+                              </span>
                             )}
                           </span>
                           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -314,12 +470,26 @@ export function AssistantBot() {
           )}
 
           {mode === "chat" && <AssistantChat page={pathname} />}
-          {mode === "report" && <ProblemReportForm page={pathname} onDone={() => setMode("guide")} />}
+          {mode === "report" && (
+            <ProblemReportForm page={pathname} onDone={() => setMode("guide")} />
+          )}
 
           <div className="flex items-center gap-2 border-t border-border px-4 py-2.5 text-[11px] text-muted-foreground">
             <Sparkle className="h-3.5 w-3.5 text-primary" />
             <span className="truncate">
-              {mode === "guide" ? fill(t.assistant.footerGuide, { role: role === "admin" ? t.assistant.roleAdmin : role === "mentor" ? t.assistant.roleMentor : t.assistant.roleStudent, name: auth.user.name }) : mode === "chat" ? t.assistant.footerChat : t.assistant.footerReport}
+              {mode === "guide"
+                ? fill(t.assistant.footerGuide, {
+                    role:
+                      role === "admin"
+                        ? t.assistant.roleAdmin
+                        : role === "mentor"
+                          ? t.assistant.roleMentor
+                          : t.assistant.roleStudent,
+                    name: auth.user.name,
+                  })
+                : mode === "chat"
+                  ? t.assistant.footerChat
+                  : t.assistant.footerReport}
             </span>
           </div>
         </div>
@@ -327,7 +497,6 @@ export function AssistantBot() {
     </>
   );
 }
-
 
 /**
  * Very small, safe renderer for the assistant's answers: paragraphs, "-" / "*"
@@ -337,11 +506,15 @@ export function AssistantBot() {
  */
 function renderAnswer(text: string) {
   const inline = (line: string) =>
-    line.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? <strong key={i}>{part.slice(2, -2)}</strong>
-        : <span key={i}>{part}</span>,
-    );
+    line
+      .split(/(\*\*[^*]+\*\*)/g)
+      .map((part, i) =>
+        part.startsWith("**") && part.endsWith("**") ? (
+          <strong key={i}>{part.slice(2, -2)}</strong>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      );
 
   const blocks = text.replace(/\r\n/g, "\n").split(/\n{2,}/);
 
@@ -355,15 +528,24 @@ function renderAnswer(text: string) {
       const items = lines.map((line, i) => (
         <li key={i}>{inline(line.replace(/^\s*([-*•]|\d+[.)])\s+/, ""))}</li>
       ));
-      return ordered
-        ? <ol key={blockIndex} className="ms-5 list-decimal space-y-1">{items}</ol>
-        : <ul key={blockIndex} className="ms-5 list-disc space-y-1">{items}</ul>;
+      return ordered ? (
+        <ol key={blockIndex} className="ms-5 list-decimal space-y-1">
+          {items}
+        </ol>
+      ) : (
+        <ul key={blockIndex} className="ms-5 list-disc space-y-1">
+          {items}
+        </ul>
+      );
     }
 
     return (
       <p key={blockIndex}>
         {lines.map((line, i) => (
-          <span key={i}>{i > 0 && <br />}{inline(line)}</span>
+          <span key={i}>
+            {i > 0 && <br />}
+            {inline(line)}
+          </span>
         ))}
       </p>
     );
@@ -407,7 +589,9 @@ function AssistantChat({ page }: { page: string }) {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [turns, sending, view]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [turns, sending, view]);
 
   // Pick the last chat back up when the panel is reopened.
   useEffect(() => {
@@ -475,7 +659,10 @@ function AssistantChat({ page }: { page: string }) {
       storeConversation(result.conversation_id);
       setTurns((prev) => [...prev, { role: "assistant", text: result.answer }]);
     } catch (cause) {
-      setTurns((prev) => [...prev, { role: "assistant", text: errorMessage(cause, t.assistant.chatError) }]);
+      setTurns((prev) => [
+        ...prev,
+        { role: "assistant", text: errorMessage(cause, t.assistant.chatError) },
+      ]);
     } finally {
       setSending(false);
     }
@@ -509,15 +696,31 @@ function AssistantChat({ page }: { page: string }) {
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         {view === "chat" ? (
           <>
-            <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2" onClick={() => void loadHistory()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1.5 px-2"
+              onClick={() => void loadHistory()}
+            >
               <History className="h-4 w-4" /> {t.assistant.history}
             </Button>
-            <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2" onClick={startNewChat} disabled={turns.length === 0}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1.5 px-2"
+              onClick={startNewChat}
+              disabled={turns.length === 0}
+            >
               <Plus className="h-4 w-4" /> {t.assistant.newChat}
             </Button>
           </>
         ) : (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setView("chat")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2"
+            onClick={() => setView("chat")}
+          >
             <ChevronLeft className="h-4 w-4 rtl:rotate-180" /> {t.assistant.backToChat}
           </Button>
         )}
@@ -527,7 +730,9 @@ function AssistantChat({ page }: { page: string }) {
         <div className="max-h-[40vh] min-h-40 overflow-y-auto p-2">
           {historyError && <p className="px-2 py-3 text-sm text-destructive">{historyError}</p>}
           {history === null && !historyError && (
-            <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {t.assistant.thinking}</p>
+            <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> {t.assistant.thinking}
+            </p>
           )}
           {history !== null && history.length === 0 && !historyError && (
             <p className="px-2 py-3 text-sm text-muted-foreground">{t.assistant.noHistory}</p>
@@ -543,9 +748,12 @@ function AssistantChat({ page }: { page: string }) {
                     conversation.id === conversationId && "bg-secondary",
                   )}
                 >
-                  <span dir="auto" className="block truncate text-sm font-semibold">{conversation.title || t.assistant.untitledChat}</span>
+                  <span dir="auto" className="block truncate text-sm font-semibold">
+                    {conversation.title || t.assistant.untitledChat}
+                  </span>
                   <span className="block text-xs text-muted-foreground">
-                    {fill(t.assistant.messageCount, { count: conversation.message_count })} · {relative(conversation.updated_at)}
+                    {fill(t.assistant.messageCount, { count: conversation.message_count })} ·{" "}
+                    {relative(conversation.updated_at)}
                   </span>
                 </button>
                 <Button
@@ -566,23 +774,33 @@ function AssistantChat({ page }: { page: string }) {
         <>
           <div className="max-h-[40vh] min-h-40 overflow-y-auto px-3 py-3">
             {loadingChat && turns.length === 0 && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {t.assistant.thinking}</p>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> {t.assistant.thinking}
+              </p>
             )}
             {!loadingChat && turns.length === 0 && (
-              <p dir="auto" className="rounded-2xl bg-secondary px-3 py-2 text-start text-sm text-foreground">
+              <p
+                dir="auto"
+                className="rounded-2xl bg-secondary px-3 py-2 text-start text-sm text-foreground"
+              >
                 {t.assistant.chatIntro}
               </p>
             )}
             <ul className="flex flex-col gap-2">
               {turns.map((turn, index) => (
-                <li key={index} className={cn("flex", turn.role === "user" ? "justify-end" : "justify-start")}>
+                <li
+                  key={index}
+                  className={cn("flex", turn.role === "user" ? "justify-end" : "justify-start")}
+                >
                   {/* dir="auto" lets each bubble follow its own script, so a Hebrew
                       answer reads right-to-left even when the app is in English. */}
                   <div
                     dir="auto"
                     className={cn(
                       "max-w-[85%] space-y-2 rounded-2xl px-3 py-2 text-start text-sm leading-relaxed [overflow-wrap:anywhere]",
-                      turn.role === "user" ? "whitespace-pre-wrap bg-gradient-brand text-primary-foreground" : "bg-secondary text-foreground",
+                      turn.role === "user"
+                        ? "whitespace-pre-wrap bg-gradient-brand text-primary-foreground"
+                        : "bg-secondary text-foreground",
                     )}
                   >
                     {turn.role === "user" ? turn.text : renderAnswer(turn.text)}
@@ -601,7 +819,10 @@ function AssistantChat({ page }: { page: string }) {
           </div>
           <form
             className="border-t border-border p-2"
-            onSubmit={(event) => { event.preventDefault(); void send(); }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
           >
             <div className="flex items-end gap-2">
               <Textarea
@@ -622,8 +843,18 @@ function AssistantChat({ page }: { page: string }) {
                 maxLength={4000}
                 className="min-h-10 resize-none overflow-y-auto py-2 text-start text-sm leading-relaxed"
               />
-              <Button type="submit" size="icon" className="shrink-0" aria-label={t.assistant.send} disabled={!draft.trim() || sending}>
-                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 rtl:-scale-x-100" />}
+              <Button
+                type="submit"
+                size="icon"
+                className="shrink-0"
+                aria-label={t.assistant.send}
+                disabled={!draft.trim() || sending}
+              >
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 rtl:-scale-x-100" />
+                )}
               </Button>
             </div>
             <p className="mt-1 px-1 text-[11px] text-muted-foreground">{t.assistant.inputHint}</p>
@@ -631,21 +862,32 @@ function AssistantChat({ page }: { page: string }) {
         </>
       )}
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open && !deleting) setPendingDelete(null); }}>
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDelete(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.assistant.deleteChatTitle}</AlertDialogTitle>
             <AlertDialogDescription dir="auto" className="text-start">
-              {fill(t.assistant.deleteChatBody, { title: pendingDelete?.title || t.assistant.untitledChat })}
+              {fill(t.assistant.deleteChatBody, {
+                title: pendingDelete?.title || t.assistant.untitledChat,
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>{t.assistant.keepChat}</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
-              onClick={(event) => { event.preventDefault(); void confirmDelete(); }}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
             >
-              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t.assistant.deleteChatConfirm}
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{" "}
+              {t.assistant.deleteChatConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -661,7 +903,9 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
 
-  useEffect(() => { setWhere(page); }, [page]);
+  useEffect(() => {
+    setWhere(page);
+  }, [page]);
 
   const ready = description.trim().length >= 10;
 
@@ -688,11 +932,19 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
       onDone();
     } catch (cause) {
       toast.error(errorMessage(cause, t.assistant.reportFailed));
-    } finally { setSending(false); }
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
-    <form className="flex flex-col gap-3 p-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+    <form
+      className="flex flex-col gap-3 p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
       <div className="space-y-1.5">
         <Label htmlFor="report-description">{t.assistant.whatWentWrong}</Label>
         <Textarea
@@ -703,14 +955,23 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
           onChange={(event) => setDescription(event.target.value)}
           placeholder={t.assistant.describePlaceholder}
         />
-        {description.length > 0 && !ready && <p className="text-xs text-muted-foreground">{t.assistant.moreWords}</p>}
+        {description.length > 0 && !ready && (
+          <p className="text-xs text-muted-foreground">{t.assistant.moreWords}</p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="report-page">{t.assistant.page}</Label>
-        <Input id="report-page" value={where} onChange={(event) => setWhere(event.target.value)} maxLength={500} />
+        <Input
+          id="report-page"
+          value={where}
+          onChange={(event) => setWhere(event.target.value)}
+          maxLength={500}
+        />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="report-screenshot" className="flex items-center gap-1.5"><ImagePlus className="h-4 w-4" /> {t.assistant.screenshot}</Label>
+        <Label htmlFor="report-screenshot" className="flex items-center gap-1.5">
+          <ImagePlus className="h-4 w-4" /> {t.assistant.screenshot}
+        </Label>
         <Input
           id="report-screenshot"
           type="file"
@@ -721,7 +982,8 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
         {screenshot && <p className="truncate text-xs text-muted-foreground">{screenshot.name}</p>}
       </div>
       <Button type="submit" disabled={!ready || sending} className="gap-1.5">
-        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bug className="h-4 w-4" />} {t.assistant.sendReport}
+        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bug className="h-4 w-4" />}{" "}
+        {t.assistant.sendReport}
       </Button>
     </form>
   );

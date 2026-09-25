@@ -6,7 +6,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { useAppT } from "@/lib/i18n-app";
 import type { CalendarEventInput, CalendarItem } from "@/lib/google-api";
@@ -132,16 +137,26 @@ export function CalendarEventDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next);
+      }}
+    >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? t.calendar.editEventTitle : t.calendar.newEventTitle}</DialogTitle>
+          <DialogTitle>
+            {editing ? t.calendar.editEventTitle : t.calendar.newEventTitle}
+          </DialogTitle>
           <DialogDescription>{t.calendar.newEventBody}</DialogDescription>
         </DialogHeader>
 
         <form
           className="space-y-4"
-          onSubmit={(event) => { event.preventDefault(); submit(); }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
         >
           <div className="space-y-1.5">
             <Label htmlFor="event-title">{t.calendar.eventTitleLabel}</Label>
@@ -157,24 +172,44 @@ export function CalendarEventDialog({
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-border/70 p-3">
-            <Label htmlFor="event-all-day" className="cursor-pointer">{t.calendar.allDay}</Label>
+            <Label htmlFor="event-all-day" className="cursor-pointer">
+              {t.calendar.allDay}
+            </Label>
             <Switch id="event-all-day" checked={allDay} onCheckedChange={setAllDay} />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-3">
               <Label htmlFor="event-date">{t.calendar.eventDate}</Label>
-              <Input id="event-date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
+              <Input
+                id="event-date"
+                type="date"
+                required
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
             </div>
             {!allDay && (
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor="event-start">{t.calendar.eventStart}</Label>
-                  <Input id="event-start" type="time" required value={start} onChange={(event) => setStart(event.target.value)} />
+                  <Input
+                    id="event-start"
+                    type="time"
+                    required
+                    value={start}
+                    onChange={(event) => setStart(event.target.value)}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="event-end">{t.calendar.eventEnd}</Label>
-                  <Input id="event-end" type="time" required value={end} onChange={(event) => setEnd(event.target.value)} />
+                  <Input
+                    id="event-end"
+                    type="time"
+                    required
+                    value={end}
+                    onChange={(event) => setEnd(event.target.value)}
+                  />
                 </div>
               </>
             )}
@@ -203,10 +238,19 @@ export function CalendarEventDialog({
             />
           </div>
 
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => onOpenChange(false)}
+            >
               {t.calendar.cancel}
             </Button>
             <Button type="submit" variant="brand" disabled={saving || !title.trim() || !date}>
@@ -242,7 +286,12 @@ export function CalendarEventDetails({
     : "";
 
   return (
-    <Dialog open={item !== null} onOpenChange={(open) => { if (!deleting) onOpenChange(open); }}>
+    <Dialog
+      open={item !== null}
+      onOpenChange={(open) => {
+        if (!deleting) onOpenChange(open);
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{item?.title}</DialogTitle>
@@ -250,7 +299,9 @@ export function CalendarEventDetails({
         </DialogHeader>
 
         {item?.location && <p className="text-sm">{item.location}</p>}
-        {item?.description && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{item.description}</p>}
+        {item?.description && (
+          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{item.description}</p>
+        )}
         <p className="text-xs text-muted-foreground">
           {item?.synced_to_google ? t.calendar.onGoogle : t.calendar.notOnGoogle}
         </p>
@@ -263,7 +314,11 @@ export function CalendarEventDetails({
             {t.calendar.editEventTitle}
           </Button>
           <Button variant="destructive" disabled={deleting} onClick={onDelete} className="gap-1.5">
-            {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            {deleting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
             {t.calendar.deleteEvent}
           </Button>
         </DialogFooter>

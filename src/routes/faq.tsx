@@ -2,7 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { PageHeader } from "@/components/marketing/PageHeader";
 import {
-  Accordion, AccordionContent, AccordionItem, AccordionTrigger,
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
 } from "@/components/ui/accordion";
 import { useI18n } from "@/lib/i18n";
 
@@ -10,9 +13,16 @@ export const Route = createFileRoute("/faq")({
   head: () => ({
     meta: [
       { title: "FAQ — Talimi" },
-      { name: "description", content: "Answers to common questions about Talimi's recording, AI summaries, privacy, languages, pricing and mentors." },
+      {
+        name: "description",
+        content:
+          "Answers to common questions about Talimi's recording, AI summaries, privacy, languages, pricing and mentors.",
+      },
       { property: "og:title", content: "Talimi FAQ" },
-      { property: "og:description", content: "Everything you need to know about how Talimi works." },
+      {
+        property: "og:description",
+        content: "Everything you need to know about how Talimi works.",
+      },
     ],
   }),
   component: Faq,

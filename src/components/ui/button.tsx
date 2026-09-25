@@ -11,7 +11,8 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground shadow hover:bg-primary/90",
         hero: "bg-gradient-cta text-primary-foreground shadow-glow hover:opacity-95 hover:-translate-y-0.5 transition-all",
-        brand: "bg-primary text-primary-foreground shadow-soft hover:bg-primary/90 hover:-translate-y-0.5 transition-all",
+        brand:
+          "bg-primary text-primary-foreground shadow-soft hover:bg-primary/90 hover:-translate-y-0.5 transition-all",
         accent: "bg-accent text-accent-foreground shadow-soft hover:bg-accent/90",
         soft: "bg-secondary text-primary hover:bg-secondary/70",
         destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",

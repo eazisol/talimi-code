@@ -9,9 +9,17 @@ export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
       { title: "About — Talimi" },
-      { name: "description", content: "Talimi is on a mission to help every student learn smarter with AI-powered lecture summaries and study tools." },
+      {
+        name: "description",
+        content:
+          "Talimi is on a mission to help every student learn smarter with AI-powered lecture summaries and study tools.",
+      },
       { property: "og:title", content: "About Talimi" },
-      { property: "og:description", content: "Built by students, for students — helping learners capture, summarize and master lectures." },
+      {
+        property: "og:description",
+        content:
+          "Built by students, for students — helping learners capture, summarize and master lectures.",
+      },
     ],
   }),
   component: About,

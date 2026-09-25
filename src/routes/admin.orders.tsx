@@ -5,10 +5,19 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { Search, DollarSign, Receipt, RotateCcw, Clock } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
@@ -20,7 +29,10 @@ export const Route = createFileRoute("/admin/orders")({
   head: () => ({
     meta: [
       { title: "Orders — Admin — Talimi" },
-      { name: "description", content: "Purchase history across the platform: subscriptions, chats, calls and tutoring." },
+      {
+        name: "description",
+        content: "Purchase history across the platform: subscriptions, chats, calls and tutoring.",
+      },
     ],
   }),
   component: OrdersAdmin,
@@ -34,16 +46,23 @@ const statusColor: Record<string, string> = {
 
 /** Order status/type values stay English in data; only the rendered label changes. */
 const statusLabel = (t: AppDict, status: string) =>
-  status === "Paid" ? t.adminOrders.statusPaid
-  : status === "Pending" ? t.adminOrders.statusPending
-  : status === "Refunded" ? t.adminOrders.statusRefunded
-  : status;
+  status === "Paid"
+    ? t.adminOrders.statusPaid
+    : status === "Pending"
+      ? t.adminOrders.statusPending
+      : status === "Refunded"
+        ? t.adminOrders.statusRefunded
+        : status;
 const typeLabel = (t: AppDict, type: string) =>
-  type === "Subscription" ? t.adminOrders.typeSubscription
-  : type === "Chat" ? t.adminOrders.typeChat
-  : type === "Zoom call" ? t.adminOrders.typeZoomCall
-  : type === "Tutoring" ? t.adminOrders.typeTutoring
-  : type;
+  type === "Subscription"
+    ? t.adminOrders.typeSubscription
+    : type === "Chat"
+      ? t.adminOrders.typeChat
+      : type === "Zoom call"
+        ? t.adminOrders.typeZoomCall
+        : type === "Tutoring"
+          ? t.adminOrders.typeTutoring
+          : type;
 
 function OrdersAdmin() {
   const { t } = useAppT();
@@ -53,17 +72,25 @@ function OrdersAdmin() {
   const [status, setStatus] = useState("all");
 
   const { data, isLoading } = useQuery({ queryKey: ["admin", "orders"], queryFn: fetchOrders });
-  const orders = data ?? [];
 
   const rows = useMemo(() => {
+    const orders = data ?? [];
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
-      if (q && !(o.buyer.toLowerCase().includes(q) || o.item.toLowerCase().includes(q) || o.reference.toLowerCase().includes(q))) return false;
+      if (
+        q &&
+        !(
+          o.buyer.toLowerCase().includes(q) ||
+          o.item.toLowerCase().includes(q) ||
+          o.reference.toLowerCase().includes(q)
+        )
+      )
+        return false;
       if (type !== "all" && o.type !== type) return false;
       if (status !== "all" && o.status !== status) return false;
       return true;
     });
-  }, [orders, search, type, status]);
+  }, [data, search, type, status]);
 
   const revenue = rows.filter((o) => o.status === "Paid").reduce((s, o) => s + o.amount, 0);
   const refunded = rows.filter((o) => o.status === "Refunded").reduce((s, o) => s + o.amount, 0);
@@ -81,7 +108,9 @@ function OrdersAdmin() {
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
-            <div className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}>
+            <div
+              className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}
+            >
               <k.icon className="h-5 w-5" />
             </div>
             <p className="mt-3 text-2xl font-extrabold">{k.value}</p>
@@ -94,10 +123,17 @@ function OrdersAdmin() {
         <div className="grid gap-3 md:grid-cols-4">
           <div className="relative md:col-span-2">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder={to.searchPlaceholder} className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              placeholder={to.searchPlaceholder}
+              className="ps-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger><SelectValue placeholder={to.typePlaceholder} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={to.typePlaceholder} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{to.allTypes}</SelectItem>
               <SelectItem value="Subscription">{to.typeSubscription}</SelectItem>
@@ -107,7 +143,9 @@ function OrdersAdmin() {
             </SelectContent>
           </Select>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger><SelectValue placeholder={to.statusPlaceholder} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={to.statusPlaceholder} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{to.allStatuses}</SelectItem>
               <SelectItem value="Paid">{to.statusPaid}</SelectItem>
@@ -119,7 +157,9 @@ function OrdersAdmin() {
       </Card>
 
       <Card className="border-border/70 shadow-soft">
-        <div className="border-b border-border/70 px-5 py-3"><h3 className="font-bold">{fill(to.ordersCount, { count: rows.length })}</h3></div>
+        <div className="border-b border-border/70 px-5 py-3">
+          <h3 className="font-bold">{fill(to.ordersCount, { count: rows.length })}</h3>
+        </div>
         <Table>
           <TableHeader>
             <TableRow>
@@ -139,17 +179,27 @@ function OrdersAdmin() {
                 <TableCell className="font-mono text-xs">{o.reference}</TableCell>
                 <TableCell className="font-medium">{o.buyer}</TableCell>
                 <TableCell className="hidden text-sm md:table-cell">{o.item}</TableCell>
-                <TableCell className="hidden sm:table-cell"><Badge variant="secondary">{typeLabel(t, o.type)}</Badge></TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{o.date}</TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <Badge variant="secondary">{typeLabel(t, o.type)}</Badge>
+                </TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                  {o.date}
+                </TableCell>
                 <TableCell className="text-end font-semibold">${o.amount.toFixed(2)}</TableCell>
-                <TableCell><Badge className={statusColor[o.status]}>{statusLabel(t, o.status)}</Badge></TableCell>
+                <TableCell>
+                  <Badge className={statusColor[o.status]}>{statusLabel(t, o.status)}</Badge>
+                </TableCell>
                 <TableCell className="text-end">
                   <AdminActionsMenu />
                 </TableCell>
               </TableRow>
             ))}
             {rows.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">{isLoading ? to.loading : to.noOrders}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                  {isLoading ? to.loading : to.noOrders}
+                </TableCell>
+              </TableRow>
             )}
           </TableBody>
         </Table>

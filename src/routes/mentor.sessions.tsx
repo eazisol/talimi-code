@@ -10,16 +10,28 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Video, MessageSquare, Clock, CalendarDays, CheckCircle2, X, Loader2 } from "lucide-react";
 import { errorMessage } from "@/lib/api";
-import { AVATAR_TINTS, formatSession, initialsOf, sessionsApi, type SessionDto } from "@/lib/sessions-api";
+import {
+  AVATAR_TINTS,
+  formatSession,
+  initialsOf,
+  sessionsApi,
+  type SessionDto,
+} from "@/lib/sessions-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentor/sessions")({
   head: () => ({
     meta: [
       { title: "Sessions — Provider — Talimi" },
-      { name: "description", content: "Manage your upcoming, pending and past mentoring sessions and chats." },
+      {
+        name: "description",
+        content: "Manage your upcoming, pending and past mentoring sessions and chats.",
+      },
       { property: "og:title", content: "Sessions — Provider — Talimi" },
-      { property: "og:description", content: "Accept bookings, run sessions and keep your calendar tidy." },
+      {
+        property: "og:description",
+        content: "Accept bookings, run sessions and keep your calendar tidy.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -35,13 +47,16 @@ const statusColor: Record<string, string> = {
   declined: "bg-secondary text-foreground",
 };
 
-const statusLabel = (t: AppDict, status: string) => ({
-  upcoming: t.mentorSessions.statusUpcoming,
-  pending: t.mentorSessions.statusPending,
-  completed: t.mentorSessions.statusCompleted,
-  cancelled: t.mentorSessions.statusCancelled,
-  declined: t.mentorSessions.statusDeclined,
-} as Record<string, string>)[status] ?? status;
+const statusLabel = (t: AppDict, status: string) =>
+  (
+    ({
+      upcoming: t.mentorSessions.statusUpcoming,
+      pending: t.mentorSessions.statusPending,
+      completed: t.mentorSessions.statusCompleted,
+      cancelled: t.mentorSessions.statusCancelled,
+      declined: t.mentorSessions.statusDeclined,
+    }) as Record<string, string>
+  )[status] ?? status;
 
 function SessionsPage() {
   const { t } = useAppT();
@@ -54,16 +69,25 @@ function SessionsPage() {
     let active = true;
     sessionsApi
       .list({ scope: "mentor" })
-      .then((data) => { if (active) setSessions(data); })
-      .catch((cause) => { if (active) setError(errorMessage(cause, t.mentorSessions.loadError)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then((data) => {
+        if (active) setSessions(data);
+      })
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause, t.mentorSessions.loadError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const rows = useMemo(() => {
     if (tab === "all") return sessions;
-    if (tab === "upcoming") return sessions.filter((s) => s.status === "upcoming" || s.status === "pending");
+    if (tab === "upcoming")
+      return sessions.filter((s) => s.status === "upcoming" || s.status === "pending");
     if (tab === "completed") return sessions.filter((s) => s.status === "completed");
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
@@ -72,16 +96,37 @@ function SessionsPage() {
     try {
       const updated = await sessionsApi.act(session.id, action);
       setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, ...updated } : s)));
-      toast.success(action === "accept" ? t.mentorSessions.accepted : action === "decline" ? t.mentorSessions.declined : t.mentorSessions.completed);
+      toast.success(
+        action === "accept"
+          ? t.mentorSessions.accepted
+          : action === "decline"
+            ? t.mentorSessions.declined
+            : t.mentorSessions.completed,
+      );
     } catch (cause) {
       toast.error(errorMessage(cause, t.mentorSessions.updateError));
     }
   }
 
   const kpis = [
-    { label: t.mentorSessions.kpiUpcoming, value: sessions.filter((s) => s.status === "upcoming").length, icon: CalendarDays, tint: "bg-chart-1" },
-    { label: t.mentorSessions.kpiPending, value: sessions.filter((s) => s.status === "pending").length, icon: Clock, tint: "bg-chart-4" },
-    { label: t.mentorSessions.kpiCompleted, value: sessions.filter((s) => s.status === "completed").length, icon: CheckCircle2, tint: "bg-success" },
+    {
+      label: t.mentorSessions.kpiUpcoming,
+      value: sessions.filter((s) => s.status === "upcoming").length,
+      icon: CalendarDays,
+      tint: "bg-chart-1",
+    },
+    {
+      label: t.mentorSessions.kpiPending,
+      value: sessions.filter((s) => s.status === "pending").length,
+      icon: Clock,
+      tint: "bg-chart-4",
+    },
+    {
+      label: t.mentorSessions.kpiCompleted,
+      value: sessions.filter((s) => s.status === "completed").length,
+      icon: CheckCircle2,
+      tint: "bg-success",
+    },
   ];
 
   return (
@@ -91,7 +136,9 @@ function SessionsPage() {
       <div className="mb-6 grid grid-cols-3 gap-3">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
-            <div className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}>
+            <div
+              className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}
+            >
               <k.icon className="h-5 w-5" />
             </div>
             <p className="mt-3 text-2xl font-extrabold">{k.value}</p>
@@ -109,27 +156,46 @@ function SessionsPage() {
         </TabsList>
       </Tabs>
 
-      {loading && <div className="grid place-items-center py-16 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /></div>}
-      {!loading && error && <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>}
+      {loading && (
+        <div className="grid place-items-center py-16 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      )}
+      {!loading && error && (
+        <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>
+      )}
 
       {!loading && !error && (
         <div className="space-y-3">
           {rows.map((s, i) => {
             const when = formatSession(s.scheduled_at);
             return (
-              <Card key={s.id} className="flex flex-wrap items-center gap-4 border-border/70 p-4 shadow-soft">
+              <Card
+                key={s.id}
+                className="flex flex-wrap items-center gap-4 border-border/70 p-4 shadow-soft"
+              >
                 <Avatar className="h-11 w-11 shrink-0">
-                  <AvatarFallback className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}>
+                  <AvatarFallback
+                    className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}
+                  >
                     {initialsOf(s.student.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{s.student.name ?? t.mentorSessions.student}</p>
-                  <p className="truncate text-sm text-muted-foreground">{s.topic || t.mentorSessions.defaultTopic}</p>
+                  <p className="truncate font-semibold">
+                    {s.student.name ?? t.mentorSessions.student}
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {s.topic || t.mentorSessions.defaultTopic}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
-                    {s.type === "zoom" ? <Video className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+                    {s.type === "zoom" ? (
+                      <Video className="h-4 w-4" />
+                    ) : (
+                      <MessageSquare className="h-4 w-4" />
+                    )}
                     {fill(t.mentorSessions.minutes, { count: s.duration_minutes })}
                   </span>
                 </div>
@@ -142,10 +208,20 @@ function SessionsPage() {
                 <div className="flex flex-wrap gap-2">
                   {s.status === "pending" && (
                     <>
-                      <Button size="sm" variant="hero" className="gap-1" onClick={() => act(s, "accept")}>
+                      <Button
+                        size="sm"
+                        variant="hero"
+                        className="gap-1"
+                        onClick={() => act(s, "accept")}
+                      >
                         <CheckCircle2 className="h-4 w-4" /> {t.mentorSessions.accept}
                       </Button>
-                      <Button size="sm" variant="outline" className="gap-1" onClick={() => act(s, "decline")}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        onClick={() => act(s, "decline")}
+                      >
                         <X className="h-4 w-4" /> {t.mentorSessions.decline}
                       </Button>
                     </>
@@ -154,12 +230,18 @@ function SessionsPage() {
                     <>
                       {s.meeting_url ? (
                         <Button asChild size="sm" variant="hero">
-                          <a href={s.meeting_url} target="_blank" rel="noreferrer">{t.mentorSessions.join}</a>
+                          <a href={s.meeting_url} target="_blank" rel="noreferrer">
+                            {t.mentorSessions.join}
+                          </a>
                         </Button>
                       ) : (
-                        <Button asChild size="sm" variant="hero"><Link to="/mentor/messages">{t.mentorSessions.openChat}</Link></Button>
+                        <Button asChild size="sm" variant="hero">
+                          <Link to="/mentor/messages">{t.mentorSessions.openChat}</Link>
+                        </Button>
                       )}
-                      <Button size="sm" variant="outline" onClick={() => act(s, "complete")}>{t.mentorSessions.markComplete}</Button>
+                      <Button size="sm" variant="outline" onClick={() => act(s, "complete")}>
+                        {t.mentorSessions.markComplete}
+                      </Button>
                     </>
                   )}
                 </div>

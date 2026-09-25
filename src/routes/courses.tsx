@@ -6,7 +6,12 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { GraduationCap, Plus, Pencil, Trash2 } from "lucide-react";
 import { studentApi, type CourseDto } from "@/lib/student-api";
@@ -34,14 +39,19 @@ function CoursesPage() {
 
   const loadCourses = useCallback(
     () =>
-      studentApi.courses()
+      studentApi
+        .courses()
         .then((result) => setCourses(toList(result)))
-        .catch((cause) => setError(cause instanceof ApiError ? cause.message : t.courses.loadFailed))
+        .catch((cause) =>
+          setError(cause instanceof ApiError ? cause.message : t.courses.loadFailed),
+        )
         .finally(() => setLoading(false)),
     [t],
   );
 
-  useEffect(() => { void loadCourses(); }, [loadCourses]);
+  useEffect(() => {
+    void loadCourses();
+  }, [loadCourses]);
   // A course created on the recording screen (or a finished upload) lands here too.
   useStudentDataRefresh(["courses", "summaries"], loadCourses);
 
@@ -64,7 +74,9 @@ function CoursesPage() {
     try {
       if (editing) {
         const updated = await studentApi.updateCourse(editing.id, { name: name.trim(), color });
-        setCourses((list) => list.map((c) => (String(c.id) === String(editing.id) ? { ...c, ...updated } : c)));
+        setCourses((list) =>
+          list.map((c) => (String(c.id) === String(editing.id) ? { ...c, ...updated } : c)),
+        );
       } else {
         const created = await studentApi.createCourse(name.trim());
         await studentApi.updateCourse(created.id, { color }).catch(() => undefined);
@@ -74,7 +86,13 @@ function CoursesPage() {
       setName("");
       setDialog(false);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : editing ? t.courses.updateFailed : t.courses.createFailed);
+      toast.error(
+        cause instanceof ApiError
+          ? cause.message
+          : editing
+            ? t.courses.updateFailed
+            : t.courses.createFailed,
+      );
     }
   }
 
@@ -97,13 +115,20 @@ function CoursesPage() {
         <Dialog open={dialog} onOpenChange={setDialog}>
           <DialogTrigger asChild>
             <Button variant="hero" size="sm" onClick={openCreate}>
-              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">{t.courses.newCourse}</span>
+              <Plus className="h-4 w-4" />{" "}
+              <span className="hidden sm:inline">{t.courses.newCourse}</span>
             </Button>
           </DialogTrigger>
           <DialogContent>
-            <DialogHeader><DialogTitle>{editing ? t.courses.editTitle : t.courses.createTitle}</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle>{editing ? t.courses.editTitle : t.courses.createTitle}</DialogTitle>
+            </DialogHeader>
             <div className="space-y-4">
-              <Input placeholder={t.courses.namePlaceholder} value={name} onChange={(e) => setName(e.target.value)} />
+              <Input
+                placeholder={t.courses.namePlaceholder}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
               <div>
                 <p className="mb-2 text-sm text-muted-foreground">{t.courses.colorLabel}</p>
                 <div className="flex flex-wrap gap-2">
@@ -121,7 +146,9 @@ function CoursesPage() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="brand" onClick={() => void saveCourse()}>{editing ? t.courses.save : t.courses.create}</Button>
+              <Button variant="brand" onClick={() => void saveCourse()}>
+                {editing ? t.courses.save : t.courses.create}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -131,8 +158,16 @@ function CoursesPage() {
         <h2 className="font-display text-2xl font-bold">{t.courses.heading}</h2>
         <p className="mt-1 text-muted-foreground">{t.courses.headingBody}</p>
       </div>
-      {loading && <div className="grid min-h-48 place-items-center text-sm text-muted-foreground">{t.courses.loading}</div>}
-      {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+      {loading && (
+        <div className="grid min-h-48 place-items-center text-sm text-muted-foreground">
+          {t.courses.loading}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {!loading && !error && courses.length === 0 && (
         <div className="grid place-items-center rounded-xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
           {t.courses.noCourses}
@@ -140,19 +175,34 @@ function CoursesPage() {
       )}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {courses.map((course) => (
-          <Card key={course.id} className="group relative h-full border-border/70 p-5 shadow-soft transition-shadow hover:shadow-md">
+          <Card
+            key={course.id}
+            className="group relative h-full border-border/70 p-5 shadow-soft transition-shadow hover:shadow-md"
+          >
             <div className="flex items-start justify-between gap-2">
               <div
                 className="grid h-11 w-11 place-items-center rounded-xl bg-primary text-primary-foreground"
-                style={course.color?.startsWith("#") ? { backgroundColor: course.color } : undefined}
+                style={
+                  course.color?.startsWith("#") ? { backgroundColor: course.color } : undefined
+                }
               >
                 <GraduationCap className="h-5 w-5" />
               </div>
               <div className="relative z-10 flex gap-1">
-                <Button variant="ghost" size="icon" onClick={() => openEdit(course)} aria-label={t.courses.editTitle}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => openEdit(course)}
+                  aria-label={t.courses.editTitle}
+                >
                   <Pencil className="h-4 w-4" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => void removeCourse(course)} aria-label={t.courses.delete}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => void removeCourse(course)}
+                  aria-label={t.courses.delete}
+                >
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>

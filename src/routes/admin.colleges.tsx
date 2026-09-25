@@ -9,7 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger, DialogDescription,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogTrigger,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
 import { Plus, Building2 } from "lucide-react";
@@ -17,14 +23,23 @@ import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { errorMessage } from "@/lib/api";
 import { fill, useAppT } from "@/lib/i18n-app";
 import {
-  createCollege, deleteCollege, fetchAdminColleges, fetchAdminMajors, updateCollege, type ApiCollege,
+  createCollege,
+  deleteCollege,
+  fetchAdminColleges,
+  fetchAdminMajors,
+  updateCollege,
+  type ApiCollege,
 } from "@/lib/education-api";
 
 export const Route = createFileRoute("/admin/colleges")({
   head: () => ({
     meta: [
       { title: "Colleges — Admin — Talimi" },
-      { name: "description", content: "Manage colleges and universities available on Talimi, and attach majors to each college." },
+      {
+        name: "description",
+        content:
+          "Manage colleges and universities available on Talimi, and attach majors to each college.",
+      },
     ],
   }),
   component: CollegesAdmin,
@@ -48,22 +63,37 @@ function CollegesAdmin() {
 
   const save = useMutation({
     mutationFn: (values: { id?: string; name: string; country: string; majorIds: string[] }) =>
-      values.id
-        ? updateCollege(values.id, values)
-        : createCollege(values),
-    onSuccess: () => { toast.success(t.adminColleges.saved); setOpen(false); invalidate(); },
+      values.id ? updateCollege(values.id, values) : createCollege(values),
+    onSuccess: () => {
+      toast.success(t.adminColleges.saved);
+      setOpen(false);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminColleges.saveError)),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteCollege(id),
-    onSuccess: () => { toast.success(t.adminColleges.deleted); invalidate(); },
+    onSuccess: () => {
+      toast.success(t.adminColleges.deleted);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminColleges.deleteError)),
   });
 
-  const startAdd = () => { setEditing(null); setName(""); setCountry(""); setMajorIds([]); setOpen(true); };
+  const startAdd = () => {
+    setEditing(null);
+    setName("");
+    setCountry("");
+    setMajorIds([]);
+    setOpen(true);
+  };
   const startEdit = (c: ApiCollege) => {
-    setEditing(c); setName(c.name); setCountry(c.country); setMajorIds(c.majorIds); setOpen(true);
+    setEditing(c);
+    setName(c.name);
+    setCountry(c.country);
+    setMajorIds(c.majorIds);
+    setOpen(true);
   };
   const toggle = (id: string) =>
     setMajorIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -86,34 +116,56 @@ function CollegesAdmin() {
         </p>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button variant="hero" onClick={startAdd} className="gap-2"><Plus className="h-4 w-4" /> {t.adminColleges.addCollege}</Button>
+            <Button variant="hero" onClick={startAdd} className="gap-2">
+              <Plus className="h-4 w-4" /> {t.adminColleges.addCollege}
+            </Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>{editing ? t.adminColleges.editCollege : t.adminColleges.addCollege}</DialogTitle>
+              <DialogTitle>
+                {editing ? t.adminColleges.editCollege : t.adminColleges.addCollege}
+              </DialogTitle>
               <DialogDescription>{t.adminColleges.dialogBody}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="college-name">{t.adminColleges.name}</Label>
-                  <Input id="college-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.adminColleges.namePlaceholder} />
+                  <Input
+                    id="college-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t.adminColleges.namePlaceholder}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="college-country">{t.adminColleges.country}</Label>
-                  <Input id="college-country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder={t.adminColleges.countryPlaceholder} />
+                  <Input
+                    id="college-country"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    placeholder={t.adminColleges.countryPlaceholder}
+                  />
                 </div>
               </div>
               <div className="space-y-2">
                 <Label>{t.adminColleges.majorsOffered}</Label>
                 <div className="max-h-64 overflow-auto rounded-lg border border-border p-2">
                   {majors.length === 0 ? (
-                    <p className="p-3 text-sm text-muted-foreground">{t.adminColleges.noMajorsYet}</p>
+                    <p className="p-3 text-sm text-muted-foreground">
+                      {t.adminColleges.noMajorsYet}
+                    </p>
                   ) : (
                     <div className="grid gap-1 sm:grid-cols-2">
                       {majors.map((m) => (
-                        <label key={m.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-secondary/60">
-                          <Checkbox checked={majorIds.includes(m.id)} onCheckedChange={() => toggle(m.id)} />
+                        <label
+                          key={m.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-secondary/60"
+                        >
+                          <Checkbox
+                            checked={majorIds.includes(m.id)}
+                            onCheckedChange={() => toggle(m.id)}
+                          />
                           {m.name}
                         </label>
                       ))}
@@ -123,9 +175,15 @@ function CollegesAdmin() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setOpen(false)}>{t.adminColleges.cancel}</Button>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                {t.adminColleges.cancel}
+              </Button>
               <Button variant="hero" onClick={submit} disabled={save.isPending}>
-                {save.isPending ? t.adminColleges.saving : editing ? t.adminColleges.saveChanges : t.adminColleges.addCollege}
+                {save.isPending
+                  ? t.adminColleges.saving
+                  : editing
+                    ? t.adminColleges.saveChanges
+                    : t.adminColleges.addCollege}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -151,15 +209,23 @@ function CollegesAdmin() {
                   </div>
                 </div>
                 <div className="flex gap-1">
-                  <AdminActionsMenu onView={() => startEdit(c)} onEdit={() => startEdit(c)} onDelete={() => remove.mutate(c.id)} />
+                  <AdminActionsMenu
+                    onView={() => startEdit(c)}
+                    onEdit={() => startEdit(c)}
+                    onDelete={() => remove.mutate(c.id)}
+                  />
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {c.majorIds.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">{t.adminColleges.noMajorsAttached}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {t.adminColleges.noMajorsAttached}
+                  </span>
                 ) : (
                   c.majorIds.map((id) => (
-                    <Badge key={id} variant="secondary" className="font-normal">{majorName(id)}</Badge>
+                    <Badge key={id} variant="secondary" className="font-normal">
+                      {majorName(id)}
+                    </Badge>
                   ))
                 )}
               </div>

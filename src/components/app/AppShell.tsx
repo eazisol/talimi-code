@@ -1,19 +1,54 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  LayoutDashboard, Mic, FileText, GraduationCap,
-  Users, CalendarDays, CalendarClock, HardDrive, CreditCard, Settings, Menu, Bell, Plus,
-  BookMarked, UserCircle, MessagesSquare, LogOut,
-  Video, DollarSign, Star, ShieldCheck, Flag, Wallet, PenSquare, Building2, BookOpen, Bot, ServerCog,
-  ArrowLeft, RefreshCw, Bug, Clock, AlertTriangle, Lock,
+  LayoutDashboard,
+  Mic,
+  FileText,
+  GraduationCap,
+  Users,
+  CalendarDays,
+  CalendarClock,
+  HardDrive,
+  CreditCard,
+  Settings,
+  Menu,
+  Bell,
+  Plus,
+  BookMarked,
+  UserCircle,
+  MessagesSquare,
+  LogOut,
+  Video,
+  DollarSign,
+  Star,
+  ShieldCheck,
+  Flag,
+  Wallet,
+  PenSquare,
+  Building2,
+  BookOpen,
+  Bot,
+  ServerCog,
+  ArrowLeft,
+  RefreshCw,
+  Bug,
+  Clock,
+  AlertTriangle,
+  Lock,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { NotificationsMenu } from "@/components/app/NotificationsMenu";
 import { UploadIndicator } from "@/components/app/UploadIndicator";
@@ -47,7 +82,6 @@ type NavItem = {
   /** Instead of navigating, opens the assistant in the given mode. */
   assistant?: "report";
 };
-
 
 const studentNav: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
@@ -121,41 +155,70 @@ export function providerStatusVariant(status: ProviderStatus): "pending" | "reje
  * Explains why the provider side is locked and what to do about it. The full
  * version replaces a gated page; `compact` is the banner on the overview.
  */
-export function ProviderStatusCard({ status, compact = false }: { status: ProviderStatus; compact?: boolean }) {
+export function ProviderStatusCard({
+  status,
+  compact = false,
+}: {
+  status: ProviderStatus;
+  compact?: boolean;
+}) {
   const { t } = useAppT();
   const tp = t.providerStatus;
   const variant = providerStatusVariant(status);
   const Icon = variant === "pending" ? Clock : variant === "rejected" ? AlertTriangle : Wallet;
-  const tone = variant === "rejected"
-    ? "border-destructive/30 bg-destructive/5 text-destructive"
-    : variant === "inactive"
-      ? "border-chart-4/40 bg-chart-4/10 text-chart-4"
-      : "border-primary/30 bg-primary/10 text-primary";
-  const title = variant === "pending" ? tp.pendingTitle : variant === "rejected" ? tp.rejectedTitle : tp.inactiveTitle;
+  const tone =
+    variant === "rejected"
+      ? "border-destructive/30 bg-destructive/5 text-destructive"
+      : variant === "inactive"
+        ? "border-chart-4/40 bg-chart-4/10 text-chart-4"
+        : "border-primary/30 bg-primary/10 text-primary";
+  const title =
+    variant === "pending"
+      ? tp.pendingTitle
+      : variant === "rejected"
+        ? tp.rejectedTitle
+        : tp.inactiveTitle;
   const body = compact
-    ? variant === "pending" ? tp.bannerPendingBody : variant === "rejected" ? tp.bannerRejectedBody : tp.bannerInactiveBody
-    : variant === "pending" ? tp.pendingBody : variant === "rejected" ? tp.rejectedBody : tp.inactiveBody;
+    ? variant === "pending"
+      ? tp.bannerPendingBody
+      : variant === "rejected"
+        ? tp.bannerRejectedBody
+        : tp.bannerInactiveBody
+    : variant === "pending"
+      ? tp.pendingBody
+      : variant === "rejected"
+        ? tp.rejectedBody
+        : tp.inactiveBody;
 
-  const action = variant === "rejected" ? (
-    <Button asChild variant="hero" size="sm">
-      <Link to="/mentor/profile">{tp.fixAndResubmit}</Link>
-    </Button>
-  ) : variant === "inactive" ? (
-    <Button asChild variant="outline" size="sm">
-      <Link to="/contact">{tp.contactUs}</Link>
-    </Button>
-  ) : null;
+  const action =
+    variant === "rejected" ? (
+      <Button asChild variant="hero" size="sm">
+        <Link to="/mentor/profile">{tp.fixAndResubmit}</Link>
+      </Button>
+    ) : variant === "inactive" ? (
+      <Button asChild variant="outline" size="sm">
+        <Link to="/contact">{tp.contactUs}</Link>
+      </Button>
+    ) : null;
 
   const reason = variant === "rejected" && (
     <div className="rounded-xl border border-border/70 bg-background p-3 text-sm">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tp.rejectedReason}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {tp.rejectedReason}
+      </p>
       <p className="mt-1 text-foreground">{status.rejection_reason || tp.rejectedNoReason}</p>
     </div>
   );
 
   if (compact) {
     return (
-      <div role="status" className={cn("mb-6 flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center", tone)}>
+      <div
+        role="status"
+        className={cn(
+          "mb-6 flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center",
+          tone,
+        )}
+      >
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-background/70">
           <Icon className="h-5 w-5" />
         </span>
@@ -163,7 +226,9 @@ export function ProviderStatusCard({ status, compact = false }: { status: Provid
           <p className="font-semibold">{title}</p>
           <p className="text-sm text-foreground/80">{body}</p>
           {variant === "rejected" && status.rejection_reason && (
-            <p className="mt-1 text-sm text-foreground/80"><span className="font-medium">{tp.rejectedReason}:</span> {status.rejection_reason}</p>
+            <p className="mt-1 text-sm text-foreground/80">
+              <span className="font-medium">{tp.rejectedReason}:</span> {status.rejection_reason}
+            </p>
           )}
         </div>
         {action && <div className="shrink-0">{action}</div>}
@@ -173,7 +238,9 @@ export function ProviderStatusCard({ status, compact = false }: { status: Provid
 
   return (
     <div className="mx-auto max-w-lg">
-      <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><Lock className="h-4 w-4" /> {tp.gatedHint}</p>
+      <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+        <Lock className="h-4 w-4" /> {tp.gatedHint}
+      </p>
       <div className="rounded-2xl border border-border/70 bg-background p-6 shadow-soft sm:p-8">
         <span className={cn("grid h-14 w-14 place-items-center rounded-2xl border", tone)}>
           <Icon className="h-7 w-7" />
@@ -197,10 +264,31 @@ export function ProviderStatusCard({ status, compact = false }: { status: Provid
   );
 }
 
-const roleConfig: Record<AppRole, { nav: NavItem[]; name: string; sub: string; initials: string; home: string }> = {
-  student: { nav: studentNav, name: "Reem A.", sub: "Advanced Student", initials: "RA", home: "/profile" },
-  mentor: { nav: mentorNav, name: "Dr. Chen", sub: "Psychologist · Mentor", initials: "DC", home: "/mentor" },
-  admin: { nav: adminNav, name: "Admin", sub: "Platform Administrator", initials: "AD", home: "/admin" },
+const roleConfig: Record<
+  AppRole,
+  { nav: NavItem[]; name: string; sub: string; initials: string; home: string }
+> = {
+  student: {
+    nav: studentNav,
+    name: "Reem A.",
+    sub: "Advanced Student",
+    initials: "RA",
+    home: "/profile",
+  },
+  mentor: {
+    nav: mentorNav,
+    name: "Dr. Chen",
+    sub: "Psychologist · Mentor",
+    initials: "DC",
+    home: "/mentor",
+  },
+  admin: {
+    nav: adminNav,
+    name: "Admin",
+    sub: "Platform Administrator",
+    initials: "AD",
+    home: "/admin",
+  },
 };
 
 const mobileTabs: Record<AppRole, NavItem[]> = {
@@ -282,7 +370,10 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
 }
 
 function SidebarNav({
-  nav, activeLabel, onNavigate, isLocked,
+  nav,
+  activeLabel,
+  onNavigate,
+  isLocked,
 }: {
   nav: NavItem[];
   activeLabel: string;
@@ -304,7 +395,10 @@ function SidebarNav({
             <button
               key={n.label}
               type="button"
-              onClick={() => { onNavigate?.(); openAssistant(n.assistant!); }}
+              onClick={() => {
+                onNavigate?.();
+                openAssistant(n.assistant!);
+              }}
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <n.icon className="h-[18px] w-[18px]" />
@@ -335,7 +429,9 @@ function SidebarNav({
                 aria-label={`${count} unread`}
                 className={cn(
                   "grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[10px] font-bold",
-                  active ? "bg-sidebar-primary-foreground text-sidebar-primary" : "bg-primary text-primary-foreground",
+                  active
+                    ? "bg-sidebar-primary-foreground text-sidebar-primary"
+                    : "bg-primary text-primary-foreground",
                 )}
               >
                 {count > 99 ? "99+" : count}
@@ -376,14 +472,25 @@ export function AppShell({
   const dashboardHome = dashboardRouteForUser(auth.user);
   const showMobileBack = nativeMobileApp && pathname !== mobileHome;
   const displayedName = auth.user?.name ?? cfg.name;
-  const roleSub = role === "mentor" ? t.shell.mentorSub : role === "admin" ? t.shell.adminSub : t.shell.studentSub;
+  const roleSub =
+    role === "mentor"
+      ? t.shell.mentorSub
+      : role === "admin"
+        ? t.shell.adminSub
+        : t.shell.studentSub;
   const displayedSub = role === "student" && auth.me?.plan ? auth.me.plan.name : roleSub;
-  const displayedInitials = displayedName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || cfg.initials;
+  const displayedInitials =
+    displayedName
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || cfg.initials;
 
   // Provider pages stay locked until an admin has approved the certificate AND
   // switched on the provider plan. Admins are never gated, and the overview,
   // profile and settings stay open so the mentor can fix and resubmit.
-  const providerStatus = auth.user?.role === "mentor" ? auth.user.provider ?? null : null;
+  const providerStatus = auth.user?.role === "mentor" ? (auth.user.provider ?? null) : null;
   const providerLocked = role === "mentor" && providerStatus !== null && !providerStatus.active;
   const isLocked = (to: string) => providerLocked && isGatedMentorPath(to);
   const pageGated = providerLocked && isGatedMentorPath(pathname);
@@ -419,7 +526,11 @@ export function AppShell({
   // Every app surface is private. Wait for the session check, then gate on the
   // signed-in account's real role — never on which shell the route asked for.
   if (auth.loading) {
-    return <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">{t.shell.loadingAccount}</div>;
+    return (
+      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+        {t.shell.loadingAccount}
+      </div>
+    );
   }
 
   if (!auth.isAuthenticated || !auth.user) {
@@ -428,7 +539,9 @@ export function AppShell({
         <div className="max-w-sm text-center">
           <h1 className="font-display text-2xl font-bold">{t.shell.signInTitle}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{t.shell.signInBody}</p>
-          <Button asChild variant="hero" className="mt-5"><Link to="/login">{t.shell.logIn}</Link></Button>
+          <Button asChild variant="hero" className="mt-5">
+            <Link to="/login">{t.shell.logIn}</Link>
+          </Button>
         </div>
       </div>
     );
@@ -453,87 +566,111 @@ export function AppShell({
     <div className="flex min-h-screen flex-col bg-secondary/30">
       <ImpersonationBanner />
       <div className="flex min-h-0 flex-1">
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
-        <div className="flex h-16 items-center border-b border-sidebar-border px-5">
-          <Logo to={dashboardHome} />
-        </div>
-        <SidebarNav nav={cfg.nav} activeLabel={activeLabel ?? title} isLocked={isLocked} />
-        <div className="border-t border-sidebar-border p-3">
-          <Link to={cfg.home} className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent">
-            <Avatar className="h-9 w-9">
-              <AvatarFallback className="bg-gradient-brand text-primary-foreground">{displayedInitials}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{displayedName}</p>
-              <p className="truncate text-xs text-muted-foreground">{displayedSub}</p>
-            </div>
-          </Link>
-        </div>
-      </aside>
+        {/* Desktop sidebar */}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
+          <div className="flex h-16 items-center border-b border-sidebar-border px-5">
+            <Logo to={dashboardHome} />
+          </div>
+          <SidebarNav nav={cfg.nav} activeLabel={activeLabel ?? title} isLocked={isLocked} />
+          <div className="border-t border-sidebar-border p-3">
+            <Link
+              to={cfg.home}
+              className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
+            >
+              <Avatar className="h-9 w-9">
+                <AvatarFallback className="bg-gradient-brand text-primary-foreground">
+                  {displayedInitials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{displayedName}</p>
+                <p className="truncate text-xs text-muted-foreground">{displayedSub}</p>
+              </div>
+            </Link>
+          </div>
+        </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar */}
-        <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
-          <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6">
-            {showMobileBack && (
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Topbar */}
+          <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
+            <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6">
+              {showMobileBack && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.shell.goBack}
+                  className="lg:hidden"
+                  onClick={goBack}
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t.shell.goBack}
+                aria-label={t.shell.openMenu}
                 className="lg:hidden"
-                onClick={goBack}
+                onClick={() => setOpen(true)}
               >
-                <ArrowLeft className="h-5 w-5" />
+                <Menu />
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.shell.openMenu}
-              className="lg:hidden"
-              onClick={() => setOpen(true)}
-            >
-              <Menu />
-            </Button>
-            <Sheet open={open} onOpenChange={setOpen}>
-              <SheetContent side="left" className="flex w-72 flex-col p-0">
-                <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-5">
-                  <Logo to={dashboardHome} />
-                </div>
-                <SidebarNav nav={cfg.nav} activeLabel={activeLabel ?? title} onNavigate={() => setOpen(false)} isLocked={isLocked} />
-              </SheetContent>
-            </Sheet>
+              <Sheet open={open} onOpenChange={setOpen}>
+                <SheetContent side="left" className="flex w-72 flex-col p-0">
+                  <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-5">
+                    <Logo to={dashboardHome} />
+                  </div>
+                  <SidebarNav
+                    nav={cfg.nav}
+                    activeLabel={activeLabel ?? title}
+                    onNavigate={() => setOpen(false)}
+                    isLocked={isLocked}
+                  />
+                </SheetContent>
+              </Sheet>
 
+              <h1 className="truncate font-display text-lg font-bold sm:text-xl">{title}</h1>
 
-            <h1 className="truncate font-display text-lg font-bold sm:text-xl">{title}</h1>
-
-            <div className="ms-auto flex items-center gap-2">
-              {(role === "student" || role === "mentor") && auth.user?.role !== "student" && (
-                <Button asChild variant="outline" size="sm" className="hidden gap-1.5 sm:inline-flex">
-                  <Link to={role === "student" ? "/mentor" : "/dashboard"}>
-                    {role === "student" ? t.shell.switchToProviding : t.shell.switchToLearning}
-                  </Link>
-                </Button>
-              )}
-              <GlobalSearch className="hidden md:block" />
-              <LanguageSwitcher className="hidden sm:inline-flex" />
-              <UploadIndicator />
-              <NotificationsMenu />
-              {auth.isAuthenticated && (
-                <Button variant="ghost" size="icon" aria-label={t.shell.logOut} title={t.shell.logOut} onClick={requestSignOut}>
-                  <LogOut className="h-5 w-5" />
-                </Button>
-              )}
-              <span className="hidden sm:inline-flex">{action}</span>
+              <div className="ms-auto flex items-center gap-2">
+                {(role === "student" || role === "mentor") && auth.user?.role !== "student" && (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="hidden gap-1.5 sm:inline-flex"
+                  >
+                    <Link to={role === "student" ? "/mentor" : "/dashboard"}>
+                      {role === "student" ? t.shell.switchToProviding : t.shell.switchToLearning}
+                    </Link>
+                  </Button>
+                )}
+                <GlobalSearch className="hidden md:block" />
+                <LanguageSwitcher className="hidden sm:inline-flex" />
+                <UploadIndicator />
+                <NotificationsMenu />
+                {auth.isAuthenticated && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t.shell.logOut}
+                    title={t.shell.logOut}
+                    onClick={requestSignOut}
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </Button>
+                )}
+                <span className="hidden sm:inline-flex">{action}</span>
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">
-          {pageGated && providerStatus ? <ProviderStatusCard status={providerStatus} /> : children}
-        </main>
-      </div>
+          <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">
+            {pageGated && providerStatus ? (
+              <ProviderStatusCard status={providerStatus} />
+            ) : (
+              children
+            )}
+          </main>
+        </div>
       </div>
       {!chromeHidden && <MobileTabBar role={role} isLocked={isLocked} />}
       {!chromeHidden && <AssistantBot />}
@@ -542,12 +679,22 @@ export function AppShell({
           <AlertDialogHeader>
             <AlertDialogTitle>{t.shell.uploadInProgressTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {uploadsInFlight === 1 ? t.shell.uploadInProgressOne : fill(t.shell.uploadInProgressMany, { count: uploadsInFlight })} {t.shell.uploadInProgressBody}
+              {uploadsInFlight === 1
+                ? t.shell.uploadInProgressOne
+                : fill(t.shell.uploadInProgressMany, { count: uploadsInFlight })}{" "}
+              {t.shell.uploadInProgressBody}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.shell.staySignedIn}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { setConfirmLogout(false); void signOut(); }}>{t.shell.logOutAnyway}</AlertDialogAction>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmLogout(false);
+                void signOut();
+              }}
+            >
+              {t.shell.logOutAnyway}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

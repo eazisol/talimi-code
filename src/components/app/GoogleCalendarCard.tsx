@@ -14,9 +14,13 @@ function syncedLabel(t: AppDict, iso: string | null) {
   const diff = Date.now() - new Date(iso).getTime();
   const minute = 60_000;
   if (diff < minute) return t.googleCalendar.syncedJustNow;
-  if (diff < 60 * minute) return fill(t.googleCalendar.syncedMinutes, { count: Math.floor(diff / minute) });
-  if (diff < 24 * 60 * minute) return fill(t.googleCalendar.syncedHours, { count: Math.floor(diff / (60 * minute)) });
-  return fill(t.googleCalendar.syncedOn, { date: new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }) });
+  if (diff < 60 * minute)
+    return fill(t.googleCalendar.syncedMinutes, { count: Math.floor(diff / minute) });
+  if (diff < 24 * 60 * minute)
+    return fill(t.googleCalendar.syncedHours, { count: Math.floor(diff / (60 * minute)) });
+  return fill(t.googleCalendar.syncedOn, {
+    date: new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+  });
 }
 
 function countLabel(t: AppDict, kind: "session" | "busy", count: number) {
@@ -136,8 +140,10 @@ export function GoogleCalendarCard({
                 {fill(t.googleCalendar.syncWindow, { behind: months, ahead })}{" "}
                 {role === "mentor" ? t.googleCalendar.mentorNote : t.googleCalendar.studentNote}
               </>
+            ) : role === "mentor" ? (
+              t.googleCalendar.connectPromptMentor
             ) : (
-              role === "mentor" ? t.googleCalendar.connectPromptMentor : t.googleCalendar.connectPrompt
+              t.googleCalendar.connectPrompt
             )}
           </p>
         )}

@@ -73,7 +73,8 @@ const base = {
     uploadInProgressTitle: "An upload is still in progress",
     uploadInProgressOne: "A lecture is still uploading.",
     uploadInProgressMany: "{count} lectures are still uploading.",
-    uploadInProgressBody: "Logging out now cancels the transfer and you will need to upload the recording again. Stay signed in until it finishes, or log out anyway.",
+    uploadInProgressBody:
+      "Logging out now cancels the transfer and you will need to upload the recording again. Stay signed in until it finishes, or log out anyway.",
     staySignedIn: "Stay signed in",
     logOutAnyway: "Log out anyway",
     searchPlaceholder: "Search summaries, courses, books…",
@@ -152,7 +153,8 @@ const base = {
     usageUnavailable: "Usage unavailable",
     managePlan: "Manage plan",
     goalTitle: "Weekly study goal",
-    goalBody: "How many minutes do you want to study this week? Reviewing flashcards, finishing quizzes and getting lectures summarized all count.",
+    goalBody:
+      "How many minutes do you want to study this week? Reviewing flashcards, finishing quizzes and getting lectures summarized all count.",
     minutesPerWeek: "Minutes per week",
     goalRange: "Choose between 10 and 2400 minutes.",
     cancel: "Cancel",
@@ -170,7 +172,8 @@ const base = {
     pageTitle: "Provider Dashboard",
     viewPublicProfile: "View public profile",
     welcome: "Welcome back, {name} 👋",
-    heroBody: "You have {sessions} sessions today, {chats} chat awaiting a reply and {requests} new requests.",
+    heroBody:
+      "You have {sessions} sessions today, {chats} chat awaiting a reply and {requests} new requests.",
     viewStudents: "View my students",
     activeStudents: "Active students",
     sessionsThisMonth: "Sessions this month",
@@ -207,7 +210,8 @@ const base = {
     completedOf: "{done} of {target} completed",
     earningsPayouts: "Earnings & payouts",
     unreadMessages: "Unread messages",
-    unreadBody: "You have {count} unread messages from students. Reply quickly to keep your response rate high.",
+    unreadBody:
+      "You have {count} unread messages from students. Reply quickly to keep your response rate high.",
     openInbox: "Open inbox",
   },
   admin: {
@@ -312,7 +316,8 @@ const baseAr: BaseDict = {
     uploadInProgressTitle: "لا يزال هناك رفع قيد التنفيذ",
     uploadInProgressOne: "لا تزال محاضرة قيد الرفع.",
     uploadInProgressMany: "لا تزال {count} محاضرات قيد الرفع.",
-    uploadInProgressBody: "تسجيل الخروج الآن يلغي النقل وستحتاج إلى رفع التسجيل مرة أخرى. ابقَ مسجّل الدخول حتى ينتهي، أو سجّل الخروج على أي حال.",
+    uploadInProgressBody:
+      "تسجيل الخروج الآن يلغي النقل وستحتاج إلى رفع التسجيل مرة أخرى. ابقَ مسجّل الدخول حتى ينتهي، أو سجّل الخروج على أي حال.",
     staySignedIn: "البقاء مسجّل الدخول",
     logOutAnyway: "تسجيل الخروج على أي حال",
     searchPlaceholder: "ابحث في الملخصات والمقررات والكتب…",
@@ -391,7 +396,8 @@ const baseAr: BaseDict = {
     usageUnavailable: "بيانات الاستخدام غير متاحة",
     managePlan: "إدارة الخطة",
     goalTitle: "هدف الدراسة الأسبوعي",
-    goalBody: "كم دقيقة تريد أن تدرس هذا الأسبوع؟ مراجعة البطاقات وإنهاء الاختبارات وتلخيص المحاضرات كلها تُحتسب.",
+    goalBody:
+      "كم دقيقة تريد أن تدرس هذا الأسبوع؟ مراجعة البطاقات وإنهاء الاختبارات وتلخيص المحاضرات كلها تُحتسب.",
     minutesPerWeek: "دقائق في الأسبوع",
     goalRange: "اختر بين 10 و2400 دقيقة.",
     cancel: "إلغاء",
@@ -446,7 +452,8 @@ const baseAr: BaseDict = {
     completedOf: "اكتمل {done} من {target}",
     earningsPayouts: "الأرباح والمدفوعات",
     unreadMessages: "رسائل غير مقروءة",
-    unreadBody: "لديك {count} رسائل غير مقروءة من الطلاب. ردّ بسرعة للحفاظ على معدل استجابتك مرتفعًا.",
+    unreadBody:
+      "لديك {count} رسائل غير مقروءة من الطلاب. ردّ بسرعة للحفاظ على معدل استجابتك مرتفعًا.",
     openInbox: "فتح صندوق الوارد",
   },
   admin: {
@@ -549,7 +556,8 @@ const baseHe: BaseDict = {
     uploadInProgressTitle: "העלאה עדיין מתבצעת",
     uploadInProgressOne: "הרצאה אחת עדיין בהעלאה.",
     uploadInProgressMany: "{count} הרצאות עדיין בהעלאה.",
-    uploadInProgressBody: "התנתקות עכשיו תבטל את ההעברה ותצטרך להעלות את ההקלטה שוב. הישאר מחובר עד לסיום, או התנתק בכל זאת.",
+    uploadInProgressBody:
+      "התנתקות עכשיו תבטל את ההעברה ותצטרך להעלות את ההקלטה שוב. הישאר מחובר עד לסיום, או התנתק בכל זאת.",
     staySignedIn: "להישאר מחובר",
     logOutAnyway: "להתנתק בכל זאת",
     searchPlaceholder: "חפש סיכומים, קורסים, ספרים…",
@@ -683,7 +691,8 @@ const baseHe: BaseDict = {
     completedOf: "הושלמו {done} מתוך {target}",
     earningsPayouts: "הכנסות ותשלומים",
     unreadMessages: "הודעות שלא נקראו",
-    unreadBody: "יש לך {count} הודעות שלא נקראו מסטודנטים. השב במהירות כדי לשמור על שיעור תגובה גבוה.",
+    unreadBody:
+      "יש לך {count} הודעות שלא נקראו מסטודנטים. השב במהירות כדי לשמור על שיעור תגובה גבוה.",
     openInbox: "פתח תיבת דואר",
   },
   admin: {
@@ -771,7 +780,15 @@ export function fill(template: string, values: Record<string, string | number>) 
   );
 }
 
-const WEEKDAY_INDEX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
 
 /** Translates an English short weekday ("Mon") coming from the API. */
 export function weekdayLabel(t: AppDict, english: string) {

@@ -11,7 +11,11 @@ import { errorMessage } from "@/lib/api";
 import { useAppT } from "@/lib/i18n-app";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
-  AVATAR_TINTS, initialsOf, messagesApi, type ConversationDto, type MessageDto,
+  AVATAR_TINTS,
+  initialsOf,
+  messagesApi,
+  type ConversationDto,
+  type MessageDto,
 } from "@/lib/sessions-api";
 
 function clockOf(iso?: string) {
@@ -26,22 +30,36 @@ function mergeMessages(current: MessageDto[], incoming: MessageDto[]) {
 }
 
 function newestMessage(messages: MessageDto[]) {
-  return messages.length ? messages.reduce((newest, item) => (item.id > newest.id ? item : newest), messages[0]) : null;
+  return messages.length
+    ? messages.reduce((newest, item) => (item.id > newest.id ? item : newest), messages[0])
+    : null;
 }
 
 function conversationTimestamp(conversation: ConversationDto) {
-  return new Date(conversation.last_message?.created_at ?? conversation.last_message_at ?? 0).getTime() || 0;
+  return (
+    new Date(
+      conversation.last_message?.created_at ?? conversation.last_message_at ?? 0,
+    ).getTime() || 0
+  );
 }
 
 function sortConversations(conversations: ConversationDto[]) {
-  return [...conversations].sort((a, b) => conversationTimestamp(b) - conversationTimestamp(a) || b.id - a.id);
+  return [...conversations].sort(
+    (a, b) => conversationTimestamp(b) - conversationTimestamp(a) || b.id - a.id,
+  );
 }
 
 function wait(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: string; initialConversationId?: number }) {
+export function LiveMessages({
+  emptyHint,
+  initialConversationId,
+}: {
+  emptyHint: string;
+  initialConversationId?: number;
+}) {
   const { t } = useAppT();
   const { loadFailed, openFailed } = t.messages;
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
@@ -63,21 +81,43 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
     activeIdRef.current = activeId;
   }, [activeId]);
 
-  const updateConversationFromMessages = useCallback((conversationId: number, fresh: MessageDto[]) => {
-    const newest = newestMessage(fresh);
-    if (!newest) return;
-    setConversations((prev) => sortConversations(prev.map((conversation) => (conversation.id === conversationId
-      ? { ...conversation, unread_count: 0, last_message_at: newest.created_at, last_message: { id: newest.id, body: newest.body, sender_id: newest.sender_id, created_at: newest.created_at } }
-      : conversation))));
-  }, []);
+  const updateConversationFromMessages = useCallback(
+    (conversationId: number, fresh: MessageDto[]) => {
+      const newest = newestMessage(fresh);
+      if (!newest) return;
+      setConversations((prev) =>
+        sortConversations(
+          prev.map((conversation) =>
+            conversation.id === conversationId
+              ? {
+                  ...conversation,
+                  unread_count: 0,
+                  last_message_at: newest.created_at,
+                  last_message: {
+                    id: newest.id,
+                    body: newest.body,
+                    sender_id: newest.sender_id,
+                    created_at: newest.created_at,
+                  },
+                }
+              : conversation,
+          ),
+        ),
+      );
+    },
+    [],
+  );
 
-  const applyIncomingMessages = useCallback((conversationId: number, fresh: MessageDto[], me?: number) => {
-    if (typeof me === "number") setMeId(me);
-    if (!fresh.length) return;
-    lastIdRef.current = Math.max(lastIdRef.current, ...fresh.map((message) => message.id));
-    setMessages((prev) => mergeMessages(prev, fresh));
-    updateConversationFromMessages(conversationId, fresh);
-  }, [updateConversationFromMessages]);
+  const applyIncomingMessages = useCallback(
+    (conversationId: number, fresh: MessageDto[], me?: number) => {
+      if (typeof me === "number") setMeId(me);
+      if (!fresh.length) return;
+      lastIdRef.current = Math.max(lastIdRef.current, ...fresh.map((message) => message.id));
+      setMessages((prev) => mergeMessages(prev, fresh));
+      updateConversationFromMessages(conversationId, fresh);
+    },
+    [updateConversationFromMessages],
+  );
 
   const loadThread = useCallback(async (conversationId: number, showSpinner = false) => {
     if (showSpinner) setThreadLoading(true);
@@ -85,7 +125,8 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
       const { conversation, messages: list, me } = await messagesApi.thread(conversationId);
       if (activeIdRef.current !== conversationId) return;
       setMessages((prev) => (showSpinner ? list : mergeMessages(prev, list)));
-      if (list.length) lastIdRef.current = Math.max(lastIdRef.current, ...list.map((message) => message.id));
+      if (list.length)
+        lastIdRef.current = Math.max(lastIdRef.current, ...list.map((message) => message.id));
       if (typeof me === "number") {
         setMeId(me);
       } else {
@@ -99,7 +140,12 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
           unread_count: 0,
           last_message_at: newest?.created_at ?? conversation.last_message_at,
           last_message: newest
-            ? { id: newest.id, body: newest.body, sender_id: newest.sender_id, created_at: newest.created_at }
+            ? {
+                id: newest.id,
+                body: newest.body,
+                sender_id: newest.sender_id,
+                created_at: newest.created_at,
+              }
             : conversation.last_message,
         };
         const exists = prev.some((item) => item.id === conversationId);
@@ -120,14 +166,24 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
       .then((data) => {
         if (!active) return;
         setConversations(sortConversations(data));
-        const preferred = initialConversationId && data.some((c) => c.id === initialConversationId)
-          ? initialConversationId
-          : data[0]?.id;
-        if (preferred) { setActiveId(preferred); if (initialConversationId) setMobileOpen(true); }
+        const preferred =
+          initialConversationId && data.some((c) => c.id === initialConversationId)
+            ? initialConversationId
+            : data[0]?.id;
+        if (preferred) {
+          setActiveId(preferred);
+          if (initialConversationId) setMobileOpen(true);
+        }
       })
-      .catch((cause) => { if (active) setError(errorMessage(cause, loadFailed)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause, loadFailed));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [initialConversationId, loadFailed]);
 
   // Load the thread when switching conversations.
@@ -174,7 +230,11 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
         const timeout = window.setTimeout(() => controller?.abort(), 25000);
         try {
           const lastId = lastIdRef.current;
-          const { messages: fresh, me } = await messagesApi.poll(conversationId, lastId, controller.signal);
+          const { messages: fresh, me } = await messagesApi.poll(
+            conversationId,
+            lastId,
+            controller.signal,
+          );
           window.clearTimeout(timeout);
           if (stopped) return;
           applyIncomingMessages(conversationId, fresh, me);
@@ -192,7 +252,10 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
     }
 
     void loop();
-    return () => { stopped = true; controller?.abort(); };
+    return () => {
+      stopped = true;
+      controller?.abort();
+    };
   }, [activeId, applyIncomingMessages, loadThread, socketReady]);
 
   // Fallback for mobile/webviews that occasionally suspend long-poll requests.
@@ -210,7 +273,11 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
     const timer = window.setInterval(() => {
       messagesApi
         .conversations()
-        .then((data) => setConversations(sortConversations(data.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c)))))
+        .then((data) =>
+          setConversations(
+            sortConversations(data.map((c) => (c.id === activeId ? { ...c, unread_count: 0 } : c))),
+          ),
+        )
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
@@ -231,9 +298,11 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
   }, [messages]);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
-  const filtered = conversations.filter((c) =>
-    (c.counterpart.name ?? "").toLowerCase().includes(q.toLowerCase()) ||
-    (c.subject ?? "").toLowerCase().includes(q.toLowerCase()));
+  const filtered = conversations.filter(
+    (c) =>
+      (c.counterpart.name ?? "").toLowerCase().includes(q.toLowerCase()) ||
+      (c.subject ?? "").toLowerCase().includes(q.toLowerCase()),
+  );
 
   async function send() {
     const text = draft.trim();
@@ -244,8 +313,24 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
       lastIdRef.current = Math.max(lastIdRef.current, created.id);
       setMessages((prev) => mergeMessages(prev, [created]));
       setMeId(created.sender_id);
-      setConversations((prev) => sortConversations(prev.map((c) =>
-        c.id === activeId ? { ...c, last_message_at: created.created_at, last_message: { id: created.id, body: created.body, sender_id: created.sender_id, created_at: created.created_at } } : c)));
+      setConversations((prev) =>
+        sortConversations(
+          prev.map((c) =>
+            c.id === activeId
+              ? {
+                  ...c,
+                  last_message_at: created.created_at,
+                  last_message: {
+                    id: created.id,
+                    body: created.body,
+                    sender_id: created.sender_id,
+                    created_at: created.created_at,
+                  },
+                }
+              : c,
+          ),
+        ),
+      );
       void loadThread(activeId, false).catch(() => undefined);
     } catch (cause) {
       setDraft(text);
@@ -253,8 +338,14 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
     }
   }
 
-  if (loading) return <div className="grid place-items-center py-24 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-  if (error) return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
+  if (loading)
+    return (
+      <div className="grid place-items-center py-24 text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  if (error)
+    return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
@@ -262,29 +353,45 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
         <div className="border-b border-border/70 p-3">
           <div className="relative">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder={t.messages.searchPlaceholder} className="ps-9" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input
+              placeholder={t.messages.searchPlaceholder}
+              className="ps-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </div>
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
           {filtered.map((c, i) => (
             <button
               key={c.id}
-              onClick={() => { setActiveId(c.id); setMobileOpen(true); }}
+              onClick={() => {
+                setActiveId(c.id);
+                setMobileOpen(true);
+              }}
               className={cn(
                 "flex w-full items-center gap-3 border-b border-border/50 p-3 text-start transition-colors hover:bg-secondary/60",
                 c.id === activeId && "bg-secondary",
               )}
             >
               <Avatar className="h-10 w-10 shrink-0">
-                <AvatarFallback className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}>
+                <AvatarFallback
+                  className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}
+                >
                   {initialsOf(c.counterpart.name)}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{c.counterpart.name ?? t.messages.conversation}</p>
-                <p className="truncate text-xs text-muted-foreground">{c.last_message?.body ?? c.subject ?? t.messages.noMessagesYet}</p>
+                <p className="truncate text-sm font-semibold">
+                  {c.counterpart.name ?? t.messages.conversation}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {c.last_message?.body ?? c.subject ?? t.messages.noMessagesYet}
+                </p>
               </div>
-              {c.unread_count > 0 && <Badge className="bg-primary text-primary-foreground">{c.unread_count}</Badge>}
+              {c.unread_count > 0 && (
+                <Badge className="bg-primary text-primary-foreground">{c.unread_count}</Badge>
+              )}
             </button>
           ))}
           {filtered.length === 0 && (
@@ -293,42 +400,79 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
         </div>
       </Card>
 
-      <Card className={cn("flex min-h-[60vh] flex-col border-border/70 p-0 shadow-soft", !mobileOpen && "hidden lg:flex")}>
+      <Card
+        className={cn(
+          "flex min-h-[60vh] flex-col border-border/70 p-0 shadow-soft",
+          !mobileOpen && "hidden lg:flex",
+        )}
+      >
         {active ? (
           <>
             <div className="flex items-center gap-3 border-b border-border/70 p-4">
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label={t.messages.back} onClick={() => setMobileOpen(false)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                aria-label={t.messages.back}
+                onClick={() => setMobileOpen(false)}
+              >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
               <Avatar className="h-10 w-10">
-                <AvatarFallback className="bg-chart-1 font-bold text-primary-foreground">{initialsOf(active.counterpart.name)}</AvatarFallback>
+                <AvatarFallback className="bg-chart-1 font-bold text-primary-foreground">
+                  {initialsOf(active.counterpart.name)}
+                </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <p className="truncate font-semibold">{active.counterpart.name ?? t.messages.conversation}</p>
-                <p className="truncate text-xs text-muted-foreground">{active.subject ?? active.counterpart.role ?? ""}</p>
+                <p className="truncate font-semibold">
+                  {active.counterpart.name ?? t.messages.conversation}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {active.subject ?? active.counterpart.role ?? ""}
+                </p>
               </div>
             </div>
 
-            <div ref={scrollRef} className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4">
-              {threadLoading && <div className="grid place-items-center py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>}
-              {!threadLoading && messages.map((m) => {
-                const mine = meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
-                return (
-                  <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                    <div className={cn(
-                      "max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-soft",
-                      mine ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
-                    )}>
-                      <p className="whitespace-pre-wrap">{m.body}</p>
-                      <p className={cn("mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                        {clockOf(m.created_at)}
-                      </p>
+            <div
+              ref={scrollRef}
+              className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4"
+            >
+              {threadLoading && (
+                <div className="grid place-items-center py-8 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                </div>
+              )}
+              {!threadLoading &&
+                messages.map((m) => {
+                  const mine =
+                    meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
+                  return (
+                    <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                      <div
+                        className={cn(
+                          "max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-soft",
+                          mine
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary text-foreground",
+                        )}
+                      >
+                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        <p
+                          className={cn(
+                            "mt-1 text-[10px]",
+                            mine ? "text-primary-foreground/70" : "text-muted-foreground",
+                          )}
+                        >
+                          {clockOf(m.created_at)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
               {!threadLoading && messages.length === 0 && (
-                <p className="py-10 text-center text-sm text-muted-foreground">{t.messages.sayHello}</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  {t.messages.sayHello}
+                </p>
               )}
             </div>
 
@@ -336,10 +480,20 @@ export function LiveMessages({ emptyHint, initialConversationId }: { emptyHint: 
               <Input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
                 placeholder={t.messages.writePlaceholder}
               />
-              <Button variant="hero" size="icon" onClick={() => void send()} aria-label={t.messages.send}>
+              <Button
+                variant="hero"
+                size="icon"
+                onClick={() => void send()}
+                aria-label={t.messages.send}
+              >
                 <Send className="h-4 w-4" />
               </Button>
             </div>

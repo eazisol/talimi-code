@@ -10,17 +10,37 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Search, Plus, Pencil, UserPlus, RotateCcw, UserCog } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
@@ -83,8 +103,11 @@ export function PeopleAdmin({
   const [resetting, setResetting] = useState<AdminPerson | null>(null);
   const [impersonating, setImpersonating] = useState<AdminPerson | null>(null);
   const [impersonateReason, setImpersonateReason] = useState("");
-  const [approvals, setApprovals] = useState<Record<string, "Pending" | "Approved" | "Rejected">>({});
-  const getApproval = (p: AdminPerson) => approvals[p.id] ?? p.approvalStatus ?? (isMentor ? "Approved" : undefined);
+  const [approvals, setApprovals] = useState<Record<string, "Pending" | "Approved" | "Rejected">>(
+    {},
+  );
+  const getApproval = (p: AdminPerson) =>
+    approvals[p.id] ?? p.approvalStatus ?? (isMentor ? "Approved" : undefined);
   const setApproval = (id: string, status: "Approved" | "Rejected") =>
     setApprovals((s) => ({ ...s, [id]: status }));
 
@@ -94,32 +117,44 @@ export function PeopleAdmin({
   const [planOverrides, setPlanOverrides] = useState<Record<string, boolean>>({});
   const getPlan = (p: AdminPerson) => planOverrides[p.id] ?? p.providerPlanActive ?? false;
   const plan = useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) => updatePerson(id, { provider_plan_active: active }),
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      updatePerson(id, { provider_plan_active: active }),
     onMutate: ({ id, active }) => setPlanOverrides((o) => ({ ...o, [id]: active })),
     onSuccess: () => {
       toast.success(tp.providerPlanSaved);
       void qc.invalidateQueries({ queryKey: ["admin", "people", variant] });
     },
     onError: (e, { id }) => {
-      setPlanOverrides((o) => { const next = { ...o }; delete next[id]; return next; });
+      setPlanOverrides((o) => {
+        const next = { ...o };
+        delete next[id];
+        return next;
+      });
       toast.error(errorMessage(e, tp.providerPlanError));
     },
   });
   const togglePlan = (p: AdminPerson, active: boolean) => plan.mutate({ id: p.id, active });
 
   // Name, contact, joined, status and actions are always rendered; the rest vary.
-  const columnCount = 5 + (isMentor ? 2 : 0) + (variant === "admin" ? 1 : 0)
-    + (showSub ? 1 : 0) + (hasQuota ? 1 : 0);
+  const columnCount =
+    5 + (isMentor ? 2 : 0) + (variant === "admin" ? 1 : 0) + (showSub ? 1 : 0) + (hasQuota ? 1 : 0);
 
   /** "2 / 3" this month, or "2 / ∞" on an unlimited plan. */
   const usageLabel = (p: AdminPerson) =>
-    `${p.uploadsUsed ?? 0} / ${(p.uploadsLimit ?? 0) < 0 ? "∞" : p.uploadsLimit ?? "—"}`;
-
+    `${p.uploadsUsed ?? 0} / ${(p.uploadsLimit ?? 0) < 0 ? "∞" : (p.uploadsLimit ?? "—")}`;
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.filter((p) => {
-      if (q && !(p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q) || p.phone.toLowerCase().includes(q))) return false;
+      if (
+        q &&
+        !(
+          p.name.toLowerCase().includes(q) ||
+          p.email.toLowerCase().includes(q) ||
+          p.phone.toLowerCase().includes(q)
+        )
+      )
+        return false;
       if (active === "active" && !p.active) return false;
       if (active === "inactive" && p.active) return false;
       if (showSub && sub !== "all" && p.subscription !== sub) return false;
@@ -145,10 +180,17 @@ export function PeopleAdmin({
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <div className="relative lg:col-span-2">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder={tp.searchPlaceholder} className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              placeholder={tp.searchPlaceholder}
+              className="ps-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           <Select value={active} onValueChange={setActive}>
-            <SelectTrigger><SelectValue placeholder={tp.statusPlaceholder} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={tp.statusPlaceholder} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{tp.allStatuses}</SelectItem>
               <SelectItem value="active">{tp.active}</SelectItem>
@@ -157,7 +199,9 @@ export function PeopleAdmin({
           </Select>
           {showSub && (
             <Select value={sub} onValueChange={setSub}>
-              <SelectTrigger><SelectValue placeholder={tp.subscriptionPlaceholder} /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue placeholder={tp.subscriptionPlaceholder} />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{tp.allPlans}</SelectItem>
                 <SelectItem value="Free">{tp.free}</SelectItem>
@@ -179,17 +223,25 @@ export function PeopleAdmin({
 
       <Card className="border-border/70 shadow-soft">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
-          <h3 className="font-bold">{fill(rows.length === 1 ? tp.resultOne : tp.resultMany, { count: rows.length })}</h3>
+          <h3 className="font-bold">
+            {fill(rows.length === 1 ? tp.resultOne : tp.resultMany, { count: rows.length })}
+          </h3>
         </div>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{tp.colName}</TableHead>
               <TableHead className="hidden md:table-cell">{tp.colContact}</TableHead>
-              {variant === "mentor" && <TableHead className="hidden lg:table-cell">{tp.colRating}</TableHead>}
-              {variant === "admin" && <TableHead className="hidden lg:table-cell">{tp.colPermission}</TableHead>}
+              {variant === "mentor" && (
+                <TableHead className="hidden lg:table-cell">{tp.colRating}</TableHead>
+              )}
+              {variant === "admin" && (
+                <TableHead className="hidden lg:table-cell">{tp.colPermission}</TableHead>
+              )}
               {showSub && <TableHead className="hidden sm:table-cell">{tp.colPlan}</TableHead>}
-              {hasQuota && <TableHead className="hidden lg:table-cell">{tp.colSummaries}</TableHead>}
+              {hasQuota && (
+                <TableHead className="hidden lg:table-cell">{tp.colSummaries}</TableHead>
+              )}
               <TableHead className="hidden sm:table-cell">{tp.colJoined}</TableHead>
               {isMentor && <TableHead>{tp.colApproval}</TableHead>}
               <TableHead>{tp.colStatus}</TableHead>
@@ -200,72 +252,113 @@ export function PeopleAdmin({
             {rows.map((p) => {
               const approval = getApproval(p);
               return (
-              <TableRow key={p.id}>
-
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-9 w-9 shrink-0">
-                      <AvatarFallback className={`${p.color} text-xs font-bold text-primary-foreground`}>{p.initials}</AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{p.name}</p>
-                      <p className="truncate text-xs text-muted-foreground md:hidden">{p.email}</p>
+                <TableRow key={p.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-9 w-9 shrink-0">
+                        <AvatarFallback
+                          className={`${p.color} text-xs font-bold text-primary-foreground`}
+                        >
+                          {p.initials}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{p.name}</p>
+                        <p className="truncate text-xs text-muted-foreground md:hidden">
+                          {p.email}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  <p className="text-sm">{p.email}</p>
-                  <p className="text-xs text-muted-foreground">{p.phone}</p>
-                </TableCell>
-                {variant === "mentor" && <TableCell className="hidden lg:table-cell">⭐ {p.rating} · {p.sessions}</TableCell>}
-                {variant === "admin" && <TableCell className="hidden lg:table-cell"><Badge variant="secondary">{permissionLabel(t, p.permission ?? "")}</Badge></TableCell>}
-                {showSub && (
-                  <TableCell className="hidden sm:table-cell">
-                    <Badge className={subColor[p.subscription ?? "Free"]}>{planLabel(t, p.subscription ?? "Free")}</Badge>
                   </TableCell>
-                )}
-                {hasQuota && (
-                  <TableCell className="hidden lg:table-cell">
-                    <span className={`text-sm ${p.uploadsRemaining === 0 ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
-                      {usageLabel(p)}
+                  <TableCell className="hidden md:table-cell">
+                    <p className="text-sm">{p.email}</p>
+                    <p className="text-xs text-muted-foreground">{p.phone}</p>
+                  </TableCell>
+                  {variant === "mentor" && (
+                    <TableCell className="hidden lg:table-cell">
+                      ⭐ {p.rating} · {p.sessions}
+                    </TableCell>
+                  )}
+                  {variant === "admin" && (
+                    <TableCell className="hidden lg:table-cell">
+                      <Badge variant="secondary">{permissionLabel(t, p.permission ?? "")}</Badge>
+                    </TableCell>
+                  )}
+                  {showSub && (
+                    <TableCell className="hidden sm:table-cell">
+                      <Badge className={subColor[p.subscription ?? "Free"]}>
+                        {planLabel(t, p.subscription ?? "Free")}
+                      </Badge>
+                    </TableCell>
+                  )}
+                  {hasQuota && (
+                    <TableCell className="hidden lg:table-cell">
+                      <span
+                        className={`text-sm ${p.uploadsRemaining === 0 ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+                      >
+                        {usageLabel(p)}
+                      </span>
+                    </TableCell>
+                  )}
+                  <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                    {p.joined}
+                  </TableCell>
+                  {isMentor && (
+                    <TableCell>
+                      <div className="flex flex-col items-start gap-1">
+                        <ApprovalBadge status={approval as "Pending" | "Approved" | "Rejected"} />
+                        <ProviderPlanBadge active={getPlan(p)} />
+                      </div>
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${p.active ? "text-success" : "text-muted-foreground"}`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${p.active ? "bg-success" : "bg-muted-foreground"}`}
+                      />
+                      {p.active ? tp.active : tp.inactive}
                     </span>
                   </TableCell>
-                )}
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{p.joined}</TableCell>
-                {isMentor && (
-                  <TableCell>
-                    <div className="flex flex-col items-start gap-1">
-                      <ApprovalBadge status={approval as "Pending" | "Approved" | "Rejected"} />
-                      <ProviderPlanBadge active={getPlan(p)} />
-                    </div>
+                  <TableCell className="text-end">
+                    <AdminActionsMenu
+                      onView={() => setView(p)}
+                      onEdit={() => setEdit(p)}
+                      onAccept={
+                        isMentor && approval !== "Approved"
+                          ? () => setApproval(p.id, "Approved")
+                          : undefined
+                      }
+                      onReject={
+                        isMentor && approval !== "Rejected"
+                          ? () => setApproval(p.id, "Rejected")
+                          : undefined
+                      }
+                      onResetUsage={onResetUsage && hasQuota ? () => setResetting(p) : undefined}
+                      onImpersonate={
+                        onImpersonate && p.role !== "admin" && p.active
+                          ? () => {
+                              setImpersonateReason("");
+                              setImpersonating(p);
+                            }
+                          : undefined
+                      }
+                      onDelete={onDelete ? () => onDelete(p) : undefined}
+                    />
                   </TableCell>
-                )}
-                <TableCell>
-                  <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${p.active ? "text-success" : "text-muted-foreground"}`}>
-                    <span className={`h-2 w-2 rounded-full ${p.active ? "bg-success" : "bg-muted-foreground"}`} />
-                    {p.active ? tp.active : tp.inactive}
-                  </span>
-                </TableCell>
-                <TableCell className="text-end">
-                  <AdminActionsMenu
-                    onView={() => setView(p)}
-                    onEdit={() => setEdit(p)}
-                    onAccept={isMentor && approval !== "Approved" ? () => setApproval(p.id, "Approved") : undefined}
-                    onReject={isMentor && approval !== "Rejected" ? () => setApproval(p.id, "Rejected") : undefined}
-                    onResetUsage={onResetUsage && hasQuota ? () => setResetting(p) : undefined}
-                    onImpersonate={onImpersonate && p.role !== "admin" && p.active
-                      ? () => { setImpersonateReason(""); setImpersonating(p); }
-                      : undefined}
-                    onDelete={onDelete ? () => onDelete(p) : undefined}
-                  />
-                </TableCell>
-              </TableRow>
+                </TableRow>
               );
             })}
 
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={columnCount} className="py-10 text-center text-muted-foreground">{loading ? tp.loading : tp.noResults}</TableCell>
+                <TableCell
+                  colSpan={columnCount}
+                  className="py-10 text-center text-muted-foreground"
+                >
+                  {loading ? tp.loading : tp.noResults}
+                </TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -280,7 +373,11 @@ export function PeopleAdmin({
               <DialogHeader>
                 <div className="flex items-center gap-4">
                   <Avatar className="h-14 w-14">
-                    <AvatarFallback className={`${view.color} text-lg font-bold text-primary-foreground`}>{view.initials}</AvatarFallback>
+                    <AvatarFallback
+                      className={`${view.color} text-lg font-bold text-primary-foreground`}
+                    >
+                      {view.initials}
+                    </AvatarFallback>
                   </Avatar>
                   <div>
                     <DialogTitle>{view.name}</DialogTitle>
@@ -292,19 +389,48 @@ export function PeopleAdmin({
                 <Detail label={tp.detailPhone} value={view.phone} />
                 <Detail label={tp.detailJoined} value={view.joined} />
                 <Detail label={tp.detailStatus} value={view.active ? tp.active : tp.inactive} />
-                {showSub && <Detail label={tp.detailSubscription} value={view.subscription ? planLabel(t, view.subscription) : "—"} />}
+                {showSub && (
+                  <Detail
+                    label={tp.detailSubscription}
+                    value={view.subscription ? planLabel(t, view.subscription) : "—"}
+                  />
+                )}
                 {hasQuota && <Detail label={tp.detailSummariesMonth} value={usageLabel(view)} />}
                 {view.field && <Detail label={tp.detailField} value={view.field} />}
                 {view.university && <Detail label={tp.detailUniversity} value={view.university} />}
                 {view.location && <Detail label={tp.detailLocation} value={view.location} />}
-                {variant === "mentor" && <Detail label={tp.detailSessions} value={String(view.sessions ?? 0)} />}
-                {variant === "mentor" && <Detail label={tp.detailRating} value={String(view.rating ?? "—")} />}
-                {variant === "mentor" && <Detail label={tp.providerPlan} value={getPlan(view) ? tp.providerPlanOn : tp.providerPlanOff} />}
-                {variant === "admin" && <Detail label={tp.detailPermission} value={view.permission ? permissionLabel(t, view.permission) : "—"} />}
+                {variant === "mentor" && (
+                  <Detail label={tp.detailSessions} value={String(view.sessions ?? 0)} />
+                )}
+                {variant === "mentor" && (
+                  <Detail label={tp.detailRating} value={String(view.rating ?? "—")} />
+                )}
+                {variant === "mentor" && (
+                  <Detail
+                    label={tp.providerPlan}
+                    value={getPlan(view) ? tp.providerPlanOn : tp.providerPlanOff}
+                  />
+                )}
+                {variant === "admin" && (
+                  <Detail
+                    label={tp.detailPermission}
+                    value={view.permission ? permissionLabel(t, view.permission) : "—"}
+                  />
+                )}
               </dl>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setView(null)}>{tp.close}</Button>
-                <Button variant="hero" onClick={() => { setEdit(view); setView(null); }}><Pencil className="h-4 w-4" /> {tp.edit}</Button>
+                <Button variant="outline" onClick={() => setView(null)}>
+                  {tp.close}
+                </Button>
+                <Button
+                  variant="hero"
+                  onClick={() => {
+                    setEdit(view);
+                    setView(null);
+                  }}
+                >
+                  <Pencil className="h-4 w-4" /> {tp.edit}
+                </Button>
               </DialogFooter>
             </>
           )}
@@ -320,7 +446,10 @@ export function PeopleAdmin({
         showSub={showSub}
         planActive={edit ? getPlan(edit) : false}
         onTogglePlan={isMentor && edit ? (active) => togglePlan(edit, active) : undefined}
-        onSubmit={(values) => { if (edit) onUpdate?.(edit.id, values); setEdit(null); }}
+        onSubmit={(values) => {
+          if (edit) onUpdate?.(edit.id, values);
+          setEdit(null);
+        }}
       />
 
       {/* Add dialog */}
@@ -331,14 +460,19 @@ export function PeopleAdmin({
         variant={variant}
         showSub={showSub}
         addLabel={addLabel}
-        onSubmit={(values) => { onCreate?.(values); setAdd(false); }}
+        onSubmit={(values) => {
+          onCreate?.(values);
+          setAdd(false);
+        }}
       />
 
       {/* Impersonation confirmation */}
       <AlertDialog open={!!impersonating} onOpenChange={(o) => !o && setImpersonating(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{fill(tp.impersonateTitle, { name: impersonating?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {fill(tp.impersonateTitle, { name: impersonating?.name ?? "" })}
+            </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 <p>{tp.impersonateBody}</p>
@@ -375,11 +509,15 @@ export function PeopleAdmin({
           <AlertDialogHeader>
             <AlertDialogTitle>{tp.resetTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {resetting && fill(tp.resetBody, {
-                name: resetting.name,
-                used: resetting.uploadsUsed ?? 0,
-                limit: (resetting.uploadsLimit ?? 0) < 0 ? tp.unlimited : resetting.uploadsLimit ?? "—",
-              })}
+              {resetting &&
+                fill(tp.resetBody, {
+                  name: resetting.name,
+                  used: resetting.uploadsUsed ?? 0,
+                  limit:
+                    (resetting.uploadsLimit ?? 0) < 0
+                      ? tp.unlimited
+                      : (resetting.uploadsLimit ?? "—"),
+                })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -403,16 +541,22 @@ export function ApprovalBadge({ status }: { status?: "Pending" | "Approved" | "R
   const { t } = useAppT();
   if (!status) return null;
   const label =
-    status === "Approved" ? t.adminPeople.approvalApproved
-    : status === "Rejected" ? t.adminPeople.approvalRejected
-    : t.adminPeople.approvalPending;
+    status === "Approved"
+      ? t.adminPeople.approvalApproved
+      : status === "Rejected"
+        ? t.adminPeople.approvalRejected
+        : t.adminPeople.approvalPending;
   const cls =
     status === "Approved"
       ? "bg-success/15 text-success border-success/30"
       : status === "Rejected"
-      ? "bg-destructive/15 text-destructive border-destructive/30"
-      : "bg-chart-4/15 text-chart-4 border-chart-4/40";
-  return <Badge variant="outline" className={cls}>{label}</Badge>;
+        ? "bg-destructive/15 text-destructive border-destructive/30"
+        : "bg-chart-4/15 text-chart-4 border-chart-4/40";
+  return (
+    <Badge variant="outline" className={cls}>
+      {label}
+    </Badge>
+  );
 }
 
 export function ProviderPlanBadge({ active }: { active: boolean }) {
@@ -420,7 +564,11 @@ export function ProviderPlanBadge({ active }: { active: boolean }) {
   return (
     <Badge
       variant="outline"
-      className={active ? "bg-primary/10 text-primary border-primary/30" : "bg-muted text-muted-foreground border-border"}
+      className={
+        active
+          ? "bg-primary/10 text-primary border-primary/30"
+          : "bg-muted text-muted-foreground border-border"
+      }
     >
       {active ? t.adminPeople.providerPlanOn : t.adminPeople.providerPlanOff}
     </Badge>
@@ -430,15 +578,24 @@ export function ProviderPlanBadge({ active }: { active: boolean }) {
 /** Plan names are stored in English; only the rendered label changes. */
 function planLabel(t: AppDict, plan: string) {
   const tp = t.adminPeople;
-  return plan === "Free" ? tp.free : plan === "Pro" ? tp.pro : plan === "Premium" ? tp.premium : plan;
+  return plan === "Free"
+    ? tp.free
+    : plan === "Pro"
+      ? tp.pro
+      : plan === "Premium"
+        ? tp.premium
+        : plan;
 }
 
 function permissionLabel(t: AppDict, permission: string) {
   const tp = t.adminPeople;
-  return permission === "Super admin" ? tp.superAdmin
-    : permission === "Moderator" ? tp.moderator
-    : permission === "Support" ? tp.support
-    : permission;
+  return permission === "Super admin"
+    ? tp.superAdmin
+    : permission === "Moderator"
+      ? tp.moderator
+      : permission === "Support"
+        ? tp.support
+        : permission;
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
@@ -451,7 +608,15 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 function PersonForm({
-  open, onClose, person, variant, showSub, addLabel, onSubmit, planActive = false, onTogglePlan,
+  open,
+  onClose,
+  person,
+  variant,
+  showSub,
+  addLabel,
+  onSubmit,
+  planActive = false,
+  onTogglePlan,
 }: {
   open: boolean;
   onClose: () => void;
@@ -478,7 +643,7 @@ function PersonForm({
     setForm({
       name: person?.name ?? "",
       email: person?.email ?? "",
-      phone: person?.phone === "—" ? "" : person?.phone ?? "",
+      phone: person?.phone === "—" ? "" : (person?.phone ?? ""),
       country: person?.location ?? "",
       status: person?.active === false ? "suspended" : "active",
     });
@@ -487,21 +652,44 @@ function PersonForm({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? fill(tp.formEditTitle, { name: person?.name ?? "" }) : (addLabel ?? tp.formAddTitle)}</DialogTitle>
+          <DialogTitle>
+            {isEdit
+              ? fill(tp.formEditTitle, { name: person?.name ?? "" })
+              : (addLabel ?? tp.formAddTitle)}
+          </DialogTitle>
           <DialogDescription>{isEdit ? tp.formEditDesc : tp.formAddDesc}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={tp.fullName} value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
-          <Field label={tp.email} type="email" value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
-          <Field label={tp.phone} value={form.phone ?? ""} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
-          <Field label={tp.location} value={form.country ?? ""} onChange={(v) => setForm((f) => ({ ...f, country: v }))} />
+          <Field
+            label={tp.fullName}
+            value={form.name}
+            onChange={(v) => setForm((f) => ({ ...f, name: v }))}
+          />
+          <Field
+            label={tp.email}
+            type="email"
+            value={form.email}
+            onChange={(v) => setForm((f) => ({ ...f, email: v }))}
+          />
+          <Field
+            label={tp.phone}
+            value={form.phone ?? ""}
+            onChange={(v) => setForm((f) => ({ ...f, phone: v }))}
+          />
+          <Field
+            label={tp.location}
+            value={form.country ?? ""}
+            onChange={(v) => setForm((f) => ({ ...f, country: v }))}
+          />
           {variant !== "admin" && <Field label={tp.fieldOfStudy} value={person?.field ?? ""} />}
           {variant !== "admin" && <Field label={tp.university} value={person?.university ?? ""} />}
           {showSub && (
             <div className="grid gap-1.5">
               <Label>{tp.subscription}</Label>
               <Select defaultValue={person?.subscription ?? "Free"}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Free">{tp.free}</SelectItem>
                   <SelectItem value="Pro">{tp.pro}</SelectItem>
@@ -514,7 +702,9 @@ function PersonForm({
             <div className="grid gap-1.5">
               <Label>{tp.permission}</Label>
               <Select defaultValue={person?.permission ?? "Support"}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Super admin">{tp.superAdmin}</SelectItem>
                   <SelectItem value="Moderator">{tp.moderator}</SelectItem>
@@ -525,8 +715,13 @@ function PersonForm({
           )}
           <div className="grid gap-1.5">
             <Label>{tp.status}</Label>
-            <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as PersonInput["status"] }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+            <Select
+              value={form.status}
+              onValueChange={(v) => setForm((f) => ({ ...f, status: v as PersonInput["status"] }))}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="active">{tp.active}</SelectItem>
                 <SelectItem value="suspended">{tp.inactive}</SelectItem>
@@ -539,20 +734,42 @@ function PersonForm({
                 <Label htmlFor="provider-plan-active">{tp.providerPlan}</Label>
                 <p className="mt-0.5 text-xs text-muted-foreground">{tp.providerPlanHint}</p>
               </div>
-              <Switch id="provider-plan-active" checked={planActive} onCheckedChange={onTogglePlan} />
+              <Switch
+                id="provider-plan-active"
+                checked={planActive}
+                onCheckedChange={onTogglePlan}
+              />
             </div>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>{tp.cancel}</Button>
-          <Button variant="hero" disabled={!form.name || !form.email} onClick={() => (onSubmit ? onSubmit(form) : onClose())}>{isEdit ? tp.saveChanges : tp.create}</Button>
+          <Button variant="outline" onClick={onClose}>
+            {tp.cancel}
+          </Button>
+          <Button
+            variant="hero"
+            disabled={!form.name || !form.email}
+            onClick={() => (onSubmit ? onSubmit(form) : onClose())}
+          >
+            {isEdit ? tp.saveChanges : tp.create}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function Field({ label, value, onChange, type = "text" }: { label: string; value?: string; onChange?: (v: string) => void; type?: string }) {
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+}: {
+  label: string;
+  value?: string;
+  onChange?: (v: string) => void;
+  type?: string;
+}) {
   return (
     <div className="grid gap-1.5">
       <Label>{label}</Label>

@@ -4,8 +4,18 @@ import { PageHeader } from "@/components/marketing/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  Mic, Upload, Sparkles, PenLine, Highlighter, Layers, ListChecks,
-  BookOpen, FolderArchive, FileDown, Users, CalendarClock,
+  Mic,
+  Upload,
+  Sparkles,
+  PenLine,
+  Highlighter,
+  Layers,
+  ListChecks,
+  BookOpen,
+  FolderArchive,
+  FileDown,
+  Users,
+  CalendarClock,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
@@ -13,17 +23,34 @@ export const Route = createFileRoute("/features")({
   head: () => ({
     meta: [
       { title: "Features — Talimi" },
-      { name: "description", content: "Explore Talimi's features: lecture recording, AI summaries, flashcards, quizzes, glossary, course archive, PDF export, community and mentors." },
+      {
+        name: "description",
+        content:
+          "Explore Talimi's features: lecture recording, AI summaries, flashcards, quizzes, glossary, course archive, PDF export, community and mentors.",
+      },
       { property: "og:title", content: "Features — Talimi" },
-      { property: "og:description", content: "Everything you need to capture, summarize and study lectures with AI." },
+      {
+        property: "og:description",
+        content: "Everything you need to capture, summarize and study lectures with AI.",
+      },
     ],
   }),
   component: Features,
 });
 
 const icons = [
-  Mic, Upload, Sparkles, PenLine, Highlighter, Layers,
-  ListChecks, BookOpen, FolderArchive, FileDown, Users, CalendarClock,
+  Mic,
+  Upload,
+  Sparkles,
+  PenLine,
+  Highlighter,
+  Layers,
+  ListChecks,
+  BookOpen,
+  FolderArchive,
+  FileDown,
+  Users,
+  CalendarClock,
 ];
 
 function Features() {
@@ -42,7 +69,10 @@ function Features() {
             {t.featuresPage.items.map((f, i) => {
               const Icon = icons[i];
               return (
-                <Card key={f.title} className="border-border/70 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card">
+                <Card
+                  key={f.title}
+                  className="border-border/70 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
+                >
                   <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-brand text-primary-foreground shadow-soft">
                     <Icon className="h-6 w-6" />
                   </div>

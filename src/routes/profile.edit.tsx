@@ -15,7 +15,13 @@ import { useAuth } from "@/lib/auth";
 import { apiRequest, ApiError } from "@/lib/api";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
 import { useAppT } from "@/lib/i18n-app";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/profile/edit")({
   head: () => ({ meta: [{ title: "Edit Profile — Talimi" }] }),
@@ -47,9 +53,13 @@ function ProfileEditPage() {
     const user = auth.user;
     if (!user) return;
     setForm({
-      name: user.name ?? "", email: user.email ?? "", phone: user.phone ?? "",
-      country: user.country ?? "", collegeId: String(user.college?.id ?? ""),
-      majorId: String(user.major?.id ?? ""), studyYear: String(user.study_year ?? ""),
+      name: user.name ?? "",
+      email: user.email ?? "",
+      phone: user.phone ?? "",
+      country: user.country ?? "",
+      collegeId: String(user.college?.id ?? ""),
+      majorId: String(user.major?.id ?? ""),
+      studyYear: String(user.study_year ?? ""),
       bio: user.bio ?? "",
     });
     setPrefLang(user.locale ?? lang);
@@ -80,13 +90,18 @@ function ProfileEditPage() {
       navigate({ to: "/profile" });
     } catch (cause) {
       toast.error(cause instanceof ApiError ? cause.message : t.profileEdit.saveFailed);
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <AppShell title={t.profileEdit.pageTitle} activeLabel="Profile">
       <div className="mx-auto max-w-2xl space-y-6">
-        <Link to="/profile" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <Link
+          to="/profile"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t.profileEdit.backToProfile}
         </Link>
 
@@ -94,13 +109,21 @@ function ProfileEditPage() {
         <Card className="border-border/70 p-6 shadow-soft">
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
-              <AvatarFallback className="bg-gradient-brand text-xl font-bold text-primary-foreground">RA</AvatarFallback>
+              <AvatarFallback className="bg-gradient-brand text-xl font-bold text-primary-foreground">
+                RA
+              </AvatarFallback>
             </Avatar>
             <div>
               <h3 className="font-bold">{t.profileEdit.photo}</h3>
               <p className="text-sm text-muted-foreground">{t.profileEdit.photoHint}</p>
               <label className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-input px-3 py-1.5 text-sm font-medium">
-                {avatar ? avatar.name : t.profileEdit.uploadNew}<input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => setAvatar(e.target.files?.[0] ?? null)} />
+                {avatar ? avatar.name : t.profileEdit.uploadNew}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => setAvatar(e.target.files?.[0] ?? null)}
+                />
               </label>
             </div>
           </div>
@@ -122,23 +145,65 @@ function ProfileEditPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="country">{t.profileEdit.country}</Label>
-              <Input id="country" value={form.country} onChange={(e) => set("country", e.target.value)} />
+              <Input
+                id="country"
+                value={form.country}
+                onChange={(e) => set("country", e.target.value)}
+              />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t.profileEdit.college}</Label>
-              <Select value={form.collegeId} onValueChange={(value) => set("collegeId", value)}><SelectTrigger><SelectValue placeholder={t.profileEdit.selectCollege} /></SelectTrigger><SelectContent>{colleges.map((college) => <SelectItem key={college.id} value={String(college.id)}>{college.name}</SelectItem>)}</SelectContent></Select>
+              <Select value={form.collegeId} onValueChange={(value) => set("collegeId", value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t.profileEdit.selectCollege} />
+                </SelectTrigger>
+                <SelectContent>
+                  {colleges.map((college) => (
+                    <SelectItem key={college.id} value={String(college.id)}>
+                      {college.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>{t.profileEdit.major}</Label>
-              <Select value={form.majorId} onValueChange={(value) => set("majorId", value)}><SelectTrigger><SelectValue placeholder={t.profileEdit.selectMajor} /></SelectTrigger><SelectContent>{majors.map((major) => <SelectItem key={major.id} value={String(major.id)}>{major.name}</SelectItem>)}</SelectContent></Select>
+              <Select value={form.majorId} onValueChange={(value) => set("majorId", value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t.profileEdit.selectMajor} />
+                </SelectTrigger>
+                <SelectContent>
+                  {majors.map((major) => (
+                    <SelectItem key={major.id} value={String(major.id)}>
+                      {major.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>{t.profileEdit.year}</Label>
-              <Select value={form.studyYear} onValueChange={(value) => set("studyYear", value)}><SelectTrigger><SelectValue placeholder={t.profileEdit.selectYear} /></SelectTrigger><SelectContent>{YEAR_OPTIONS.map((year, index) => <SelectItem key={year} value={String(index + 1)}>{year}</SelectItem>)}</SelectContent></Select>
+              <Select value={form.studyYear} onValueChange={(value) => set("studyYear", value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t.profileEdit.selectYear} />
+                </SelectTrigger>
+                <SelectContent>
+                  {YEAR_OPTIONS.map((year, index) => (
+                    <SelectItem key={year} value={String(index + 1)}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="bio">{t.profileEdit.bio}</Label>
-              <Textarea id="bio" rows={3} value={form.bio} onChange={(e) => set("bio", e.target.value)} />
+              <Textarea
+                id="bio"
+                rows={3}
+                value={form.bio}
+                onChange={(e) => set("bio", e.target.value)}
+              />
             </div>
           </div>
         </Card>
@@ -149,9 +214,7 @@ function ProfileEditPage() {
             <Globe className="h-5 w-5 text-primary" />
             <h3 className="font-bold">{t.profileEdit.language}</h3>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t.profileEdit.languageBody}
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t.profileEdit.languageBody}</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {LANGUAGES.map((l) => {
               const active = prefLang === l.code;
@@ -164,7 +227,9 @@ function ProfileEditPage() {
                 >
                   <div>
                     <p className="font-semibold">{l.label}</p>
-                    <p className="text-sm text-muted-foreground" dir={l.dir}>{l.native}</p>
+                    <p className="text-sm text-muted-foreground" dir={l.dir}>
+                      {l.native}
+                    </p>
                   </div>
                   {active && <Check className="h-4 w-4 text-primary" />}
                 </button>
@@ -174,8 +239,12 @@ function ProfileEditPage() {
         </Card>
 
         <div className="flex justify-end gap-3">
-          <Button asChild variant="outline"><Link to="/profile">{t.profileEdit.cancel}</Link></Button>
-          <Button variant="brand" onClick={() => void save()} disabled={saving}><Save className="h-4 w-4" /> {saving ? t.profileEdit.saving : t.profileEdit.saveChanges}</Button>
+          <Button asChild variant="outline">
+            <Link to="/profile">{t.profileEdit.cancel}</Link>
+          </Button>
+          <Button variant="brand" onClick={() => void save()} disabled={saving}>
+            <Save className="h-4 w-4" /> {saving ? t.profileEdit.saving : t.profileEdit.saveChanges}
+          </Button>
         </div>
       </div>
     </AppShell>

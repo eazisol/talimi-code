@@ -114,8 +114,18 @@ export function SupportReportsPanel() {
 
   const kpis = [
     { label: t.supportReports.open, value: stats?.open ?? 0, icon: Bug, tint: "bg-destructive" },
-    { label: t.supportReports.inProgress, value: stats?.in_progress ?? 0, icon: Clock, tint: "bg-chart-4" },
-    { label: t.supportReports.resolved, value: stats?.resolved ?? 0, icon: CheckCircle2, tint: "bg-success" },
+    {
+      label: t.supportReports.inProgress,
+      value: stats?.in_progress ?? 0,
+      icon: Clock,
+      tint: "bg-chart-4",
+    },
+    {
+      label: t.supportReports.resolved,
+      value: stats?.resolved ?? 0,
+      icon: CheckCircle2,
+      tint: "bg-success",
+    },
   ];
 
   return (
@@ -190,7 +200,9 @@ export function SupportReportsPanel() {
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold">{r.user?.name ?? t.supportReports.deletedAccount}</p>
+                    <p className="font-semibold">
+                      {r.user?.name ?? t.supportReports.deletedAccount}
+                    </p>
                     {r.user?.email && (
                       <span className="text-sm text-muted-foreground">{r.user.email}</span>
                     )}
@@ -304,7 +316,9 @@ function ReportDialog({
         <DialogHeader>
           <DialogTitle>{fill(t.supportReports.dialogTitle, { id: report?.id ?? "" })}</DialogTitle>
           <DialogDescription>
-            {report?.user ? `${report.user.name} (${report.user.email})` : t.supportReports.deletedAccount}
+            {report?.user
+              ? `${report.user.name} (${report.user.email})`
+              : t.supportReports.deletedAccount}
             {report?.page ? ` · ${report.page}` : ""}
           </DialogDescription>
         </DialogHeader>

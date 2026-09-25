@@ -7,9 +7,15 @@ export const Route = createFileRoute("/mentor/messages")({
   head: () => ({
     meta: [
       { title: "Messages — Provider — Talimi" },
-      { name: "description", content: "Answer student questions and coordinate upcoming sessions." },
+      {
+        name: "description",
+        content: "Answer student questions and coordinate upcoming sessions.",
+      },
       { property: "og:title", content: "Messages — Provider — Talimi" },
-      { property: "og:description", content: "Answer student questions and coordinate upcoming sessions." },
+      {
+        property: "og:description",
+        content: "Answer student questions and coordinate upcoming sessions.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

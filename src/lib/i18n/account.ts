@@ -7,7 +7,8 @@ const en = {
   calendar: {
     pageTitle: "Calendar",
     gateTitle: "Google Calendar is not synced",
-    gateBodyDisconnected: "Connect Google Calendar to see all your events and sessions here, kept in sync both ways.",
+    gateBodyDisconnected:
+      "Connect Google Calendar to see all your events and sessions here, kept in sync both ways.",
     gateBodyStale: "Your last sync was a while ago. Sync now to see an up-to-date calendar.",
     gateConnect: "Connect Google Calendar",
     gateSync: "Sync now",
@@ -33,7 +34,8 @@ const en = {
     clearRange: "Back to week view",
     addEventAt: "Add an event on {when}",
     newEventTitle: "New event",
-    newEventBody: "Saved to your Talimi calendar, and copied to Google Calendar when it is connected.",
+    newEventBody:
+      "Saved to your Talimi calendar, and copied to Google Calendar when it is connected.",
     editEventTitle: "Edit event",
     eventTitleLabel: "Title",
     eventTitlePlaceholder: "e.g. Revision block",
@@ -56,7 +58,8 @@ const en = {
     endBeforeStart: "The end time has to be after the start time.",
     onGoogle: "On your Google Calendar",
     notOnGoogle: "Not on Google Calendar yet",
-    itemsBodyWithEvents: "Your sessions, the events you add, and anything synced from Google Calendar.",
+    itemsBodyWithEvents:
+      "Your sessions, the events you add, and anything synced from Google Calendar.",
   },
   googleCalendar: {
     notSynced: "Not synced yet",
@@ -82,11 +85,13 @@ const en = {
     title: "Google Calendar",
     statusConnected: "Connected",
     statusNotConnected: "Not connected",
-    syncWindow: "Syncing {behind} month back to {ahead} month ahead. Sessions already in the past are never changed.",
+    syncWindow:
+      "Syncing {behind} month back to {ahead} month ahead. Sessions already in the past are never changed.",
     mentorNote: "Times you are busy in Google are blocked off for students.",
     studentNote: "Your bookings appear on your own calendar.",
     connectPrompt: "Connect to put your Talimi sessions on your Google Calendar.",
-    connectPromptMentor: "Connect to put your Talimi sessions on your Google Calendar and block slots when you are already busy.",
+    connectPromptMentor:
+      "Connect to put your Talimi sessions on your Google Calendar and block slots when you are already busy.",
     syncedCounts: "{sessions} synced · {busy} imported",
     syncNow: "Sync now",
     disconnect: "Disconnect",
@@ -103,7 +108,8 @@ const en = {
     refresh: "Refresh files",
     disconnect: "Disconnect Google Drive",
     connectTitle: "Connect your Google Drive",
-    connectBody: "Grant read-only access so your lecture notes, slides and PDFs appear here alongside your Talimi summaries.",
+    connectBody:
+      "Grant read-only access so your lecture notes, slides and PDFs appear here alongside your Talimi summaries.",
     searchPlaceholder: "Search files...",
     name: "Name",
     owner: "Owner",
@@ -180,7 +186,8 @@ const en = {
     studentLevel: "Student level",
     level: "Level {level}",
     providerMode: "Provider mode",
-    providerBody: "You've qualified to offer sessions on Talimi. Turn on provider mode to switch into your provider dashboard — you can flip back to student mode from the top bar anytime.",
+    providerBody:
+      "You've qualified to offer sessions on Talimi. Turn on provider mode to switch into your provider dashboard — you can flip back to student mode from the top bar anytime.",
     sessionsTaught: "· {count} sessions taught",
     available: "Available",
     paused: "Paused",
@@ -210,7 +217,8 @@ const en = {
     selectYear: "Select year",
     bio: "Bio",
     language: "Language",
-    languageBody: "Talimi is displayed in this language and sends you emails in it. You can switch it any time from the globe menu in the top bar. The language of each lecture summary is chosen separately when you record or upload it.",
+    languageBody:
+      "Talimi is displayed in this language and sends you emails in it. You can switch it any time from the globe menu in the top bar. The language of each lecture summary is chosen separately when you record or upload it.",
     cancel: "Cancel",
     saving: "Saving…",
     saveChanges: "Save changes",
@@ -253,7 +261,8 @@ const en = {
     savePreferences: "Save preferences",
     connectedAccounts: "Connected accounts",
     weeklyGoal: "Weekly study goal",
-    weeklyGoalHint: "Minutes you aim to study each week. Reviewing cards, finishing quizzes and summarised lectures all count.",
+    weeklyGoalHint:
+      "Minutes you aim to study each week. Reviewing cards, finishing quizzes and summarised lectures all count.",
     weeklyGoalMinutes: "Minutes per week",
     weeklyGoalProgress: "{done} of {target} minutes this week",
     weeklyGoalUnset: "No goal set yet.",
@@ -261,12 +270,15 @@ const en = {
     goalSaved: "Weekly goal updated.",
     goalSaveFailed: "Could not save your weekly goal.",
     goalRange: "Choose between 10 and 2400 minutes.",
-    googleCalendarHint: "Disconnect to stop the two-way sync between Talimi and your Google Calendar.",
+    googleCalendarHint:
+      "Disconnect to stop the two-way sync between Talimi and your Google Calendar.",
     dangerZone: "Danger zone",
     deleteMyAccount: "Delete my account",
-    deleteBody: "Permanently delete your Talimi account, summaries, sessions and reviews. This cannot be undone.",
+    deleteBody:
+      "Permanently delete your Talimi account, summaries, sessions and reviews. This cannot be undone.",
     deleteAccount: "Delete account",
-    deleteDialogBody: "This will permanently remove your account and all associated data. Type {keyword} to confirm.",
+    deleteDialogBody:
+      "This will permanently remove your account and all associated data. Type {keyword} to confirm.",
     deletePlaceholder: "Type DELETE to confirm",
     cancel: "Cancel",
     deletePermanently: "Delete permanently",
@@ -283,9 +295,18 @@ const en = {
     feature: "Feature",
     billingQuestions: "Billing questions",
     faqs: [
-      { q: "Is there a free trial?", a: "Yes — every paid plan starts with a free trial and you can cancel anytime." },
-      { q: "Can I switch plans later?", a: "Absolutely. Upgrade or downgrade at any point; changes apply to your next billing cycle." },
-      { q: "Do you offer student discounts?", a: "Talimi is already priced for students, and we offer additional discounts for verified institutions." },
+      {
+        q: "Is there a free trial?",
+        a: "Yes — every paid plan starts with a free trial and you can cancel anytime.",
+      },
+      {
+        q: "Can I switch plans later?",
+        a: "Absolutely. Upgrade or downgrade at any point; changes apply to your next billing cycle.",
+      },
+      {
+        q: "Do you offer student discounts?",
+        a: "Talimi is already priced for students, and we offer additional discounts for verified institutions.",
+      },
     ],
   },
   assistant: {
@@ -304,7 +325,8 @@ const en = {
     footerChat: "Answers are AI-generated and may be imperfect.",
     footerReport: "Reports go straight to the Talimi team.",
     chatError: "I couldn't answer that just now. Please try again.",
-    chatIntro: "Ask me anything about using Talimi, or for a quick study tip. For example: \"How do I turn a summary into a quiz?\"",
+    chatIntro:
+      'Ask me anything about using Talimi, or for a quick study tip. For example: "How do I turn a summary into a quiz?"',
     thinking: "Thinking…",
     chatPlaceholder: "Type your question…",
     inputHint: "Enter to send · Shift+Enter for a new line",
@@ -481,11 +503,13 @@ const ar: Sections = {
     title: "Google Calendar",
     statusConnected: "مرتبط",
     statusNotConnected: "غير مرتبط",
-    syncWindow: "تتم المزامنة من {behind} شهر إلى الوراء حتى {ahead} شهر إلى الأمام. الجلسات التي انتهت لا تتغيّر أبدًا.",
+    syncWindow:
+      "تتم المزامنة من {behind} شهر إلى الوراء حتى {ahead} شهر إلى الأمام. الجلسات التي انتهت لا تتغيّر أبدًا.",
     mentorNote: "الأوقات التي تكون فيها مشغولًا في Google تُحجب عن الطلاب.",
     studentNote: "تظهر حجوزاتك في تقويمك الخاص.",
     connectPrompt: "اربط الحساب لإضافة جلسات Talimi إلى تقويم Google الخاص بك.",
-    connectPromptMentor: "اربط الحساب لإضافة جلسات Talimi إلى تقويم Google الخاص بك وحجب المواعيد التي تكون فيها مشغولًا.",
+    connectPromptMentor:
+      "اربط الحساب لإضافة جلسات Talimi إلى تقويم Google الخاص بك وحجب المواعيد التي تكون فيها مشغولًا.",
     syncedCounts: "{sessions} متزامنة · {busy} مستوردة",
     syncNow: "مزامنة الآن",
     disconnect: "فصل",
@@ -502,7 +526,8 @@ const ar: Sections = {
     refresh: "تحديث الملفات",
     disconnect: "فصل Google Drive",
     connectTitle: "اربط Google Drive الخاص بك",
-    connectBody: "امنح صلاحية القراءة فقط لتظهر ملاحظات محاضراتك وشرائحك وملفات PDF هنا إلى جانب ملخصات Talimi.",
+    connectBody:
+      "امنح صلاحية القراءة فقط لتظهر ملاحظات محاضراتك وشرائحك وملفات PDF هنا إلى جانب ملخصات Talimi.",
     searchPlaceholder: "ابحث في الملفات...",
     name: "الاسم",
     owner: "المالك",
@@ -579,7 +604,8 @@ const ar: Sections = {
     studentLevel: "مستوى الطالب",
     level: "المستوى {level}",
     providerMode: "وضع مزوّد الخدمة",
-    providerBody: "لقد تأهلت لتقديم جلسات على Talimi. فعّل وضع مزوّد الخدمة للانتقال إلى لوحة تحكم المزوّد — ويمكنك العودة إلى وضع الطالب من الشريط العلوي في أي وقت.",
+    providerBody:
+      "لقد تأهلت لتقديم جلسات على Talimi. فعّل وضع مزوّد الخدمة للانتقال إلى لوحة تحكم المزوّد — ويمكنك العودة إلى وضع الطالب من الشريط العلوي في أي وقت.",
     sessionsTaught: "· {count} جلسة مُقدَّمة",
     available: "متاح",
     paused: "متوقف مؤقتًا",
@@ -609,7 +635,8 @@ const ar: Sections = {
     selectYear: "اختر السنة",
     bio: "نبذة",
     language: "اللغة",
-    languageBody: "يُعرض Talimi بهذه اللغة ويرسل إليك رسائل البريد بها. يمكنك تغييرها في أي وقت من قائمة الكرة الأرضية في الشريط العلوي. أما لغة ملخص كل محاضرة فتُختار على حدة عند تسجيلها أو رفعها.",
+    languageBody:
+      "يُعرض Talimi بهذه اللغة ويرسل إليك رسائل البريد بها. يمكنك تغييرها في أي وقت من قائمة الكرة الأرضية في الشريط العلوي. أما لغة ملخص كل محاضرة فتُختار على حدة عند تسجيلها أو رفعها.",
     cancel: "إلغاء",
     saving: "جارٍ الحفظ…",
     saveChanges: "حفظ التغييرات",
@@ -652,7 +679,8 @@ const ar: Sections = {
     savePreferences: "حفظ التفضيلات",
     connectedAccounts: "الحسابات المرتبطة",
     weeklyGoal: "هدف الدراسة الأسبوعي",
-    weeklyGoalHint: "الدقائق التي تهدف إلى دراستها كل أسبوع. مراجعة البطاقات وإنهاء الاختبارات والمحاضرات الملخّصة كلها تُحتسب.",
+    weeklyGoalHint:
+      "الدقائق التي تهدف إلى دراستها كل أسبوع. مراجعة البطاقات وإنهاء الاختبارات والمحاضرات الملخّصة كلها تُحتسب.",
     weeklyGoalMinutes: "دقائق في الأسبوع",
     weeklyGoalProgress: "{done} من {target} دقيقة هذا الأسبوع",
     weeklyGoalUnset: "لم يُحدَّد هدف بعد.",
@@ -663,7 +691,8 @@ const ar: Sections = {
     googleCalendarHint: "افصل الحساب لإيقاف المزامنة الثنائية بين Talimi وتقويم Google.",
     dangerZone: "منطقة الخطر",
     deleteMyAccount: "حذف حسابي",
-    deleteBody: "حذف حساب Talimi الخاص بك نهائيًا مع الملخصات والجلسات والتقييمات. لا يمكن التراجع عن هذا الإجراء.",
+    deleteBody:
+      "حذف حساب Talimi الخاص بك نهائيًا مع الملخصات والجلسات والتقييمات. لا يمكن التراجع عن هذا الإجراء.",
     deleteAccount: "حذف الحساب",
     deleteDialogBody: "سيؤدي هذا إلى إزالة حسابك وجميع بياناته نهائيًا. اكتب {keyword} للتأكيد.",
     deletePlaceholder: "اكتب DELETE للتأكيد",
@@ -682,9 +711,18 @@ const ar: Sections = {
     feature: "الميزة",
     billingQuestions: "أسئلة الفوترة",
     faqs: [
-      { q: "هل هناك تجربة مجانية؟", a: "نعم — تبدأ كل خطة مدفوعة بتجربة مجانية ويمكنك الإلغاء في أي وقت." },
-      { q: "هل يمكنني تغيير الخطة لاحقًا؟", a: "بالتأكيد. يمكنك الترقية أو التخفيض في أي وقت؛ وتُطبَّق التغييرات على دورة الفوترة التالية." },
-      { q: "هل تقدمون خصومات للطلاب؟", a: "أسعار Talimi مصممة أصلًا للطلاب، ونقدم خصومات إضافية للمؤسسات الموثّقة." },
+      {
+        q: "هل هناك تجربة مجانية؟",
+        a: "نعم — تبدأ كل خطة مدفوعة بتجربة مجانية ويمكنك الإلغاء في أي وقت.",
+      },
+      {
+        q: "هل يمكنني تغيير الخطة لاحقًا؟",
+        a: "بالتأكيد. يمكنك الترقية أو التخفيض في أي وقت؛ وتُطبَّق التغييرات على دورة الفوترة التالية.",
+      },
+      {
+        q: "هل تقدمون خصومات للطلاب؟",
+        a: "أسعار Talimi مصممة أصلًا للطلاب، ونقدم خصومات إضافية للمؤسسات الموثّقة.",
+      },
     ],
   },
   assistant: {
@@ -703,7 +741,8 @@ const ar: Sections = {
     footerChat: "الإجابات مولّدة بالذكاء الاصطناعي وقد لا تكون دقيقة.",
     footerReport: "تصل البلاغات مباشرة إلى فريق Talimi.",
     chatError: "تعذّر عليّ الإجابة الآن. يرجى المحاولة مرة أخرى.",
-    chatIntro: "اسألني أي شيء عن استخدام Talimi، أو اطلب نصيحة دراسية سريعة. مثلًا: \"كيف أحوّل ملخصًا إلى اختبار؟\"",
+    chatIntro:
+      'اسألني أي شيء عن استخدام Talimi، أو اطلب نصيحة دراسية سريعة. مثلًا: "كيف أحوّل ملخصًا إلى اختبار؟"',
     thinking: "جارٍ التفكير…",
     chatPlaceholder: "اكتب سؤالك…",
     inputHint: "Enter للإرسال · Shift+Enter لسطر جديد",
@@ -803,7 +842,8 @@ const he: Sections = {
   calendar: {
     pageTitle: "יומן",
     gateTitle: "יומן Google אינו מסונכרן",
-    gateBodyDisconnected: "חברו את יומן Google כדי לראות את כל האירועים והפגישות שלכם כאן, בסנכרון דו-כיווני.",
+    gateBodyDisconnected:
+      "חברו את יומן Google כדי לראות את כל האירועים והפגישות שלכם כאן, בסנכרון דו-כיווני.",
     gateBodyStale: "הסנכרון האחרון היה לפני זמן מה. סנכרנו עכשיו כדי לראות את היומן המעודכן.",
     gateConnect: "חיבור יומן Google",
     gateSync: "סנכרון עכשיו",
@@ -878,11 +918,13 @@ const he: Sections = {
     title: "Google Calendar",
     statusConnected: "מחובר",
     statusNotConnected: "לא מחובר",
-    syncWindow: "מסנכרן {behind} חודש אחורה עד {ahead} חודש קדימה. מפגשים שכבר עברו לעולם אינם משתנים.",
+    syncWindow:
+      "מסנכרן {behind} חודש אחורה עד {ahead} חודש קדימה. מפגשים שכבר עברו לעולם אינם משתנים.",
     mentorNote: "זמנים שבהם אתם תפוסים ב-Google נחסמים עבור סטודנטים.",
     studentNote: "ההזמנות שלך מופיעות ביומן האישי שלך.",
     connectPrompt: "התחברו כדי להוסיף את מפגשי Talimi ליומן Google שלכם.",
-    connectPromptMentor: "התחברו כדי להוסיף את מפגשי Talimi ליומן Google שלכם ולחסום מועדים שבהם אתם כבר תפוסים.",
+    connectPromptMentor:
+      "התחברו כדי להוסיף את מפגשי Talimi ליומן Google שלכם ולחסום מועדים שבהם אתם כבר תפוסים.",
     syncedCounts: "{sessions} סונכרנו · {busy} יובאו",
     syncNow: "סנכרן עכשיו",
     disconnect: "ניתוק",
@@ -899,7 +941,8 @@ const he: Sections = {
     refresh: "רענון קבצים",
     disconnect: "ניתוק Google Drive",
     connectTitle: "חברו את ה-Google Drive שלכם",
-    connectBody: "אפשרו גישת קריאה בלבד כדי שההערות, המצגות וקובצי ה-PDF שלכם יופיעו כאן לצד סיכומי Talimi.",
+    connectBody:
+      "אפשרו גישת קריאה בלבד כדי שההערות, המצגות וקובצי ה-PDF שלכם יופיעו כאן לצד סיכומי Talimi.",
     searchPlaceholder: "חיפוש קבצים...",
     name: "שם",
     owner: "בעלים",
@@ -976,7 +1019,8 @@ const he: Sections = {
     studentLevel: "רמת סטודנט",
     level: "רמה {level}",
     providerMode: "מצב ספק שירות",
-    providerBody: "עמדתם בדרישות להציע מפגשים ב-Talimi. הפעילו את מצב ספק השירות כדי לעבור ללוח הבקרה של הספק — אפשר לחזור למצב סטודנט מהסרגל העליון בכל עת.",
+    providerBody:
+      "עמדתם בדרישות להציע מפגשים ב-Talimi. הפעילו את מצב ספק השירות כדי לעבור ללוח הבקרה של הספק — אפשר לחזור למצב סטודנט מהסרגל העליון בכל עת.",
     sessionsTaught: "· {count} מפגשים שהועברו",
     available: "זמין",
     paused: "מושהה",
@@ -1006,7 +1050,8 @@ const he: Sections = {
     selectYear: "בחרו שנה",
     bio: "אודות",
     language: "שפה",
-    languageBody: "Talimi מוצג בשפה זו ושולח אליך אימיילים בה. אפשר להחליף אותה בכל רגע מתפריט הגלובוס בסרגל העליון. שפת הסיכום של כל הרצאה נבחרת בנפרד בעת ההקלטה או ההעלאה.",
+    languageBody:
+      "Talimi מוצג בשפה זו ושולח אליך אימיילים בה. אפשר להחליף אותה בכל רגע מתפריט הגלובוס בסרגל העליון. שפת הסיכום של כל הרצאה נבחרת בנפרד בעת ההקלטה או ההעלאה.",
     cancel: "ביטול",
     saving: "שומר…",
     saveChanges: "שמירת שינויים",
@@ -1049,7 +1094,8 @@ const he: Sections = {
     savePreferences: "שמירת העדפות",
     connectedAccounts: "חשבונות מחוברים",
     weeklyGoal: "יעד למידה שבועי",
-    weeklyGoalHint: "כמה דקות אתם שואפים ללמוד בכל שבוע. חזרה על כרטיסיות, סיום בחנים והרצאות מסוכמות נספרים כולם.",
+    weeklyGoalHint:
+      "כמה דקות אתם שואפים ללמוד בכל שבוע. חזרה על כרטיסיות, סיום בחנים והרצאות מסוכמות נספרים כולם.",
     weeklyGoalMinutes: "דקות בשבוע",
     weeklyGoalProgress: "{done} מתוך {target} דקות השבוע",
     weeklyGoalUnset: "עדיין לא הוגדר יעד.",
@@ -1060,9 +1106,11 @@ const he: Sections = {
     googleCalendarHint: "נתקו כדי לעצור את הסנכרון הדו-כיווני בין Talimi ליומן Google.",
     dangerZone: "אזור מסוכן",
     deleteMyAccount: "מחיקת החשבון שלי",
-    deleteBody: "מחיקה לצמיתות של חשבון Talimi שלך, הסיכומים, המפגשים והביקורות. לא ניתן לבטל פעולה זו.",
+    deleteBody:
+      "מחיקה לצמיתות של חשבון Talimi שלך, הסיכומים, המפגשים והביקורות. לא ניתן לבטל פעולה זו.",
     deleteAccount: "מחיקת חשבון",
-    deleteDialogBody: "פעולה זו תסיר לצמיתות את החשבון שלך ואת כל הנתונים המשויכים אליו. הקלידו {keyword} לאישור.",
+    deleteDialogBody:
+      "פעולה זו תסיר לצמיתות את החשבון שלך ואת כל הנתונים המשויכים אליו. הקלידו {keyword} לאישור.",
     deletePlaceholder: "הקלידו DELETE לאישור",
     cancel: "ביטול",
     deletePermanently: "מחיקה לצמיתות",
@@ -1079,9 +1127,18 @@ const he: Sections = {
     feature: "תכונה",
     billingQuestions: "שאלות על חיוב",
     faqs: [
-      { q: "האם יש תקופת ניסיון חינם?", a: "כן — כל תוכנית בתשלום מתחילה בתקופת ניסיון חינם ואפשר לבטל בכל עת." },
-      { q: "האם אפשר להחליף תוכנית מאוחר יותר?", a: "בהחלט. שדרגו או הורידו דרגה בכל שלב; השינויים חלים על מחזור החיוב הבא." },
-      { q: "האם יש הנחות לסטודנטים?", a: "Talimi מתומחר מלכתחילה עבור סטודנטים, ואנו מציעים הנחות נוספות למוסדות מאומתים." },
+      {
+        q: "האם יש תקופת ניסיון חינם?",
+        a: "כן — כל תוכנית בתשלום מתחילה בתקופת ניסיון חינם ואפשר לבטל בכל עת.",
+      },
+      {
+        q: "האם אפשר להחליף תוכנית מאוחר יותר?",
+        a: "בהחלט. שדרגו או הורידו דרגה בכל שלב; השינויים חלים על מחזור החיוב הבא.",
+      },
+      {
+        q: "האם יש הנחות לסטודנטים?",
+        a: "Talimi מתומחר מלכתחילה עבור סטודנטים, ואנו מציעים הנחות נוספות למוסדות מאומתים.",
+      },
     ],
   },
   assistant: {
@@ -1100,7 +1157,8 @@ const he: Sections = {
     footerChat: "התשובות נוצרות על ידי בינה מלאכותית ועלולות להיות לא מדויקות.",
     footerReport: "הדיווחים מגיעים ישירות לצוות Talimi.",
     chatError: "לא הצלחתי לענות על זה כרגע. נסו שוב.",
-    chatIntro: "שאלו אותי כל דבר על השימוש ב-Talimi, או בקשו טיפ מהיר ללמידה. למשל: \"איך הופכים סיכום למבחן?\"",
+    chatIntro:
+      'שאלו אותי כל דבר על השימוש ב-Talimi, או בקשו טיפ מהיר ללמידה. למשל: "איך הופכים סיכום למבחן?"',
     thinking: "חושב…",
     chatPlaceholder: "הקלידו את השאלה שלכם…",
     inputHint: "Enter לשליחה · Shift+Enter לשורה חדשה",
@@ -1113,7 +1171,7 @@ const he: Sections = {
     messageCount: "{count} הודעות",
     deleteChat: "מחיקת השיחה",
     deleteChatTitle: "למחוק את השיחה הזו?",
-    deleteChatBody: "\"{title}\" והתשובות שבה יימחקו לצמיתות.",
+    deleteChatBody: '"{title}" והתשובות שבה יימחקו לצמיתות.',
     deleteChatConfirm: "מחיקה",
     keepChat: "להשאיר",
     chatDeleted: "השיחה נמחקה.",

@@ -25,8 +25,6 @@ export type AdminPerson = {
   uploadsRemaining?: number | null;
 };
 
-
-
 export type Order = {
   id: string;
   buyer: string;
@@ -71,4 +69,3 @@ export type ForumThread = {
   status: "Open" | "Reported" | "Locked";
   lastActivity: string;
 };
-

@@ -6,7 +6,11 @@ import { AVATAR_TINTS, sessionsApi, type SessionDto } from "@/lib/sessions-api";
 import type { CalendarItem } from "@/lib/google-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 import {
-  addZonedDays, formatZoned, zonedDateString, zonedHourFraction, zonedToInstant,
+  addZonedDays,
+  formatZoned,
+  zonedDateString,
+  zonedHourFraction,
+  zonedToInstant,
 } from "@/lib/timezone";
 
 const DEFAULT_START_HOUR = 8;
@@ -88,9 +92,7 @@ export function SessionCalendar({
       return {
         item,
         dayIdx,
-        startHour: item.is_all_day
-          ? DEFAULT_START_HOUR
-          : zonedHourFraction(start),
+        startHour: item.is_all_day ? DEFAULT_START_HOUR : zonedHourFraction(start),
         duration: item.is_all_day
           ? 0.75
           : Math.max(0.5, (end.getTime() - start.getTime()) / 3_600_000),
@@ -129,9 +131,7 @@ export function SessionCalendar({
               key={d.toISOString()}
               className={`border-s border-border/70 py-3 text-center ${zonedDateString(d) === today ? "bg-primary/5" : ""}`}
             >
-              <p className="text-sm font-semibold">
-                {formatZoned(d, { weekday: "short" })}
-              </p>
+              <p className="text-sm font-semibold">{formatZoned(d, { weekday: "short" })}</p>
               <p className="text-xs text-muted-foreground">
                 {formatZoned(d, { month: "short", day: "numeric" })}
               </p>
@@ -165,7 +165,8 @@ export function SessionCalendar({
                   // dropping an event at half past does not need a second edit.
                   onClick={
                     onSelectSlot
-                      ? (clickEvent) => onSelectSlot(slotStart(day, h, clickEvent.nativeEvent.offsetY))
+                      ? (clickEvent) =>
+                          onSelectSlot(slotStart(day, h, clickEvent.nativeEvent.offsetY))
                       : undefined
                   }
                   onKeyDown={
@@ -191,54 +192,56 @@ export function SessionCalendar({
                   const clickable = Boolean(onSelectItem) && item.source === "event";
 
                   return (
-                  <div
-                    key={item.id}
-                    role={clickable ? "button" : undefined}
-                    tabIndex={clickable ? 0 : undefined}
-                    onClick={clickable ? () => onSelectItem?.(item) : undefined}
-                    onKeyDown={
-                      clickable
-                        ? (keyEvent) => {
-                            if (keyEvent.key === "Enter" || keyEvent.key === " ") {
-                              keyEvent.preventDefault();
-                              onSelectItem?.(item);
+                    <div
+                      key={item.id}
+                      role={clickable ? "button" : undefined}
+                      tabIndex={clickable ? 0 : undefined}
+                      onClick={clickable ? () => onSelectItem?.(item) : undefined}
+                      onKeyDown={
+                        clickable
+                          ? (keyEvent) => {
+                              if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                                keyEvent.preventDefault();
+                                onSelectItem?.(item);
+                              }
                             }
-                          }
-                        : undefined
-                    }
-                    className={`absolute inset-x-1 rounded-lg ${color} p-2 text-primary-foreground shadow-soft ${
-                      clickable ? "cursor-pointer transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" : ""
-                    }`}
-                    style={{
-                      top: (startHour - minHour) * rowHeight + 2,
-                      height: duration * rowHeight - 6,
-                    }}
-                  >
-                    <div className="flex items-center gap-1 text-[11px] font-semibold">
-                      {item.source === "event" ? (
-                        <CalendarDays className="h-3 w-3" />
-                      ) : item.session_type === "zoom" ? (
-                        <Video className="h-3 w-3" />
-                      ) : item.session_type === "chat" ? (
-                        <MessageSquare className="h-3 w-3" />
-                      ) : (
-                        <Clock className="h-3 w-3" />
+                          : undefined
+                      }
+                      className={`absolute inset-x-1 rounded-lg ${color} p-2 text-primary-foreground shadow-soft ${
+                        clickable
+                          ? "cursor-pointer transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          : ""
+                      }`}
+                      style={{
+                        top: (startHour - minHour) * rowHeight + 2,
+                        height: duration * rowHeight - 6,
+                      }}
+                    >
+                      <div className="flex items-center gap-1 text-[11px] font-semibold">
+                        {item.source === "event" ? (
+                          <CalendarDays className="h-3 w-3" />
+                        ) : item.session_type === "zoom" ? (
+                          <Video className="h-3 w-3" />
+                        ) : item.session_type === "chat" ? (
+                          <MessageSquare className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        <span className="truncate">{item.title}</span>
+                      </div>
+                      {item.counterpart_name && (
+                        <p className="truncate text-[10px] opacity-90">{item.counterpart_name}</p>
                       )}
-                      <span className="truncate">{item.title}</span>
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] opacity-90">
+                        <Clock className="h-2.5 w-2.5" />
+                        {item.is_all_day
+                          ? t.calendar.allDay
+                          : formatZoned(new Date(item.starts_at), {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                      </p>
                     </div>
-                    {item.counterpart_name && (
-                      <p className="truncate text-[10px] opacity-90">{item.counterpart_name}</p>
-                    )}
-                    <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] opacity-90">
-                      <Clock className="h-2.5 w-2.5" />
-                      {item.is_all_day
-                        ? t.calendar.allDay
-                        : formatZoned(new Date(item.starts_at), {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                    </p>
-                  </div>
                   );
                 })}
             </div>
@@ -281,7 +284,10 @@ export function UpcomingSessionsCalendar() {
         <p className="text-sm font-semibold">{t.student.noSessionsTitle}</p>
         <p className="max-w-md text-sm text-muted-foreground">
           {t.student.noSessionsBody}{" "}
-          <Link to="/calendar" className="font-medium text-primary hover:underline">{t.student.connectCalendar}</Link> {t.student.noSessionsTail}
+          <Link to="/calendar" className="font-medium text-primary hover:underline">
+            {t.student.connectCalendar}
+          </Link>{" "}
+          {t.student.noSessionsTail}
         </p>
       </Card>
     );

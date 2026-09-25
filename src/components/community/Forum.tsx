@@ -8,22 +8,51 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  ArrowLeft, MessageSquare, Plus, Search, Send, ArrowUp, Pin, Clock, GraduationCap,
-  Heart, Bookmark, Flag, Loader2, AlertCircle, Trash2, Flame,
+  ArrowLeft,
+  MessageSquare,
+  Plus,
+  Search,
+  Send,
+  ArrowUp,
+  Pin,
+  Clock,
+  GraduationCap,
+  Heart,
+  Bookmark,
+  Flag,
+  Loader2,
+  AlertCircle,
+  Trash2,
+  Flame,
 } from "lucide-react";
 import { REPORT_REASONS, type ReportReason } from "@/lib/community-data";
 import {
-  forumApi, colorFor, initialsOf, timeAgo,
-  type ForumSort, type ForumThreadDto, type ReactionType,
+  forumApi,
+  colorFor,
+  initialsOf,
+  timeAgo,
+  type ForumSort,
+  type ForumThreadDto,
+  type ReactionType,
 } from "@/lib/forum-api";
 import { fill, useAppT } from "@/lib/i18n-app";
 
@@ -35,8 +64,7 @@ const categories = [
   { id: "off-topic", label: "Off Topic", accent: "bg-chart-4" },
 ] as const;
 
-const categoryLabel = (id: string) =>
-  categories.find((c) => c.id === id)?.label ?? "General";
+const categoryLabel = (id: string) => categories.find((c) => c.id === id)?.label ?? "General";
 
 export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   const { t: dict } = useAppT();
@@ -65,10 +93,11 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   const [replyBody, setReplyBody] = useState("");
   const [replying, setReplying] = useState(false);
 
-  const [reportTarget, setReportTarget] = useState<
-    | { type: "thread" | "reply"; id: string | number; title: string }
-    | null
-  >(null);
+  const [reportTarget, setReportTarget] = useState<{
+    type: "thread" | "reply";
+    id: string | number;
+    title: string;
+  } | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportNote, setReportNote] = useState("");
   const [reporting, setReporting] = useState(false);
@@ -93,7 +122,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     if (loadingMore || page >= lastPage) return;
     setLoadingMore(true);
     try {
-      const result = await forumApi.threads({ category: activeCategory, q: query, sort, page: page + 1 });
+      const result = await forumApi.threads({
+        category: activeCategory,
+        q: query,
+        sort,
+        page: page + 1,
+      });
       setThreads((ts) => {
         const seen = new Set(ts.map((t) => String(t.id)));
         return [...ts, ...result.data.filter((t) => !seen.has(String(t.id)))];
@@ -133,7 +167,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     void openThreadById(initialThreadId);
   }, [initialThreadId]);
 
-  const applyReaction = (id: string | number, type: ReactionType, active: boolean, count: number) => {
+  const applyReaction = (
+    id: string | number,
+    type: ReactionType,
+    active: boolean,
+    count: number,
+  ) => {
     const patch = (t: ForumThreadDto): ForumThreadDto => ({
       ...t,
       upvotes: type === "upvote" ? count : t.upvotes,
@@ -187,8 +226,20 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     setReplying(true);
     try {
       const reply = await forumApi.reply(openThread.id, replyBody.trim());
-      setOpenThread((t) => (t ? { ...t, replies: [...(t.replies ?? []), reply], replies_count: (t.replies_count ?? 0) + 1 } : t));
-      setThreads((ts) => ts.map((t) => (t.id === openThread.id ? { ...t, replies_count: (t.replies_count ?? 0) + 1 } : t)));
+      setOpenThread((t) =>
+        t
+          ? {
+              ...t,
+              replies: [...(t.replies ?? []), reply],
+              replies_count: (t.replies_count ?? 0) + 1,
+            }
+          : t,
+      );
+      setThreads((ts) =>
+        ts.map((t) =>
+          t.id === openThread.id ? { ...t, replies_count: (t.replies_count ?? 0) + 1 } : t,
+        ),
+      );
       setReplyBody("");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Could not post your reply.");
@@ -252,7 +303,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   };
 
   const reportDialog = (
-    <Dialog open={!!reportTarget} onOpenChange={(o) => { if (!o) setReportTarget(null); }}>
+    <Dialog
+      open={!!reportTarget}
+      onOpenChange={(o) => {
+        if (!o) setReportTarget(null);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Report {reportTarget?.type === "reply" ? "reply" : "post"}</DialogTitle>
@@ -267,7 +323,11 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
               className="mt-2 space-y-2"
             >
               {REPORT_REASONS.map((r) => (
-                <label key={r.id} htmlFor={`rr-${r.id}`} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-2.5 text-sm hover:bg-secondary">
+                <label
+                  key={r.id}
+                  htmlFor={`rr-${r.id}`}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-2.5 text-sm hover:bg-secondary"
+                >
                   <RadioGroupItem id={`rr-${r.id}`} value={r.id} />
                   {r.label}
                 </label>
@@ -275,7 +335,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             </RadioGroup>
           </div>
           <div>
-            <Label htmlFor="rep-note" className="text-sm font-semibold">Additional details (optional)</Label>
+            <Label htmlFor="rep-note" className="text-sm font-semibold">
+              Additional details (optional)
+            </Label>
             <Textarea
               id="rep-note"
               value={reportNote}
@@ -286,9 +348,16 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setReportTarget(null)}>Cancel</Button>
+          <Button variant="outline" onClick={() => setReportTarget(null)}>
+            Cancel
+          </Button>
           <Button variant="hero" onClick={submitReport} disabled={reporting}>
-            {reporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />} Submit report
+            {reporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Flag className="h-4 w-4" />
+            )}{" "}
+            Submit report
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -323,20 +392,36 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
               <div className="mb-2 flex items-center gap-2">
                 <Badge variant="secondary">{categoryLabel(openThread.category)}</Badge>
                 {openThread.pinned && (
-                  <Badge className="gap-1"><Pin className="h-3 w-3" /> Pinned</Badge>
+                  <Badge className="gap-1">
+                    <Pin className="h-3 w-3" /> Pinned
+                  </Badge>
                 )}
               </div>
               <h2 className="font-display text-2xl font-bold">{openThread.title}</h2>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Avatar className="h-7 w-7">
-                  <AvatarFallback className={`${colorFor(authorName)} text-xs font-bold text-primary-foreground`}>{initialsOf(authorName)}</AvatarFallback>
+                  <AvatarFallback
+                    className={`${colorFor(authorName)} text-xs font-bold text-primary-foreground`}
+                  >
+                    {initialsOf(authorName)}
+                  </AvatarFallback>
                 </Avatar>
                 <span className="font-medium text-foreground">{authorName}</span>
                 <MentorBadge role={openThread.author?.role} />
-                {openThread.author?.level && <Badge variant="secondary" className="gap-1"><GraduationCap className="h-3 w-3" /> {openThread.author.level}</Badge>}
-                <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {timeAgo(openThread.created_at)}</span>
+                {openThread.author?.level && (
+                  <Badge variant="secondary" className="gap-1">
+                    <GraduationCap className="h-3 w-3" /> {openThread.author.level}
+                  </Badge>
+                )}
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" /> {timeAgo(openThread.created_at)}
+                </span>
               </div>
-              {openThread.body && <p className="mt-4 whitespace-pre-wrap leading-relaxed text-foreground/90">{openThread.body}</p>}
+              {openThread.body && (
+                <p className="mt-4 whitespace-pre-wrap leading-relaxed text-foreground/90">
+                  {openThread.body}
+                </p>
+              )}
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <Button
                   variant={openThread.viewer?.liked ? "default" : "outline"}
@@ -344,7 +429,8 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   className="gap-1.5"
                   onClick={() => react(openThread.id, "like")}
                 >
-                  <Heart className={cn("h-4 w-4", openThread.viewer?.liked && "fill-current")} /> {openThread.likes} Likes
+                  <Heart className={cn("h-4 w-4", openThread.viewer?.liked && "fill-current")} />{" "}
+                  {openThread.likes} Likes
                 </Button>
                 <Button
                   variant={openThread.viewer?.saved ? "default" : "outline"}
@@ -352,13 +438,16 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   className="gap-1.5"
                   onClick={() => react(openThread.id, "save")}
                 >
-                  <Bookmark className={cn("h-4 w-4", openThread.viewer?.saved && "fill-current")} /> {openThread.saves} Saved
+                  <Bookmark className={cn("h-4 w-4", openThread.viewer?.saved && "fill-current")} />{" "}
+                  {openThread.saves} Saved
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="gap-1.5 text-muted-foreground hover:text-destructive"
-                  onClick={() => setReportTarget({ type: "thread", id: openThread.id, title: openThread.title })}
+                  onClick={() =>
+                    setReportTarget({ type: "thread", id: openThread.id, title: openThread.title })
+                  }
                 >
                   <Flag className="h-4 w-4" /> Report
                 </Button>
@@ -379,7 +468,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
 
         <div className="mb-4 mt-6 flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-muted-foreground" />
-          <h3 className="font-semibold">{replies.length} {replies.length === 1 ? "reply" : "replies"}</h3>
+          <h3 className="font-semibold">
+            {replies.length} {replies.length === 1 ? "reply" : "replies"}
+          </h3>
         </div>
 
         <div className="space-y-3">
@@ -390,7 +481,11 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2">
                     <Avatar className="h-7 w-7">
-                      <AvatarFallback className={`${colorFor(rName)} text-xs font-bold text-primary-foreground`}>{initialsOf(rName)}</AvatarFallback>
+                      <AvatarFallback
+                        className={`${colorFor(rName)} text-xs font-bold text-primary-foreground`}
+                      >
+                        {initialsOf(rName)}
+                      </AvatarFallback>
                     </Avatar>
                     <span className="font-medium">{rName}</span>
                     <MentorBadge role={r.author?.role} />
@@ -400,7 +495,13 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                     variant="ghost"
                     size="sm"
                     className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
-                    onClick={() => setReportTarget({ type: "reply", id: r.id, title: `Reply on "${openThread.title}"` })}
+                    onClick={() =>
+                      setReportTarget({
+                        type: "reply",
+                        id: r.id,
+                        title: `Reply on "${openThread.title}"`,
+                      })
+                    }
                   >
                     <Flag className="h-3.5 w-3.5" /> Report
                   </Button>
@@ -415,7 +516,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                     </Button>
                   )}
                 </div>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{r.body}</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                  {r.body}
+                </p>
               </Card>
             );
           })}
@@ -427,7 +530,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         </div>
 
         <Card className="mt-6 border-border/70 p-4 shadow-soft">
-          <Label htmlFor="reply" className="text-sm font-semibold">Add a reply</Label>
+          <Label htmlFor="reply" className="text-sm font-semibold">
+            Add a reply
+          </Label>
           <Textarea
             id="reply"
             value={replyBody}
@@ -436,8 +541,18 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             className="mt-2 min-h-24"
           />
           <div className="mt-3 flex justify-end">
-            <Button variant="hero" size="sm" onClick={addReply} disabled={!replyBody.trim() || replying}>
-              {replying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Post reply
+            <Button
+              variant="hero"
+              size="sm"
+              onClick={addReply}
+              disabled={!replyBody.trim() || replying}
+            >
+              {replying ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}{" "}
+              Post reply
             </Button>
           </div>
         </Card>
@@ -461,7 +576,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         </div>
         <Dialog open={composerOpen} onOpenChange={setComposerOpen}>
           <DialogTrigger asChild>
-            <Button variant="hero"><Plus className="h-4 w-4" /> New discussion</Button>
+            <Button variant="hero">
+              <Plus className="h-4 w-4" /> New discussion
+            </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -470,26 +587,46 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             <div className="space-y-4">
               <div>
                 <Label htmlFor="t-title">Title</Label>
-                <Input id="t-title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="What do you want to discuss?" className="mt-1.5" />
+                <Input
+                  id="t-title"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="What do you want to discuss?"
+                  className="mt-1.5"
+                />
               </div>
               <div>
                 <Label htmlFor="t-cat">Category</Label>
                 <Select value={newCategory} onValueChange={setNewCategory}>
-                  <SelectTrigger id="t-cat" className="mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="t-cat" className="mt-1.5">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {categories.filter((c) => c.id !== "all").map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
-                    ))}
+                    {categories
+                      .filter((c) => c.id !== "all")
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
                 <Label htmlFor="t-body">Details</Label>
-                <Textarea id="t-body" value={newBody} onChange={(e) => setNewBody(e.target.value)} placeholder="Add more context..." className="mt-1.5 min-h-28" />
+                <Textarea
+                  id="t-body"
+                  value={newBody}
+                  onChange={(e) => setNewBody(e.target.value)}
+                  placeholder="Add more context..."
+                  className="mt-1.5 min-h-28"
+                />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setComposerOpen(false)}>Cancel</Button>
+              <Button variant="outline" onClick={() => setComposerOpen(false)}>
+                Cancel
+              </Button>
               <Button variant="hero" onClick={createThread} disabled={!newTitle.trim() || posting}>
                 {posting && <Loader2 className="h-4 w-4 animate-spin" />} Post discussion
               </Button>
@@ -511,7 +648,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
               )}
             >
-              <span className={cn("h-2 w-2 rounded-full", activeCategory === c.id ? "bg-primary-foreground" : c.accent)} />
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  activeCategory === c.id ? "bg-primary-foreground" : c.accent,
+                )}
+              />
               {c.label}
             </button>
           ))}
@@ -519,10 +661,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         <div className="flex items-center gap-2" role="group" aria-label={tc.sortLabel}>
           <span className="text-xs text-muted-foreground">{tc.sortLabel}</span>
           <div className="flex rounded-lg border border-border p-0.5">
-            {([
-              { id: "latest", label: tc.sortLatest, icon: Clock },
-              { id: "active", label: tc.sortActive, icon: Flame },
-            ] as const).map((o) => (
+            {(
+              [
+                { id: "latest", label: tc.sortLatest, icon: Clock },
+                { id: "active", label: tc.sortActive, icon: Flame },
+              ] as const
+            ).map((o) => (
               <button
                 key={o.id}
                 type="button"
@@ -530,7 +674,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                 onClick={() => setSort(o.id)}
                 className={cn(
                   "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  sort === o.id ? "bg-primary text-primary-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
+                  sort === o.id
+                    ? "bg-primary text-primary-foreground shadow-soft"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <o.icon className="h-3.5 w-3.5" /> {o.label}
@@ -559,7 +705,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         <Card className="flex flex-col items-center gap-3 border-destructive/40 p-10 text-center shadow-soft">
           <AlertCircle className="h-6 w-6 text-destructive" />
           <p className="text-sm text-muted-foreground">{error}</p>
-          <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+          <Button variant="outline" size="sm" onClick={load}>
+            Try again
+          </Button>
         </Card>
       ) : (
         <div className="space-y-3">
@@ -573,7 +721,10 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
               >
                 <div className="flex items-start gap-4">
                   <button
-                    onClick={(e) => { e.stopPropagation(); react(t.id, "upvote"); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      react(t.id, "upvote");
+                    }}
                     className={cn(
                       "flex w-11 shrink-0 flex-col items-center gap-0.5 rounded-xl border py-1.5 text-xs font-semibold transition-colors",
                       t.viewer?.upvoted
@@ -587,35 +738,70 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   <div className="min-w-0 flex-1">
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
                       <Badge variant="secondary">{categoryLabel(t.category)}</Badge>
-                      {t.pinned && <Badge className="gap-1"><Pin className="h-3 w-3" /> Pinned</Badge>}
+                      {t.pinned && (
+                        <Badge className="gap-1">
+                          <Pin className="h-3 w-3" /> Pinned
+                        </Badge>
+                      )}
                     </div>
                     <h3 className="truncate font-semibold">{t.title}</h3>
-                    {t.body && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{t.body}</p>}
+                    {t.body && (
+                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{t.body}</p>
+                    )}
                     <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1.5">
                         <Avatar className="h-5 w-5">
-                          <AvatarFallback className={`${colorFor(authorName)} text-[10px] font-bold text-primary-foreground`}>{initialsOf(authorName)}</AvatarFallback>
+                          <AvatarFallback
+                            className={`${colorFor(authorName)} text-[10px] font-bold text-primary-foreground`}
+                          >
+                            {initialsOf(authorName)}
+                          </AvatarFallback>
                         </Avatar>
                         {authorName}
                       </span>
                       <MentorBadge role={t.author?.role} />
-                      {t.author?.level && <span className="flex items-center gap-1"><GraduationCap className="h-3 w-3" /> {t.author.level}</span>}
-                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {timeAgo(t.created_at)}</span>
-                      <span className="flex items-center gap-1"><MessageSquare className="h-3 w-3" /> {t.replies_count ?? 0}</span>
+                      {t.author?.level && (
+                        <span className="flex items-center gap-1">
+                          <GraduationCap className="h-3 w-3" /> {t.author.level}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1">
+                        <Clock className="h-3 w-3" /> {timeAgo(t.created_at)}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <MessageSquare className="h-3 w-3" /> {t.replies_count ?? 0}
+                      </span>
                       <button
-                        onClick={(e) => { e.stopPropagation(); react(t.id, "like"); }}
-                        className={cn("flex items-center gap-1 transition-colors hover:text-foreground", t.viewer?.liked && "text-primary")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          react(t.id, "like");
+                        }}
+                        className={cn(
+                          "flex items-center gap-1 transition-colors hover:text-foreground",
+                          t.viewer?.liked && "text-primary",
+                        )}
                       >
-                        <Heart className={cn("h-3 w-3", t.viewer?.liked && "fill-current")} /> {t.likes}
+                        <Heart className={cn("h-3 w-3", t.viewer?.liked && "fill-current")} />{" "}
+                        {t.likes}
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); react(t.id, "save"); }}
-                        className={cn("flex items-center gap-1 transition-colors hover:text-foreground", t.viewer?.saved && "text-primary")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          react(t.id, "save");
+                        }}
+                        className={cn(
+                          "flex items-center gap-1 transition-colors hover:text-foreground",
+                          t.viewer?.saved && "text-primary",
+                        )}
                       >
-                        <Bookmark className={cn("h-3 w-3", t.viewer?.saved && "fill-current")} /> {t.saves}
+                        <Bookmark className={cn("h-3 w-3", t.viewer?.saved && "fill-current")} />{" "}
+                        {t.saves}
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); setReportTarget({ type: "thread", id: t.id, title: t.title }); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReportTarget({ type: "thread", id: t.id, title: t.title });
+                        }}
                         className="ml-auto flex items-center gap-1 transition-colors hover:text-destructive"
                       >
                         <Flag className="h-3 w-3" /> Report
@@ -640,7 +826,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
               ) : (
                 <p className="text-xs text-muted-foreground">{tc.endOfList}</p>
               )}
-              <p className="text-xs text-muted-foreground">{fill(tc.showingOf, { shown: threads.length, total })}</p>
+              <p className="text-xs text-muted-foreground">
+                {fill(tc.showingOf, { shown: threads.length, total })}
+              </p>
             </div>
           )}
         </div>

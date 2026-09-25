@@ -19,10 +19,7 @@ import { useAppT } from "@/lib/i18n-app";
  * Use across pages with actions (bookings, uploads, deletes, recordings, moderation).
  */
 
-export function LoadingState({
-  title: titleProp,
-  hint,
-}: { title?: string; hint?: string }) {
+export function LoadingState({ title: titleProp, hint }: { title?: string; hint?: string }) {
   const { t } = useAppT();
   const title = titleProp ?? t.states.loading;
   return (
@@ -48,10 +45,18 @@ export function ProcessingState({
   title: titleProp,
   steps: stepsProp,
   activeStep = 1,
-}: { title?: string; steps?: string[]; activeStep?: number }) {
+}: {
+  title?: string;
+  steps?: string[];
+  activeStep?: number;
+}) {
   const { t } = useAppT();
   const title = titleProp ?? t.states.processingTitle;
-  const steps = stepsProp ?? [t.states.stepTranscribing, t.states.stepExtracting, t.states.stepBuilding];
+  const steps = stepsProp ?? [
+    t.states.stepTranscribing,
+    t.states.stepExtracting,
+    t.states.stepBuilding,
+  ];
   return (
     <Card className="border-border/70 p-8 shadow-soft">
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 text-center">
@@ -60,9 +65,7 @@ export function ProcessingState({
         </div>
         <div>
           <p className="font-display text-lg font-bold">{title}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t.states.processingBody}
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">{t.states.processingBody}</p>
         </div>
         <ul className="w-full space-y-2 text-start">
           {steps.map((s, i) => {
@@ -124,8 +127,16 @@ export function ErrorState({
           <p className="mt-1 max-w-md text-sm text-muted-foreground">{message}</p>
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {onRetry && <Button variant="brand" onClick={onRetry}>{t.states.tryAgain}</Button>}
-          {onSecondary && <Button variant="outline" onClick={onSecondary}>{secondaryLabel}</Button>}
+          {onRetry && (
+            <Button variant="brand" onClick={onRetry}>
+              {t.states.tryAgain}
+            </Button>
+          )}
+          {onSecondary && (
+            <Button variant="outline" onClick={onSecondary}>
+              {secondaryLabel}
+            </Button>
+          )}
         </div>
       </div>
     </Card>
@@ -156,8 +167,16 @@ export function SuccessState({
           {message && <p className="mt-1 max-w-md text-sm text-muted-foreground">{message}</p>}
         </div>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {primary && <Button variant="brand" onClick={primary.onClick}>{primary.label}</Button>}
-          {secondary && <Button variant="outline" onClick={secondary.onClick}>{secondary.label}</Button>}
+          {primary && (
+            <Button variant="brand" onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          )}
+          {secondary && (
+            <Button variant="outline" onClick={secondary.onClick}>
+              {secondary.label}
+            </Button>
+          )}
         </div>
       </div>
     </Card>
@@ -204,7 +223,11 @@ export function ConfirmDialog({
           <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
-            className={destructive ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+            className={
+              destructive
+                ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                : ""
+            }
           >
             {confirmLabel}
           </AlertDialogAction>

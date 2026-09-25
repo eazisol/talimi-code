@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Clock, Loader2, PauseCircle, PlayCircle, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  Loader2,
+  PauseCircle,
+  PlayCircle,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { studentApi, type LectureDto } from "@/lib/student-api";
 import { toList, errorMessage } from "@/lib/api";
@@ -23,7 +37,10 @@ const stageLabels = (t: AppDict): Record<string, string> => ({
 });
 
 /** How the pipeline is really doing, rather than the raw status value. */
-const STATE_UI: Record<string, { label: keyof AppDict["pending"]; tone: string; icon: typeof Clock }> = {
+const STATE_UI: Record<
+  string,
+  { label: keyof AppDict["pending"]; tone: string; icon: typeof Clock }
+> = {
   running: {
     label: "stateRunning",
     tone: "border-primary/30 bg-primary/10 text-primary",
@@ -130,7 +147,8 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
   };
 
   const removalTitle = pendingRemoval
-    ? (pendingRemoval.title ?? fill(t.pending.lectureFallback, { no: pendingRemoval.lecture_no ?? "" }))
+    ? (pendingRemoval.title ??
+      fill(t.pending.lectureFallback, { no: pendingRemoval.lecture_no ?? "" }))
     : "";
 
   if (!loaded || lectures.length === 0) return null;
@@ -164,7 +182,8 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate font-medium">
-                    {lecture.title ?? fill(t.pending.lectureFallback, { no: lecture.lecture_no ?? "" })}
+                    {lecture.title ??
+                      fill(t.pending.lectureFallback, { no: lecture.lecture_no ?? "" })}
                   </p>
                   <Badge variant="outline" className={`gap-1 ${ui.tone}`}>
                     <StateIcon className={`h-3 w-3 ${state === "running" ? "animate-spin" : ""}`} />
@@ -232,7 +251,9 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
 
       <AlertDialog
         open={pendingRemoval !== null}
-        onOpenChange={(open) => { if (!open && !removing) setPendingRemoval(null); }}
+        onOpenChange={(open) => {
+          if (!open && !removing) setPendingRemoval(null);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -251,7 +272,8 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
                 if (pendingRemoval) void remove(pendingRemoval);
               }}
             >
-              {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t.pending.removeConfirm}
+              {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{" "}
+              {t.pending.removeConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

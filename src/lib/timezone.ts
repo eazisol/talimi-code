@@ -76,7 +76,9 @@ function offsetMs(date: Date) {
  * two days a year the clocks move.
  */
 export function zonedToInstant(dateString: string, timeString = "00:00") {
-  const naive = new Date(`${dateString}T${timeString.length === 5 ? `${timeString}:00` : timeString}Z`);
+  const naive = new Date(
+    `${dateString}T${timeString.length === 5 ? `${timeString}:00` : timeString}Z`,
+  );
   if (Number.isNaN(naive.getTime())) return null;
 
   let instant = new Date(naive.getTime() - offsetMs(naive));
@@ -98,10 +100,12 @@ export function zonedStartOfWeek(date: Date) {
   const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
   const back = weekday === 0 ? 6 : weekday - 1;
 
-  return zonedToInstant(
-    zonedDateString(new Date(midnight.getTime() + 12 * 3_600_000 - back * 86_400_000)),
-    "00:00",
-  ) ?? midnight;
+  return (
+    zonedToInstant(
+      zonedDateString(new Date(midnight.getTime() + 12 * 3_600_000 - back * 86_400_000)),
+      "00:00",
+    ) ?? midnight
+  );
 }
 
 /** Same instant, `days` later, keeping the Jerusalem wall-clock time of day. */

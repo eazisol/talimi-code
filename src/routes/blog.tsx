@@ -13,7 +13,10 @@ export const Route = createFileRoute("/blog")({
   head: () => ({
     meta: [
       { title: "Blog — Talimi" },
-      { name: "description", content: "Study tips, AI learning guides and product updates from the Talimi team." },
+      {
+        name: "description",
+        content: "Study tips, AI learning guides and product updates from the Talimi team.",
+      },
       { property: "og:title", content: "Talimi Blog" },
       { property: "og:description", content: "Learn how to study smarter with AI." },
     ],
@@ -61,19 +64,26 @@ function Blog() {
                 <Badge variant="secondary">{featured.category}</Badge>
                 <h2 className="mt-4 text-2xl font-bold">{featured.title}</h2>
                 <p className="mt-3 text-muted-foreground">{featured.excerpt}</p>
-                <p className="mt-4 text-sm font-medium text-primary">{fill(t.blogPage.minReadMore, { count: featured.read_minutes ?? 4 })}</p>
+                <p className="mt-4 text-sm font-medium text-primary">
+                  {fill(t.blogPage.minReadMore, { count: featured.read_minutes ?? 4 })}
+                </p>
               </div>
             </Card>
           )}
 
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
-              <Card key={p.id} className="h-full overflow-hidden border-border/70 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card">
+              <Card
+                key={p.id}
+                className="h-full overflow-hidden border-border/70 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
+              >
                 <div className="h-40 bg-gradient-hero" />
                 <div className="p-6">
                   <Badge variant="secondary">{p.category}</Badge>
                   <h3 className="mt-3 text-lg font-semibold">{p.title}</h3>
-                  <p className="mt-3 text-sm text-muted-foreground">{fill(t.blogPage.minRead, { count: p.read_minutes ?? 4 })}</p>
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {fill(t.blogPage.minRead, { count: p.read_minutes ?? 4 })}
+                  </p>
                 </div>
               </Card>
             ))}

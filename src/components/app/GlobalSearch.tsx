@@ -1,7 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  Search, FileText, FolderOpen, BookMarked, Layers, Loader2, Folders, Highlighter, ListChecks, BookA, CalendarClock, Sticker, MessagesSquare, Users,
+  Search,
+  FileText,
+  FolderOpen,
+  BookMarked,
+  Layers,
+  Loader2,
+  Folders,
+  Highlighter,
+  ListChecks,
+  BookA,
+  CalendarClock,
+  Sticker,
+  MessagesSquare,
+  Users,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -124,7 +137,8 @@ export function GlobalSearch({ className }: { className?: string }) {
         key: `deck-${d.id}`,
         group: t.shell.groupDecks,
         title: d.name,
-        subtitle: d.cards_count != null ? fill(t.shell.cards, { count: d.cards_count }) : t.shell.deck,
+        subtitle:
+          d.cards_count != null ? fill(t.shell.cards, { count: d.cards_count }) : t.shell.deck,
         icon: Layers,
         go: () => {
           close();
@@ -135,7 +149,10 @@ export function GlobalSearch({ className }: { className?: string }) {
         key: `folder-${f.id}`,
         group: t.shell.groupFolders,
         title: f.name,
-        subtitle: f.items_count != null ? fill(t.shell.highlights, { count: f.items_count }) : t.shell.folder,
+        subtitle:
+          f.items_count != null
+            ? fill(t.shell.highlights, { count: f.items_count })
+            : t.shell.folder,
         icon: Folders,
         go: () => {
           close();
@@ -289,7 +306,11 @@ export function GlobalSearch({ className }: { className?: string }) {
           role="listbox"
           className="absolute end-0 top-11 z-50 max-h-[70vh] w-80 overflow-y-auto rounded-2xl border border-border bg-background p-1.5 shadow-glow lg:w-96"
         >
-          {error && <p className="px-3 py-4 text-sm text-destructive">{error === "failed" ? t.shell.searchFailed : error}</p>}
+          {error && (
+            <p className="px-3 py-4 text-sm text-destructive">
+              {error === "failed" ? t.shell.searchFailed : error}
+            </p>
+          )}
           {!error && !loading && results && hits.length === 0 && (
             <p className="px-3 py-4 text-sm text-muted-foreground">
               {fill(t.shell.searchNoMatch, { query: results.query })}

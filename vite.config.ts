@@ -5,7 +5,22 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
+
+/**
+ * Lovable MCP is an editor/design integration, not required to run Talimi.
+ * Enabling it by default breaks Windows `vite dev` / `vite build` because
+ * @lovable.dev/mcp-js rejects mixed C:/ vs C:\ path forms.
+ *
+ * Opt in explicitly:
+ *   ENABLE_LOVABLE_MCP=true npm run dev
+ *   ENABLE_LOVABLE_MCP=true npm run build
+ */
+const enableLovableMcp =
+  process.env.ENABLE_LOVABLE_MCP === "true" || process.env.ENABLE_LOVABLE_MCP === "1";
+
+const lovableMcpPlugins = enableLovableMcp
+  ? [await import("@lovable.dev/mcp-js/stacks/tanstack/vite").then((m) => m.mcpPlugin())]
+  : [];
 
 export default defineConfig({
   tanstackStart: {
@@ -14,6 +29,6 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [mcpPlugin()],
+    plugins: lovableMcpPlugins,
   },
 });

@@ -9,7 +9,10 @@ export function dashboardRouteForUser(user?: RoleLike | null): AppRoute {
   return "/dashboard";
 }
 
-export function postLoginRoute(user: RoleLike | null | undefined, needsOnboarding = false): AppRoute {
+export function postLoginRoute(
+  user: RoleLike | null | undefined,
+  needsOnboarding = false,
+): AppRoute {
   if (user?.role === "student" && needsOnboarding) return "/profile/edit";
   return dashboardRouteForUser(user);
 }

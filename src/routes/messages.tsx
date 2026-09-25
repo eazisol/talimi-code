@@ -7,9 +7,15 @@ export const Route = createFileRoute("/messages")({
   head: () => ({
     meta: [
       { title: "Messages — Talimi" },
-      { name: "description", content: "Chat directly with your providers and get quick answers to your questions." },
+      {
+        name: "description",
+        content: "Chat directly with your providers and get quick answers to your questions.",
+      },
       { property: "og:title", content: "Messages — Talimi" },
-      { property: "og:description", content: "Chat directly with your providers between sessions." },
+      {
+        property: "og:description",
+        content: "Chat directly with your providers between sessions.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

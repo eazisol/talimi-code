@@ -43,7 +43,8 @@ export function ImpersonationBanner() {
       <p className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">{fill(ti.viewingAs, { name: auth.user.name })}</span>
         <span className="opacity-90">
-          {" "}{fill(ti.impersonatedBy, { name: auth.impersonation.by.name })}
+          {" "}
+          {fill(ti.impersonatedBy, { name: auth.impersonation.by.name })}
         </span>
       </p>
       <Button

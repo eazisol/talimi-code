@@ -9,10 +9,22 @@ import { SessionCalendar } from "@/components/app/SessionCalendar";
 import { GoogleCalendarCard } from "@/components/app/GoogleCalendarCard";
 import { ChevronLeft, ChevronRight, CalendarDays, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { ApiError, errorMessage } from "@/lib/api";
-import { calendarApi, connectGoogleCalendar, type CalendarEventInput, type CalendarItem } from "@/lib/google-api";
+import {
+  calendarApi,
+  connectGoogleCalendar,
+  type CalendarEventInput,
+  type CalendarItem,
+} from "@/lib/google-api";
 import { CalendarEventDetails, CalendarEventDialog } from "@/components/app/CalendarEventDialog";
 import { fill, useAppT } from "@/lib/i18n-app";
-import { APP_TIME_ZONE, addZonedDays, formatZoned, zonedDateString, zonedStartOfWeek, zonedToInstant } from "@/lib/timezone";
+import {
+  APP_TIME_ZONE,
+  addZonedDays,
+  formatZoned,
+  zonedDateString,
+  zonedStartOfWeek,
+  zonedToInstant,
+} from "@/lib/timezone";
 
 export const Route = createFileRoute("/calendar")({
   head: () => ({
@@ -98,13 +110,20 @@ function CalendarPage() {
       // A time-boxed run hands the remainder to the queue rather than holding
       // the request open long enough for the gateway to time out.
       if (queued) {
-        toast.success(t.googleCalendar.syncQueued, { description: t.googleCalendar.syncQueuedBody });
+        toast.success(t.googleCalendar.syncQueued, {
+          description: t.googleCalendar.syncQueuedBody,
+        });
       } else {
         toast.success(t.calendar.synced, {
           description: fill(t.googleCalendar.syncDescription, {
-            sessions: fill(pushed === 1 ? t.googleCalendar.sessionOne : t.googleCalendar.sessionMany, { count: pushed }),
+            sessions: fill(
+              pushed === 1 ? t.googleCalendar.sessionOne : t.googleCalendar.sessionMany,
+              { count: pushed },
+            ),
             removed,
-            busy: fill(busy === 1 ? t.googleCalendar.busyOne : t.googleCalendar.busyMany, { count: busy }),
+            busy: fill(busy === 1 ? t.googleCalendar.busyOne : t.googleCalendar.busyMany, {
+              count: busy,
+            }),
           }),
         });
       }
@@ -165,7 +184,6 @@ function CalendarPage() {
     }
   }
 
-
   const rangeStart = useMemo(
     () => (rangeFrom ? zonedToInstant(rangeFrom, "00:00") : null),
     [rangeFrom],
@@ -210,11 +228,11 @@ function CalendarPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl font-bold">{t.calendar.itemsTitle}</h2>
-          <p className="mt-1 text-muted-foreground">
-            {t.calendar.itemsBodyWithEvents}
-          </p>
+          <p className="mt-1 text-muted-foreground">{t.calendar.itemsBodyWithEvents}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {fill(t.calendar.shownInTimeZone, { zone: APP_TIME_ZONE.split("/")[1].replace("_", " ") })}
+            {fill(t.calendar.shownInTimeZone, {
+              zone: APP_TIME_ZONE.split("/")[1].replace("_", " "),
+            })}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -222,7 +240,11 @@ function CalendarPage() {
             variant="brand"
             size="sm"
             className="h-8 gap-1.5"
-            onClick={() => { setEditing(null); setSlotStart(null); setEventFormOpen(true); }}
+            onClick={() => {
+              setEditing(null);
+              setSlotStart(null);
+              setEventFormOpen(true);
+            }}
           >
             <Plus className="h-4 w-4" />
             {t.calendar.addEvent}
@@ -259,7 +281,11 @@ function CalendarPage() {
                 className="h-8 w-8"
                 aria-label={t.calendar.clearRange}
                 title={t.calendar.clearRange}
-                onClick={() => { setRangeFrom(null); setRangeTo(null); setOffset(0); }}
+                onClick={() => {
+                  setRangeFrom(null);
+                  setRangeTo(null);
+                  setOffset(0);
+                }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -338,7 +364,6 @@ function CalendarPage() {
         </>
       )}
 
-
       <div className="mt-4 flex justify-end">
         <Button asChild variant="soft" size="sm">
           <Link to="/mentors">{t.calendar.bookSession}</Link>
@@ -347,7 +372,10 @@ function CalendarPage() {
 
       <CalendarEventDialog
         open={eventFormOpen}
-        onOpenChange={(open) => { setEventFormOpen(open); if (!open) setEditing(null); }}
+        onOpenChange={(open) => {
+          setEventFormOpen(open);
+          if (!open) setEditing(null);
+        }}
         editing={editing}
         initialStart={slotStart}
         saving={saveEvent.isPending}
@@ -357,9 +385,18 @@ function CalendarPage() {
       <CalendarEventDetails
         item={selected}
         deleting={removeEvent.isPending}
-        onOpenChange={(open) => { if (!open) setSelected(null); }}
-        onEdit={() => { setEditing(selected); setSlotStart(null); setSelected(null); setEventFormOpen(true); }}
-        onDelete={() => { if (selected?.event_id) removeEvent.mutate(selected.event_id); }}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+        onEdit={() => {
+          setEditing(selected);
+          setSlotStart(null);
+          setSelected(null);
+          setEventFormOpen(true);
+        }}
+        onDelete={() => {
+          if (selected?.event_id) removeEvent.mutate(selected.event_id);
+        }}
       />
     </AppShell>
   );

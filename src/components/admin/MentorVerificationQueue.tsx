@@ -20,7 +20,9 @@ export function MentorVerificationQueue() {
       .adminMentors("pending")
       .then((list) => active && setPending(list))
       .catch(() => active && setPending([]));
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function act(mentor: MentorDto, approve: boolean) {
@@ -56,9 +58,14 @@ export function MentorVerificationQueue() {
       </div>
       <div className="space-y-3">
         {pending.map((m) => (
-          <div key={m.profile_id} className="flex flex-wrap items-center gap-4 rounded-xl border border-border/70 p-3">
+          <div
+            key={m.profile_id}
+            className="flex flex-wrap items-center gap-4 rounded-xl border border-border/70 p-3"
+          >
             <Avatar className="h-10 w-10">
-              <AvatarFallback className="bg-chart-3 font-bold text-primary-foreground">{m.initials}</AvatarFallback>
+              <AvatarFallback className="bg-chart-3 font-bold text-primary-foreground">
+                {m.initials}
+              </AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{m.name}</p>
@@ -67,14 +74,30 @@ export function MentorVerificationQueue() {
               </p>
             </div>
             <Button asChild size="sm" variant="outline" className="gap-1">
-              <a href={`/api/v1/admin/mentors/${m.profile_id}/certificate`} target="_blank" rel="noreferrer">
+              <a
+                href={`/api/v1/admin/mentors/${m.profile_id}/certificate`}
+                target="_blank"
+                rel="noreferrer"
+              >
                 <FileText className="h-4 w-4" /> {tv.certificate}
               </a>
             </Button>
-            <Button size="sm" variant="hero" className="gap-1" disabled={busy === m.profile_id} onClick={() => act(m, true)}>
+            <Button
+              size="sm"
+              variant="hero"
+              className="gap-1"
+              disabled={busy === m.profile_id}
+              onClick={() => act(m, true)}
+            >
               <CheckCircle2 className="h-4 w-4" /> {tv.approve}
             </Button>
-            <Button size="sm" variant="outline" className="gap-1" disabled={busy === m.profile_id} onClick={() => act(m, false)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1"
+              disabled={busy === m.profile_id}
+              onClick={() => act(m, false)}
+            >
               <X className="h-4 w-4" /> {tv.reject}
             </Button>
           </div>

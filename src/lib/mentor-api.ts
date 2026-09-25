@@ -22,7 +22,13 @@ export type MentorDto = {
   reviews?: number;
   verification_status?: "pending" | "approved" | "rejected";
   is_listed?: boolean;
-  availability?: { id: number; weekday: number; start_time: string; end_time: string; slot_minutes: number }[];
+  availability?: {
+    id: number;
+    weekday: number;
+    start_time: string;
+    end_time: string;
+    slot_minutes: number;
+  }[];
 };
 
 export type MentorSlotDay = { date: string; weekday: number; slots: string[] };
@@ -51,7 +57,11 @@ function qs(query: MentorQuery) {
 const PALETTE = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"];
 
 function initialsOf(name: string) {
-  return name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("");
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 /** Map an API mentor onto the shape the existing UI renders. */
@@ -80,7 +90,13 @@ export function toMentor(dto: MentorDto, index = 0): Mentor {
   };
 }
 
-export type AvailabilityRule = { id: number; weekday: number; start_time: string; end_time: string; slot_minutes: number };
+export type AvailabilityRule = {
+  id: number;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  slot_minutes: number;
+};
 export type AvailabilityException = {
   id: number;
   date: string;
@@ -92,44 +108,69 @@ export type AvailabilityException = {
 
 export const mentorApi = {
   list: async (query: MentorQuery = {}) => {
-    const payload = await apiRequest<MentorDto[] | Paginated<MentorDto>>(`/mentors${qs(query)}`, { auth: false });
+    const payload = await apiRequest<MentorDto[] | Paginated<MentorDto>>(`/mentors${qs(query)}`, {
+      auth: false,
+    });
     return toList<MentorDto>(payload as never);
   },
   filters: () => apiRequest<MentorFilterOptions>("/mentors/filters", { auth: false }),
-  get: async (slug: string) => toItem<MentorDto>(await apiRequest<unknown>(`/mentors/${slug}`, { auth: false }), "mentor"),
+  get: async (slug: string) =>
+    toItem<MentorDto>(await apiRequest<unknown>(`/mentors/${slug}`, { auth: false }), "mentor"),
   slots: async (slug: string, days = 14) => {
-    const payload = await apiRequest<MentorSlotDay[] | { data: MentorSlotDay[] }>(`/mentors/${slug}/slots?days=${days}`, { auth: false });
+    const payload = await apiRequest<MentorSlotDay[] | { data: MentorSlotDay[] }>(
+      `/mentors/${slug}/slots?days=${days}`,
+      { auth: false },
+    );
     return toList<MentorSlotDay>(payload as never);
   },
 
   // Mentor's own profile
   myProfile: async () => toItem<MentorDto>(await apiRequest<unknown>("/mentor/profile"), "mentor"),
-  updateMyProfile: async (body: Record<string, unknown>) => toItem<MentorDto>(await apiRequest<unknown>("/mentor/profile", { method: "PUT", body }), "mentor"),
-  uploadCertificate: (body: FormData) => apiRequest<MentorDto>("/mentor/profile/certificate", { method: "POST", body }),
+  updateMyProfile: async (body: Record<string, unknown>) =>
+    toItem<MentorDto>(
+      await apiRequest<unknown>("/mentor/profile", { method: "PUT", body }),
+      "mentor",
+    ),
+  uploadCertificate: (body: FormData) =>
+    apiRequest<MentorDto>("/mentor/profile/certificate", { method: "POST", body }),
   myAvailability: () =>
     apiRequest<{
       data: AvailabilityRule[];
       exceptions: AvailabilityException[];
     }>("/mentor/availability"),
-  saveAvailability: (rules: { weekday: number; start_time: string; end_time: string; slot_minutes?: number }[]) =>
-    apiRequest("/mentor/availability", { method: "PUT", body: { rules } }),
-  addAvailabilityException: (body: { date: string; is_blocked?: boolean; start_time?: string | null; end_time?: string | null; note?: string | null }) =>
-    apiRequest<{ data: AvailabilityException }>("/mentor/availability/exceptions", { method: "POST", body }),
+  saveAvailability: (
+    rules: { weekday: number; start_time: string; end_time: string; slot_minutes?: number }[],
+  ) => apiRequest("/mentor/availability", { method: "PUT", body: { rules } }),
+  addAvailabilityException: (body: {
+    date: string;
+    is_blocked?: boolean;
+    start_time?: string | null;
+    end_time?: string | null;
+    note?: string | null;
+  }) =>
+    apiRequest<{ data: AvailabilityException }>("/mentor/availability/exceptions", {
+      method: "POST",
+      body,
+    }),
   removeAvailabilityException: (id: number) =>
     apiRequest(`/mentor/availability/exceptions/${id}`, { method: "DELETE" }),
 
-
   // Admin verification queue
   adminMentors: async (status?: string) => {
-    const payload = await apiRequest<MentorDto[] | Paginated<MentorDto>>(`/admin/mentors${status ? `?status=${status}` : ""}`);
+    const payload = await apiRequest<MentorDto[] | Paginated<MentorDto>>(
+      `/admin/mentors${status ? `?status=${status}` : ""}`,
+    );
     return toList<MentorDto>(payload as never);
   },
   approveMentor: (id: number) => apiRequest(`/admin/mentors/${id}/approve`, { method: "POST" }),
-  rejectMentor: (id: number, reason: string) => apiRequest(`/admin/mentors/${id}/reject`, { method: "POST", body: { reason } }),
+  rejectMentor: (id: number, reason: string) =>
+    apiRequest(`/admin/mentors/${id}/reject`, { method: "POST", body: { reason } }),
 };
 
 /** Live mentors from the API; an empty list when the request fails. */
-export async function loadMentors(query: MentorQuery = {}): Promise<{ mentors: Mentor[]; live: boolean }> {
+export async function loadMentors(
+  query: MentorQuery = {},
+): Promise<{ mentors: Mentor[]; live: boolean }> {
   try {
     const dtos = await mentorApi.list(query);
     if (dtos.length) return { mentors: dtos.map(toMentor), live: true };

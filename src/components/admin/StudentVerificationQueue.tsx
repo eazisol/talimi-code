@@ -13,7 +13,13 @@ type VerificationDto = {
   status: "pending" | "approved" | "rejected";
   rejection_reason?: string | null;
   submitted_at?: string | null;
-  user: { id: number; name: string; email: string; country?: string | null; college?: string | null } | null;
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    country?: string | null;
+    college?: string | null;
+  } | null;
 };
 
 /** Downloads the admin-only proof with the current bearer token attached. */
@@ -49,20 +55,31 @@ export function StudentVerificationQueue() {
       .catch(() => {
         if (active) setPending([]);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function act(verification: VerificationDto, approve: boolean) {
     setBusy(verification.id);
     try {
-      await apiRequest(`/admin/student-verifications/${verification.id}/${approve ? "approve" : "reject"}`, {
-        method: "POST",
-        body: approve ? undefined : { reason: "Proof could not be verified." },
-      });
+      await apiRequest(
+        `/admin/student-verifications/${verification.id}/${approve ? "approve" : "reject"}`,
+        {
+          method: "POST",
+          body: approve ? undefined : { reason: "Proof could not be verified." },
+        },
+      );
       setPending((prev) => (prev ?? []).filter((v) => v.id !== verification.id));
-      toast.success(approve ? tv.approvedToast.replace("{name}", verification.user?.name ?? "") : tv.rejectedToast.replace("{name}", verification.user?.name ?? ""));
+      toast.success(
+        approve
+          ? tv.approvedToast.replace("{name}", verification.user?.name ?? "")
+          : tv.rejectedToast.replace("{name}", verification.user?.name ?? ""),
+      );
     } catch (error) {
-      toast.error(error instanceof ApiError || error instanceof Error ? error.message : tv.actionFailed);
+      toast.error(
+        error instanceof ApiError || error instanceof Error ? error.message : tv.actionFailed,
+      );
     } finally {
       setBusy(null);
     }
@@ -82,11 +99,16 @@ export function StudentVerificationQueue() {
     <Card className="mb-6 border-border/70 p-5 shadow-soft">
       <div className="mb-4 flex items-center gap-2">
         <h3 className="text-lg font-bold">{tv.title}</h3>
-        <Badge variant="secondary">{tv.pendingCount.replace("{count}", String(pending.length))}</Badge>
+        <Badge variant="secondary">
+          {tv.pendingCount.replace("{count}", String(pending.length))}
+        </Badge>
       </div>
       <div className="space-y-3">
         {pending.map((v) => (
-          <div key={v.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-border/70 p-3">
+          <div
+            key={v.id}
+            className="flex flex-wrap items-center gap-4 rounded-xl border border-border/70 p-3"
+          >
             <Avatar className="h-10 w-10">
               <AvatarFallback className="bg-chart-3 font-bold text-primary-foreground">
                 <GraduationCap className="h-5 w-5" />
@@ -95,16 +117,39 @@ export function StudentVerificationQueue() {
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{v.user?.name ?? tv.noDetails}</p>
               <p className="truncate text-sm text-muted-foreground">
-                {[v.user?.email, v.user?.college, v.user?.country].filter(Boolean).join(" · ") || tv.noDetails}
+                {[v.user?.email, v.user?.college, v.user?.country].filter(Boolean).join(" · ") ||
+                  tv.noDetails}
               </p>
             </div>
-            <Button size="sm" variant="outline" className="gap-1" disabled={busy === v.id} onClick={() => downloadProof(v.id, v.user?.name ?? "student").catch(() => toast.error(tv.actionFailed))}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1"
+              disabled={busy === v.id}
+              onClick={() =>
+                downloadProof(v.id, v.user?.name ?? "student").catch(() =>
+                  toast.error(tv.actionFailed),
+                )
+              }
+            >
               <FileText className="h-4 w-4" /> {tv.proof}
             </Button>
-            <Button size="sm" variant="hero" className="gap-1" disabled={busy === v.id} onClick={() => act(v, true)}>
+            <Button
+              size="sm"
+              variant="hero"
+              className="gap-1"
+              disabled={busy === v.id}
+              onClick={() => act(v, true)}
+            >
               <CheckCircle2 className="h-4 w-4" /> {tv.approve}
             </Button>
-            <Button size="sm" variant="outline" className="gap-1" disabled={busy === v.id} onClick={() => act(v, false)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1"
+              disabled={busy === v.id}
+              onClick={() => act(v, false)}
+            >
               <X className="h-4 w-4" /> {tv.reject}
             </Button>
           </div>

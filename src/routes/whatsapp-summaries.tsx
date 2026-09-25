@@ -7,8 +7,15 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import {
-  MessagesSquare, Search, Filter, ArrowRight, MessageSquare,
-  Clock, Users, FileText, Download,
+  MessagesSquare,
+  Search,
+  Filter,
+  ArrowRight,
+  MessageSquare,
+  Clock,
+  Users,
+  FileText,
+  Download,
 } from "lucide-react";
 import { fill, useAppT } from "@/lib/i18n-app";
 
@@ -16,9 +23,15 @@ export const Route = createFileRoute("/whatsapp-summaries")({
   head: () => ({
     meta: [
       { title: "WhatsApp Summaries — Talimi" },
-      { name: "description", content: "Catch up on summaries shared in your WhatsApp study groups." },
+      {
+        name: "description",
+        content: "Catch up on summaries shared in your WhatsApp study groups.",
+      },
       { property: "og:title", content: "WhatsApp Summaries — Talimi" },
-      { property: "og:description", content: "Catch up on summaries shared in your WhatsApp study groups." },
+      {
+        property: "og:description",
+        content: "Catch up on summaries shared in your WhatsApp study groups.",
+      },
     ],
   }),
   component: WhatsAppSummaries,
@@ -36,7 +49,8 @@ const summaries = [
     id: "ws-1",
     title: "Cell structure overview",
     group: "Biology 101 — TAU",
-    preview: "A concise summary of cell organelles, membrane structure, and transport mechanisms...",
+    preview:
+      "A concise summary of cell organelles, membrane structure, and transport mechanisms...",
     date: "Today, 09:14",
     type: "Auto-summary",
     pages: 2,
@@ -93,8 +107,12 @@ function WhatsAppSummaries() {
   const [selectedGroup, setSelectedGroup] = useState<string | "all">("all");
 
   const filtered = summaries.filter((s) => {
-    const matchesGroup = selectedGroup === "all" || s.group === groups.find((g) => g.id === selectedGroup)?.name;
-    const matchesQ = !q.trim() || s.title.toLowerCase().includes(q.toLowerCase()) || s.group.toLowerCase().includes(q.toLowerCase());
+    const matchesGroup =
+      selectedGroup === "all" || s.group === groups.find((g) => g.id === selectedGroup)?.name;
+    const matchesQ =
+      !q.trim() ||
+      s.title.toLowerCase().includes(q.toLowerCase()) ||
+      s.group.toLowerCase().includes(q.toLowerCase());
     return matchesGroup && matchesQ;
   });
 
@@ -115,7 +133,9 @@ function WhatsAppSummaries() {
           <Button size="sm" className="bg-background text-primary hover:bg-background/90">
             <MessagesSquare className="me-2 h-4 w-4" /> {t.whatsapp.connect}
           </Button>
-          <Badge className="bg-background/20 text-primary-foreground hover:bg-background/20">{t.whatsapp.comingSoon}</Badge>
+          <Badge className="bg-background/20 text-primary-foreground hover:bg-background/20">
+            {t.whatsapp.comingSoon}
+          </Badge>
         </div>
       </div>
 
@@ -143,25 +163,43 @@ function WhatsAppSummaries() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.whatsapp.searchPlaceholder} className="h-9 ps-9" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t.whatsapp.searchPlaceholder}
+            className="h-9 ps-9"
+          />
         </div>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span className="flex items-center gap-1"><FileText className="h-4 w-4" /> {fill(t.whatsapp.summariesCount, { count: summaries.length })}</span>
-          <span className="flex items-center gap-1"><Users className="h-4 w-4" /> {fill(t.whatsapp.membersCount, { count: groups.reduce((n, g) => n + g.members, 0) })}</span>
+          <span className="flex items-center gap-1">
+            <FileText className="h-4 w-4" />{" "}
+            {fill(t.whatsapp.summariesCount, { count: summaries.length })}
+          </span>
+          <span className="flex items-center gap-1">
+            <Users className="h-4 w-4" />{" "}
+            {fill(t.whatsapp.membersCount, { count: groups.reduce((n, g) => n + g.members, 0) })}
+          </span>
         </div>
       </div>
 
       {/* Group cards */}
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {groups.map((g) => (
-          <Card key={g.id} className="border-border/70 p-5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-card">
+          <Card
+            key={g.id}
+            className="border-border/70 p-5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-card"
+          >
             <div className="flex items-start gap-3">
               <Avatar className="h-10 w-10">
-                <AvatarFallback className={`${g.color} text-primary-foreground`}><MessagesSquare className="h-4 w-4" /></AvatarFallback>
+                <AvatarFallback className={`${g.color} text-primary-foreground`}>
+                  <MessagesSquare className="h-4 w-4" />
+                </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{g.name}</p>
-                <p className="text-xs text-muted-foreground">{fill(t.whatsapp.groupMeta, { members: g.members, summaries: g.summaries })}</p>
+                <p className="text-xs text-muted-foreground">
+                  {fill(t.whatsapp.groupMeta, { members: g.members, summaries: g.summaries })}
+                </p>
               </div>
             </div>
             <Button
@@ -186,25 +224,38 @@ function WhatsAppSummaries() {
           </Card>
         )}
         {filtered.map((s) => (
-          <Card key={s.id} className="flex flex-col gap-4 border-border/70 p-5 shadow-soft sm:flex-row sm:items-center">
+          <Card
+            key={s.id}
+            className="flex flex-col gap-4 border-border/70 p-5 shadow-soft sm:flex-row sm:items-center"
+          >
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
               <FileText className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-semibold">{s.title}</h3>
-                <Badge variant="secondary" className="text-[10px]">{s.type}</Badge>
+                <Badge variant="secondary" className="text-[10px]">
+                  {s.type}
+                </Badge>
               </div>
               <p className="mt-0.5 text-sm text-muted-foreground">{s.group}</p>
               <p className="mt-2 text-sm text-muted-foreground">{s.preview}</p>
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {s.date}</span>
-                <span>{s.pages > 1 ? fill(t.whatsapp.pagesMany, { count: s.pages }) : t.whatsapp.pageOne}</span>
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" /> {s.date}
+                </span>
+                <span>
+                  {s.pages > 1
+                    ? fill(t.whatsapp.pagesMany, { count: s.pages })
+                    : t.whatsapp.pageOne}
+                </span>
               </div>
             </div>
             <div className="flex shrink-0 gap-2">
               <Button asChild variant="outline" size="sm">
-                <Link to="/summaries/$id" params={{ id: s.id }}>{t.whatsapp.open}</Link>
+                <Link to="/summaries/$id" params={{ id: s.id }}>
+                  {t.whatsapp.open}
+                </Link>
               </Button>
               <Button variant="ghost" size="icon" title={t.whatsapp.downloadPdf}>
                 <Download className="h-4 w-4" />

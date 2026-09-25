@@ -13,7 +13,11 @@ export const Route = createFileRoute("/contact")({
   head: () => ({
     meta: [
       { title: "Contact — Talimi" },
-      { name: "description", content: "Get in touch with the Talimi team. Request a demo, ask a question, or talk to sales." },
+      {
+        name: "description",
+        content:
+          "Get in touch with the Talimi team. Request a demo, ask a question, or talk to sales.",
+      },
       { property: "og:title", content: "Contact Talimi" },
       { property: "og:description", content: "We'd love to hear from you." },
     ],
@@ -26,16 +30,27 @@ function Contact() {
 
   return (
     <MarketingShell>
-      <PageHeader eyebrow={t.footer.contact} title={t.contactPage.title} subtitle={t.contactPage.subtitle} />
+      <PageHeader
+        eyebrow={t.footer.contact}
+        title={t.contactPage.title}
+        subtitle={t.contactPage.subtitle}
+      />
       <section className="py-16">
         <div className="mx-auto grid max-w-5xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:px-8">
           <div className="space-y-4">
             {[
               { icon: Mail, title: t.contactPage.emailTitle, desc: "hello@talimi.com" },
-              { icon: MessageSquare, title: t.contactPage.supportTitle, desc: t.contactPage.supportDesc },
+              {
+                icon: MessageSquare,
+                title: t.contactPage.supportTitle,
+                desc: t.contactPage.supportDesc,
+              },
               { icon: Calendar, title: t.contactPage.demoTitle, desc: t.contactPage.demoDesc },
             ].map((c) => (
-              <Card key={c.title} className="flex items-start gap-4 border-border/70 p-5 shadow-soft">
+              <Card
+                key={c.title}
+                className="flex items-start gap-4 border-border/70 p-5 shadow-soft"
+              >
                 <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
                   <c.icon className="h-5 w-5" />
                 </div>
@@ -67,7 +82,9 @@ function Contact() {
                 <Label htmlFor="message">{t.contactPage.messageLabel}</Label>
                 <Textarea id="message" rows={5} placeholder={t.contactPage.messagePlaceholder} />
               </div>
-              <Button variant="hero" size="lg" className="w-full">{t.contactPage.send}</Button>
+              <Button variant="hero" size="lg" className="w-full">
+                {t.contactPage.send}
+              </Button>
             </form>
           </Card>
         </div>

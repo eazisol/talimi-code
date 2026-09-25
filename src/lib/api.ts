@@ -6,7 +6,13 @@ export class ApiError extends Error {
   errors?: ApiValidationErrors;
   retryAfter?: number;
 
-  constructor(message: string, status: number, code?: string, errors?: ApiValidationErrors, retryAfter?: number) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    errors?: ApiValidationErrors,
+    retryAfter?: number,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -16,7 +22,31 @@ export class ApiError extends Error {
   }
 }
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://api.talimi.co/api/v1").replace(/\/$/, "");
+/**
+ * Resolve the Laravel API base URL from the environment.
+ * Never fall back to a hard-coded production host — that caused local UI
+ * traffic to hit api.talimi.co when VITE_API_BASE_URL was unset.
+ *
+ * Local default (dev only): http://127.0.0.1:8000/api/v1
+ * Production: set VITE_API_BASE_URL at build time, or same-origin /api/v1.
+ */
+function resolveApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+
+  if (import.meta.env.DEV) {
+    return "http://127.0.0.1:8000/api/v1";
+  }
+
+  if (typeof console !== "undefined") {
+    console.warn(
+      "[Talimi] VITE_API_BASE_URL is not set; using same-origin /api/v1. Set the variable for production builds.",
+    );
+  }
+  return "/api/v1";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 const TOKEN_KEY = "talimi.auth.token";
 
 export function getAuthToken() {
@@ -65,7 +95,11 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
       body,
     });
   } catch {
-    throw new ApiError("Unable to reach Talimi. Check your connection and try again.", 0, "network_error");
+    throw new ApiError(
+      "Unable to reach Talimi. Check your connection and try again.",
+      0,
+      "network_error",
+    );
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -73,14 +107,20 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
   const payload = isJson ? await response.json().catch(() => null) : await response.text();
 
   if (!response.ok) {
-    const detail = payload && typeof payload === "object" ? payload as {
-      message?: string; code?: string; errors?: ApiValidationErrors;
-    } : null;
+    const detail =
+      payload && typeof payload === "object"
+        ? (payload as { message?: string; code?: string; errors?: ApiValidationErrors })
+        : null;
     if (response.status === 401) setAuthToken(null);
     const retryAfter = Number(response.headers.get("retry-after")) || undefined;
-    const message = response.status === 429
-      ? `The question generator is cooling down. Try again in ${retryAfter ?? 30} seconds.`
-      : detail?.message || response.statusText || "Request failed";
+    let message = detail?.message || response.statusText || "Request failed";
+    if (response.status === 429) {
+      message = `The question generator is cooling down. Try again in ${retryAfter ?? 30} seconds.`;
+    } else if (response.status === 403 && !detail?.message) {
+      message = "You do not have permission to perform this action.";
+    } else if (response.status >= 500 && !detail?.message) {
+      message = "Something went wrong on the server. Please try again.";
+    }
     throw new ApiError(message, response.status, detail?.code, detail?.errors, retryAfter);
   }
 
@@ -119,7 +159,9 @@ export type Paginated<T> = {
   total?: number;
 };
 
-export function toList<T>(payload: T[] | Paginated<T> | { data: T[] } | Record<string, unknown>): T[] {
+export function toList<T>(
+  payload: T[] | Paginated<T> | { data: T[] } | Record<string, unknown>,
+): T[] {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload.data)) return payload.data;
   const namedList = Object.values(payload).find(Array.isArray);

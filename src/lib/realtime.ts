@@ -37,7 +37,13 @@ function normalizeHost(host: string) {
   try {
     return new URL(host).hostname;
   } catch {
-    return host.replace(/^wss?:\/\//, "").replace(/^https?:\/\//, "").split("/")[0].split(":")[0] || apiOriginHost();
+    return (
+      host
+        .replace(/^wss?:\/\//, "")
+        .replace(/^https?:\/\//, "")
+        .split("/")[0]
+        .split(":")[0] || apiOriginHost()
+    );
   }
 }
 
@@ -54,14 +60,16 @@ export function getRealtimeConnection() {
   window.Pusher = Pusher;
   lastToken = token;
 
-  const scheme = envString("VITE_REVERB_SCHEME") || "https";
+  const scheme = envString("VITE_REVERB_SCHEME") || (import.meta.env.DEV ? "http" : "https");
   const forceTLS = scheme === "https";
 
   echo = new Echo({
     broadcaster: "reverb",
     key,
-    wsHost: normalizeHost(envString("VITE_REVERB_HOST")),
-    wsPort: envPort("VITE_REVERB_PORT", forceTLS ? 443 : 80),
+    wsHost: normalizeHost(
+      envString("VITE_REVERB_HOST") || (import.meta.env.DEV ? "127.0.0.1" : ""),
+    ),
+    wsPort: envPort("VITE_REVERB_PORT", forceTLS ? 443 : 8081),
     wssPort: envPort("VITE_REVERB_PORT", 443),
     forceTLS,
     enabledTransports: forceTLS ? ["wss"] : ["ws", "wss"],

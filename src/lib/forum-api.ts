@@ -47,7 +47,13 @@ export type ForumThreadPage = {
 
 export const forumApi = {
   threads: async (
-    params: { category?: string; q?: string; sort?: ForumSort; page?: number; per_page?: number } = {},
+    params: {
+      category?: string;
+      q?: string;
+      sort?: ForumSort;
+      page?: number;
+      per_page?: number;
+    } = {},
   ): Promise<ForumThreadPage> => {
     const search = new URLSearchParams();
     if (params.category && params.category !== "all") search.set("category", params.category);
@@ -56,7 +62,9 @@ export const forumApi = {
     if (params.page && params.page > 1) search.set("page", String(params.page));
     if (params.per_page) search.set("per_page", String(params.per_page));
     const qs = search.toString();
-    const payload = await apiRequest<Partial<ForumThreadPage>>(`/forum/threads${qs ? `?${qs}` : ""}`);
+    const payload = await apiRequest<Partial<ForumThreadPage>>(
+      `/forum/threads${qs ? `?${qs}` : ""}`,
+    );
     const data = toList<ForumThreadDto>(payload as never);
     return {
       data,
@@ -94,12 +102,14 @@ export const forumApi = {
 };
 
 export function initialsOf(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "?";
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
 }
 
 const AVATAR_COLORS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"];

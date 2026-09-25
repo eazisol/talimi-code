@@ -238,9 +238,7 @@ function RecordPage() {
           );
         })
         .catch((cause) =>
-          toast.error(
-            cause instanceof ApiError ? cause.message : t.record.loadFailed,
-          ),
+          toast.error(cause instanceof ApiError ? cause.message : t.record.loadFailed),
         ),
     [t],
   );
@@ -321,69 +319,75 @@ function RecordPage() {
     void retryOfflineUploads();
   }, []);
 
-  /** Accepts a picked or dropped file after the type and size checks. */
-  const acceptFile = useCallback((selected: File | null | undefined) => {
-    if (!selected) return false;
-
-    // A drop bypasses the file input's `accept` filter, so re-check the type here.
-    if (!hasAudioExtension(selected.name)) {
-      toast.error(
-        fill(t.record.notAudio, { name: selected.name, formats: acceptedExtensions.join(", ") }),
-      );
-      return false;
-    }
-
-    if (selected.size > MAX_UPLOAD_BYTES) {
-      toast.error(
-        fill(t.record.tooLarge, { size: formatBytes(selected.size), limit: MAX_UPLOAD_LABEL }),
-      );
-      return false;
-    }
-
-    if (isVideoFile(selected)) {
-      void convertVideo(selected);
-      return true;
-    }
-
-    setFile(selected);
-    setFileDuration(null);
-    void readMediaDurationSeconds(selected).then(setFileDuration);
-    return true;
-  }, [t]);
-
   /** Videos never leave the browser: only the extracted MP3 is uploaded. */
-  async function convertVideo(video: File) {
-    conversionAbort.current?.abort();
-    const controller = new AbortController();
-    conversionAbort.current = controller;
-    setFile(null);
-    setFileDuration(null);
-    setConversion({ phase: "loading", percent: null });
+  const convertVideo = useCallback(
+    async (video: File) => {
+      conversionAbort.current?.abort();
+      const controller = new AbortController();
+      conversionAbort.current = controller;
+      setFile(null);
+      setFileDuration(null);
+      setConversion({ phase: "loading", percent: null });
 
-    try {
-      const audio = await convertVideoToMp3(video, setConversion, controller.signal);
-      if (controller.signal.aborted) return;
-      setFile(audio);
-      void readMediaDurationSeconds(audio).then(setFileDuration);
-      toast.success(fill(t.record.audioExtracted, { name: video.name, size: formatBytes(audio.size) }));
-    } catch (cause) {
-      if (controller.signal.aborted) return;
-      if (cause instanceof ConvertedAudioTooLargeError) {
-        toast.error(cause.message);
-      } else {
-        toast.error(
-          cause instanceof Error && cause.message
-            ? cause.message
-            : t.record.extractFailed,
+      try {
+        const audio = await convertVideoToMp3(video, setConversion, controller.signal);
+        if (controller.signal.aborted) return;
+        setFile(audio);
+        void readMediaDurationSeconds(audio).then(setFileDuration);
+        toast.success(
+          fill(t.record.audioExtracted, { name: video.name, size: formatBytes(audio.size) }),
         );
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof ConvertedAudioTooLargeError) {
+          toast.error(cause.message);
+        } else {
+          toast.error(
+            cause instanceof Error && cause.message ? cause.message : t.record.extractFailed,
+          );
+        }
+      } finally {
+        if (conversionAbort.current === controller) {
+          conversionAbort.current = null;
+          setConversion(null);
+        }
       }
-    } finally {
-      if (conversionAbort.current === controller) {
-        conversionAbort.current = null;
-        setConversion(null);
+    },
+    [t],
+  );
+
+  /** Accepts a picked or dropped file after the type and size checks. */
+  const acceptFile = useCallback(
+    (selected: File | null | undefined) => {
+      if (!selected) return false;
+
+      // A drop bypasses the file input's `accept` filter, so re-check the type here.
+      if (!hasAudioExtension(selected.name)) {
+        toast.error(
+          fill(t.record.notAudio, { name: selected.name, formats: acceptedExtensions.join(", ") }),
+        );
+        return false;
       }
-    }
-  }
+
+      if (selected.size > MAX_UPLOAD_BYTES) {
+        toast.error(
+          fill(t.record.tooLarge, { size: formatBytes(selected.size), limit: MAX_UPLOAD_LABEL }),
+        );
+        return false;
+      }
+
+      if (isVideoFile(selected)) {
+        void convertVideo(selected);
+        return true;
+      }
+
+      setFile(selected);
+      setFileDuration(null);
+      void readMediaDurationSeconds(selected).then(setFileDuration);
+      return true;
+    },
+    [t, convertVideo],
+  );
 
   function cancelConversion() {
     conversionAbort.current?.abort();
@@ -392,27 +396,30 @@ function RecordPage() {
     toast(t.record.conversionCancelled);
   }
 
-  const acceptBookFile = useCallback((selected: File | null | undefined) => {
-    if (!selected) return false;
+  const acceptBookFile = useCallback(
+    (selected: File | null | undefined) => {
+      if (!selected) return false;
 
-    if (!hasBookExtension(selected.name)) {
-      toast.error(fill(t.record.notBook, { name: selected.name }));
-      return false;
-    }
+      if (!hasBookExtension(selected.name)) {
+        toast.error(fill(t.record.notBook, { name: selected.name }));
+        return false;
+      }
 
-    if (selected.size > MAX_BOOK_UPLOAD_BYTES) {
-      toast.error(
-        fill(t.record.bookTooLarge, {
-          size: formatBytes(selected.size),
-          limit: MAX_BOOK_UPLOAD_LABEL,
-        }),
-      );
-      return false;
-    }
+      if (selected.size > MAX_BOOK_UPLOAD_BYTES) {
+        toast.error(
+          fill(t.record.bookTooLarge, {
+            size: formatBytes(selected.size),
+            limit: MAX_BOOK_UPLOAD_LABEL,
+          }),
+        );
+        return false;
+      }
 
-    setNewBookFile(selected);
-    return true;
-  }, [t]);
+      setNewBookFile(selected);
+      return true;
+    },
+    [t],
+  );
 
   const isFreePlan = !auth.me?.plan || auth.me.plan.code === "free";
 
@@ -637,24 +644,28 @@ function RecordPage() {
               {transferring && activeJob.stage === "book"
                 ? t.record.bookGoesFirst
                 : transferring
-                ? fill(t.record.sentOf, {
-                    sent: formatBytes(activeJob.uploadedBytes),
-                    total: formatBytes(activeJob.size),
-                  })
-                : useContext && activeCourse
-                  ? fill(
-                      activeCourse.lectures === 1
-                        ? t.record.hintWithContextOne
-                        : t.record.hintWithContextMany,
-                      { hint: activeJob.hint, count: activeCourse.lectures, course: activeCourse.name },
-                    )
-                  : fill(t.record.hintPlain, { hint: activeJob.hint })}
+                  ? fill(t.record.sentOf, {
+                      sent: formatBytes(activeJob.uploadedBytes),
+                      total: formatBytes(activeJob.size),
+                    })
+                  : useContext && activeCourse
+                    ? fill(
+                        activeCourse.lectures === 1
+                          ? t.record.hintWithContextOne
+                          : t.record.hintWithContextMany,
+                        {
+                          hint: activeJob.hint,
+                          count: activeCourse.lectures,
+                          course: activeCourse.name,
+                        },
+                      )
+                    : fill(t.record.hintPlain, { hint: activeJob.hint })}
             </p>
             <Progress value={percent} className="mt-6" />
-            <p className="mt-2 text-xs text-muted-foreground">{fill(t.record.percentComplete, { percent })}</p>
-            <p className="mt-4 text-xs text-muted-foreground">
-              {t.record.keepUsing}
+            <p className="mt-2 text-xs text-muted-foreground">
+              {fill(t.record.percentComplete, { percent })}
             </p>
+            <p className="mt-4 text-xs text-muted-foreground">{t.record.keepUsing}</p>
             <div className="mt-4 flex justify-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setActiveJobId(null)}>
                 {t.record.keepWorking}
@@ -675,12 +686,8 @@ function RecordPage() {
             </div>
             {activeJob.stalled && (
               <div className="mt-5 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-start">
-                <p className="text-sm font-semibold text-destructive">
-                  {t.record.stalledTitle}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t.record.stalledBody}
-                </p>
+                <p className="text-sm font-semibold text-destructive">{t.record.stalledTitle}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t.record.stalledBody}</p>
                 <div className="mt-3 flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setActiveJobId(null)}>
                     {t.record.backToUpload}
@@ -715,9 +722,7 @@ function RecordPage() {
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold">{t.record.heading}</h2>
-            <p className="mt-1 text-muted-foreground">
-              {t.record.subheading}
-            </p>
+            <p className="mt-1 text-muted-foreground">{t.record.subheading}</p>
           </div>
           <Card className="min-w-[220px] border-border/70 p-3 shadow-soft">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -865,9 +870,7 @@ function RecordPage() {
                       ? ` ${fill(t.record.freePlanMinutes, { minutes: FREE_PLAN_MAX_MINUTES })}`
                       : ""}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t.record.largeFiles}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t.record.largeFiles}</p>
                   <input
                     type="file"
                     accept="audio/mpeg,audio/wav,audio/mp4,audio/webm,video/mp4,video/webm,video/quicktime,.mp3,.mp4,.mpeg,.mpga,.m4a,.wav,.webm,.mov,.m4v"
@@ -925,8 +928,7 @@ function RecordPage() {
                 }
                 onClick={() => void startProcessing()}
               >
-                <Sparkles className="h-4 w-4" />{" "}
-                {t.record.transcribeSummarize}
+                <Sparkles className="h-4 w-4" /> {t.record.transcribeSummarize}
               </Button>
             </Card>
           </TabsContent>
@@ -955,7 +957,12 @@ function RecordPage() {
                 </Select>
                 <Dialog open={newCourseOpen} onOpenChange={setNewCourseOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="outline" size="icon" title={t.record.newCourse} aria-label={t.record.newCourse}>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      title={t.record.newCourse}
+                      aria-label={t.record.newCourse}
+                    >
                       <Plus className="h-4 w-4" />
                     </Button>
                   </DialogTrigger>
@@ -1069,9 +1076,7 @@ function RecordPage() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold">{t.record.useBook}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {t.record.useBookBody}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t.record.useBookBody}</p>
                 </div>
               </div>
               <Switch checked={useBook} onCheckedChange={setUseBook} />
@@ -1118,7 +1123,12 @@ function RecordPage() {
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">
                       {newBookFile.name}
                     </span>
-                    <Button variant="ghost" size="icon" aria-label={t.record.removeBook} onClick={() => setNewBookFile(null)}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t.record.removeBook}
+                      onClick={() => setNewBookFile(null)}
+                    >
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
@@ -1150,9 +1160,7 @@ function RecordPage() {
                   >
                     <Upload className="h-5 w-5 text-primary" />
                     <span className="font-medium">
-                      {bookDragging
-                        ? t.record.dropToAddBook
-                        : t.record.dropBook}
+                      {bookDragging ? t.record.dropToAddBook : t.record.dropBook}
                     </span>
                     <input
                       type="file"

@@ -4,9 +4,22 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
-import { DollarSign, Wallet, Clock, TrendingUp, Download, Video, MessageSquare } from "lucide-react";
+import {
+  DollarSign,
+  Wallet,
+  Clock,
+  TrendingUp,
+  Download,
+  Video,
+  MessageSquare,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchMentorEarnings, fetchMentorEarningsSummary } from "@/lib/admin-api";
 import { useAppT } from "@/lib/i18n-app";
@@ -15,7 +28,10 @@ export const Route = createFileRoute("/mentor/earnings")({
   head: () => ({
     meta: [
       { title: "Earnings — Provider — Talimi" },
-      { name: "description", content: "Track your earnings, payouts and transaction history on Talimi." },
+      {
+        name: "description",
+        content: "Track your earnings, payouts and transaction history on Talimi.",
+      },
     ],
   }),
   component: EarningsPage,
@@ -24,7 +40,10 @@ export const Route = createFileRoute("/mentor/earnings")({
 function EarningsPage() {
   const { t } = useAppT();
   const rowsQuery = useQuery({ queryKey: ["mentor", "earnings"], queryFn: fetchMentorEarnings });
-  const summaryQuery = useQuery({ queryKey: ["mentor", "earnings", "summary"], queryFn: fetchMentorEarningsSummary });
+  const summaryQuery = useQuery({
+    queryKey: ["mentor", "earnings", "summary"],
+    queryFn: fetchMentorEarningsSummary,
+  });
 
   const rows = rowsQuery.data ?? [];
   const summary = summaryQuery.data;
@@ -33,10 +52,30 @@ function EarningsPage() {
 
   const money = (n?: number) => `$${(n ?? 0).toFixed(2)}`;
   const kpis = [
-    { label: t.mentorEarnings.availableBalance, value: money(summary?.available), icon: Wallet, tint: "bg-chart-4" },
-    { label: t.mentorEarnings.pending, value: money(summary?.pending), icon: Clock, tint: "bg-chart-1" },
-    { label: t.mentorEarnings.thisMonth, value: money(summary?.this_month), icon: TrendingUp, tint: "bg-success" },
-    { label: t.mentorEarnings.lifetime, value: money(summary?.lifetime), icon: DollarSign, tint: "bg-chart-3" },
+    {
+      label: t.mentorEarnings.availableBalance,
+      value: money(summary?.available),
+      icon: Wallet,
+      tint: "bg-chart-4",
+    },
+    {
+      label: t.mentorEarnings.pending,
+      value: money(summary?.pending),
+      icon: Clock,
+      tint: "bg-chart-1",
+    },
+    {
+      label: t.mentorEarnings.thisMonth,
+      value: money(summary?.this_month),
+      icon: TrendingUp,
+      tint: "bg-success",
+    },
+    {
+      label: t.mentorEarnings.lifetime,
+      value: money(summary?.lifetime),
+      icon: DollarSign,
+      tint: "bg-chart-3",
+    },
   ];
 
   return (
@@ -44,12 +83,19 @@ function EarningsPage() {
       title={t.mentorEarnings.pageTitle}
       role="mentor"
       activeLabel="Earnings"
-      action={<Button variant="hero" size="sm" className="gap-1.5"><Wallet className="h-4 w-4" /> <span className="hidden sm:inline">{t.mentorEarnings.withdraw}</span></Button>}
+      action={
+        <Button variant="hero" size="sm" className="gap-1.5">
+          <Wallet className="h-4 w-4" />{" "}
+          <span className="hidden sm:inline">{t.mentorEarnings.withdraw}</span>
+        </Button>
+      }
     >
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
-            <div className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}>
+            <div
+              className={`grid h-11 w-11 place-items-center rounded-xl ${k.tint} text-primary-foreground`}
+            >
               <k.icon className="h-5 w-5" />
             </div>
             <p className="mt-3 text-2xl font-extrabold">{k.value}</p>
@@ -66,7 +112,10 @@ function EarningsPage() {
         <div className="flex h-52 items-end gap-3">
           {monthly.map((m) => (
             <div key={m.month} className="flex flex-1 flex-col items-center gap-2">
-              <div className="w-full rounded-t-lg bg-gradient-brand transition-all" style={{ height: `${(m.value / max) * 100}%` }} />
+              <div
+                className="w-full rounded-t-lg bg-gradient-brand transition-all"
+                style={{ height: `${(m.value / max) * 100}%` }}
+              />
               <span className="text-xs text-muted-foreground">{m.month}</span>
             </div>
           ))}
@@ -76,7 +125,9 @@ function EarningsPage() {
       <Card className="border-border/70 shadow-soft">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
           <h3 className="font-bold">{t.mentorEarnings.transactions}</h3>
-          <Button variant="outline" size="sm" className="gap-1.5"><Download className="h-4 w-4" /> {t.mentorEarnings.export}</Button>
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <Download className="h-4 w-4" /> {t.mentorEarnings.export}
+          </Button>
         </div>
         <Table>
           <TableHeader>
@@ -85,32 +136,56 @@ function EarningsPage() {
               <TableHead className="hidden md:table-cell">{t.mentorEarnings.service}</TableHead>
               <TableHead className="hidden sm:table-cell">{t.mentorEarnings.date}</TableHead>
               <TableHead className="text-end">{t.mentorEarnings.gross}</TableHead>
-              <TableHead className="hidden text-end sm:table-cell">{t.mentorEarnings.fee}</TableHead>
+              <TableHead className="hidden text-end sm:table-cell">
+                {t.mentorEarnings.fee}
+              </TableHead>
               <TableHead className="text-end">{t.mentorEarnings.net}</TableHead>
               <TableHead>{t.mentorEarnings.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                {rowsQuery.isLoading ? t.mentorEarnings.loading : t.mentorEarnings.empty}
-              </TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  {rowsQuery.isLoading ? t.mentorEarnings.loading : t.mentorEarnings.empty}
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="font-medium">{e.student}</TableCell>
                 <TableCell className="hidden md:table-cell">
                   <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                    {e.type === "zoom" ? <Video className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+                    {e.type === "zoom" ? (
+                      <Video className="h-4 w-4" />
+                    ) : (
+                      <MessageSquare className="h-4 w-4" />
+                    )}
                     {e.service}
                   </span>
                 </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{e.date}</TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                  {e.date}
+                </TableCell>
                 <TableCell className="text-end">${e.amount.toFixed(2)}</TableCell>
-                <TableCell className="hidden text-end text-muted-foreground sm:table-cell">-${e.fee.toFixed(2)}</TableCell>
+                <TableCell className="hidden text-end text-muted-foreground sm:table-cell">
+                  -${e.fee.toFixed(2)}
+                </TableCell>
                 <TableCell className="text-end font-semibold">${e.net.toFixed(2)}</TableCell>
                 <TableCell>
-                  <Badge className={e.status === "Paid" ? "bg-success text-primary-foreground" : "bg-chart-4 text-primary-foreground"}>{e.status === "Paid" ? t.mentorEarnings.statusPaid : e.status === "Pending" ? t.mentorEarnings.statusPending : e.status}</Badge>
+                  <Badge
+                    className={
+                      e.status === "Paid"
+                        ? "bg-success text-primary-foreground"
+                        : "bg-chart-4 text-primary-foreground"
+                    }
+                  >
+                    {e.status === "Paid"
+                      ? t.mentorEarnings.statusPaid
+                      : e.status === "Pending"
+                        ? t.mentorEarnings.statusPending
+                        : e.status}
+                  </Badge>
                 </TableCell>
               </TableRow>
             ))}

@@ -16,15 +16,42 @@ export const Route = createFileRoute("/login")({
   component: Login,
 });
 
-function GoogleButton({ label, onClick, busy }: { label: string; onClick: () => void; busy?: boolean }) {
+function GoogleButton({
+  label,
+  onClick,
+  busy,
+}: {
+  label: string;
+  onClick: () => void;
+  busy?: boolean;
+}) {
   const { t } = useI18n();
   return (
-    <Button type="button" variant="outline" size="lg" className="w-full gap-3" onClick={onClick} disabled={busy}>
+    <Button
+      type="button"
+      variant="outline"
+      size="lg"
+      className="w-full gap-3"
+      onClick={onClick}
+      disabled={busy}
+    >
       <svg className="h-5 w-5" viewBox="0 0 24 24">
-        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
-        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
-        <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z" />
-        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
+        <path
+          fill="#4285F4"
+          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"
+        />
       </svg>
       {busy ? t.loginPage.googleConnecting : label}
     </Button>
@@ -35,7 +62,13 @@ function Login() {
   const { t } = useI18n();
   const auth = useAuth();
   const navigate = useNavigate();
-  const params = useMemo(() => (typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search)), []);
+  const params = useMemo(
+    () =>
+      typeof window === "undefined"
+        ? new URLSearchParams()
+        : new URLSearchParams(window.location.search),
+    [],
+  );
   const isMobileAppEntry = params.get("talimi_app") === "1";
   const googleCode = params.get("google_code");
   const googleError = params.get("google_error");
@@ -83,7 +116,8 @@ function Login() {
   }, [auth, googleCode, navigate, t]);
 
   async function loginWithGoogle() {
-    setError(""); setGoogleBusy(true);
+    setError("");
+    setGoogleBusy(true);
     try {
       const result = await signInWithGoogle();
       if (result.kind === "signup") {
@@ -97,18 +131,23 @@ function Login() {
       navigate({ to: postLoginRoute(me.user, result.needs_onboarding), replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.loginPage.googleFailed);
-    } finally { setGoogleBusy(false); }
+    } finally {
+      setGoogleBusy(false);
+    }
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setError(""); setSubmitting(true);
+    setError("");
+    setSubmitting(true);
     try {
       const me = await auth.login(email.trim(), password);
       navigate({ to: postLoginRoute(me.user), replace: true });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : t.loginPage.failed);
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (isMobileAppEntry && (auth.loading || auth.isAuthenticated)) {
@@ -134,24 +173,50 @@ function Login() {
       <div className="space-y-5">
         <GoogleButton label={t.loginPage.googleLabel} onClick={loginWithGoogle} busy={googleBusy} />
         <div className="flex items-center gap-3 text-xs font-medium uppercase text-muted-foreground">
-          <span className="h-px flex-1 bg-border" /> {t.loginPage.or} <span className="h-px flex-1 bg-border" />
+          <span className="h-px flex-1 bg-border" /> {t.loginPage.or}{" "}
+          <span className="h-px flex-1 bg-border" />
         </div>
         <form className="space-y-4" onSubmit={submit}>
           <div className="space-y-2">
             <Label htmlFor="email">{t.loginPage.emailLabel}</Label>
-            <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t.loginPage.emailPlaceholder} className="h-11" />
+            <Input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={t.loginPage.emailPlaceholder}
+              className="h-11"
+            />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">{t.loginPage.passwordLabel}</Label>
-              <Link to="/forgot-password" className="text-xs text-muted-foreground hover:text-primary">
+              <Link
+                to="/forgot-password"
+                className="text-xs text-muted-foreground hover:text-primary"
+              >
                 {t.loginPage.forgot}
               </Link>
             </div>
-            <Input id="password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" className="h-11" />
+            <Input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+              className="h-11"
+            />
           </div>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button variant="hero" size="lg" className="w-full" disabled={submitting}>{submitting ? t.loginPage.submitting : t.nav.login}</Button>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button variant="hero" size="lg" className="w-full" disabled={submitting}>
+            {submitting ? t.loginPage.submitting : t.nav.login}
+          </Button>
         </form>
       </div>
     </AuthShell>

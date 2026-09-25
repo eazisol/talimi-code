@@ -6,18 +6,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
 import { cn } from "@/lib/utils";
 import {
-  GraduationCap, Briefcase, Upload, CheckCircle2, ArrowLeft, ArrowRight,
-  Phone, ShieldCheck, FileText, Wallet, Clock, BadgeCheck,
+  GraduationCap,
+  Briefcase,
+  Upload,
+  CheckCircle2,
+  ArrowLeft,
+  ArrowRight,
+  Phone,
+  ShieldCheck,
+  FileText,
+  Wallet,
+  Clock,
+  BadgeCheck,
 } from "lucide-react";
 import { apiRequest, ApiError, setAuthToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { completeGoogleSignup, fetchGoogleSignupPrefill, signInWithGoogle, type GoogleSignupPrefill } from "@/lib/google-api";
+import {
+  completeGoogleSignup,
+  fetchGoogleSignupPrefill,
+  signInWithGoogle,
+  type GoogleSignupPrefill,
+} from "@/lib/google-api";
 import { postLoginRoute } from "@/lib/auth-routes";
 import { useI18n } from "@/lib/i18n";
 import { useAppT } from "@/lib/i18n-app";
@@ -35,7 +54,8 @@ function GoogleButton({ onSignup }: { onSignup: (prefill: GoogleSignupPrefill) =
   const [error, setError] = useState("");
 
   async function start() {
-    setError(""); setBusy(true);
+    setError("");
+    setBusy(true);
     try {
       const result = await signInWithGoogle();
       if (result.kind === "signup") {
@@ -48,21 +68,46 @@ function GoogleButton({ onSignup }: { onSignup: (prefill: GoogleSignupPrefill) =
       navigate({ to: postLoginRoute(me.user, result.needs_onboarding), replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.signupPage.googleFailed);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <>
-    <Button type="button" variant="outline" size="lg" className="w-full gap-3" onClick={start} disabled={busy}>
-      <svg className="h-5 w-5" viewBox="0 0 24 24">
-        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
-        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
-        <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z" />
-        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
-      </svg>
-      {busy ? t.signupPage.googleConnecting : t.signupPage.googleLabel}
-    </Button>
-    {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        className="w-full gap-3"
+        onClick={start}
+        disabled={busy}
+      >
+        <svg className="h-5 w-5" viewBox="0 0 24 24">
+          <path
+            fill="#4285F4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"
+          />
+        </svg>
+        {busy ? t.signupPage.googleConnecting : t.signupPage.googleLabel}
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
     </>
   );
 }
@@ -160,7 +205,9 @@ function Signup() {
     window.history.replaceState(null, "", "/signup");
     fetchGoogleSignupPrefill(code)
       .then(adoptGooglePrefill)
-      .catch((cause) => setGoogleError(cause instanceof Error ? cause.message : t.signupPage.googleExpired));
+      .catch((cause) =>
+        setGoogleError(cause instanceof Error ? cause.message : t.signupPage.googleExpired),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -171,7 +218,10 @@ function Signup() {
   const [majorId, setMajorId] = useState("");
   const [year, setYear] = useState("");
 
-  const selectedCollege = useMemo(() => colleges.find((c) => c.id === collegeId), [colleges, collegeId]);
+  const selectedCollege = useMemo(
+    () => colleges.find((c) => c.id === collegeId),
+    [colleges, collegeId],
+  );
   const collegeMajors = useMemo(() => {
     if (!selectedCollege) return [] as typeof majors;
     const scoped = majors.filter((m) => selectedCollege.majorIds.includes(m.id));
@@ -180,7 +230,12 @@ function Signup() {
   }, [selectedCollege, majors]);
 
   // reset major if it no longer belongs to the selected list
-  if (majorId && selectedCollege && collegeMajors.length > 0 && !collegeMajors.some((m) => m.id === majorId)) {
+  if (
+    majorId &&
+    selectedCollege &&
+    collegeMajors.length > 0 &&
+    !collegeMajors.some((m) => m.id === majorId)
+  ) {
     setMajorId("");
   }
 
@@ -220,23 +275,37 @@ function Signup() {
       return completeGoogleSignup({ code: googleSignup.code, name, role, phone, locale: lang });
     }
     return apiRequest<{ token: string }>("/auth/register", {
-      method: "POST", auth: false, body: {
-        name, email: email.trim(), password, password_confirmation: password, role,
-        phone, locale: lang,
+      method: "POST",
+      auth: false,
+      body: {
+        name,
+        email: email.trim(),
+        password,
+        password_confirmation: password,
+        role,
+        phone,
+        locale: lang,
       },
     });
   }
 
   async function finishStudentSignup(event: React.FormEvent) {
     event.preventDefault();
-    setSubmitting(true); setSubmitError("");
+    setSubmitting(true);
+    setSubmitError("");
     try {
       const registered = await registerAccount("student");
       setAuthToken(registered.token);
-      await apiRequest("/auth/onboarding", { method: "POST", body: {
-        country, college_id: collegeId, major_id: majorId,
-        study_year: YEAR_OPTIONS.indexOf(year) + 1 || null, locale: lang,
-      } });
+      await apiRequest("/auth/onboarding", {
+        method: "POST",
+        body: {
+          country,
+          college_id: collegeId,
+          major_id: majorId,
+          study_year: YEAR_OPTIONS.indexOf(year) + 1 || null,
+          locale: lang,
+        },
+      });
       if (verify && studentIdFile) {
         const form = new FormData();
         form.append("proof", studentIdFile);
@@ -247,29 +316,45 @@ function Signup() {
       navigate({ to: "/dashboard", replace: true });
     } catch (cause) {
       setSubmitError(cause instanceof ApiError ? cause.message : t.signupPage.accountFailed);
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function finishProviderSignup(event: React.FormEvent) {
     event.preventDefault();
-    setSubmitting(true); setSubmitError("");
+    setSubmitting(true);
+    setSubmitError("");
     try {
       const registered = await registerAccount("mentor", phone.trim() || undefined);
       setAuthToken(registered.token);
-      await apiRequest("/auth/onboarding", { method: "POST", body: {
-        country, college_id: collegeId || null, major_id: majorId || null, locale: lang,
-      } });
-      await apiRequest("/mentor/profile", { method: "PUT", body: {
-        profession: expertise.split(",")[0]?.trim() || "Mentor",
-        field: expertise.trim() || null,
-        university: selectedCollege?.name ?? null,
-        college_id: collegeId ? Number(collegeId) : null,
-        major_id: majorId ? Number(majorId) : null,
-        degree: year || null,
-        tags: expertise.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 10),
-        chat_price: Number(pricing.chat) || 0,
-        zoom_price: Number(pricing.zoom) || 0,
-      } });
+      await apiRequest("/auth/onboarding", {
+        method: "POST",
+        body: {
+          country,
+          college_id: collegeId || null,
+          major_id: majorId || null,
+          locale: lang,
+        },
+      });
+      await apiRequest("/mentor/profile", {
+        method: "PUT",
+        body: {
+          profession: expertise.split(",")[0]?.trim() || "Mentor",
+          field: expertise.trim() || null,
+          university: selectedCollege?.name ?? null,
+          college_id: collegeId ? Number(collegeId) : null,
+          major_id: majorId ? Number(majorId) : null,
+          degree: year || null,
+          tags: expertise
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .slice(0, 10),
+          chat_price: Number(pricing.chat) || 0,
+          zoom_price: Number(pricing.zoom) || 0,
+        },
+      });
       if (docs.certificate) {
         const form = new FormData();
         form.append("certificate", docs.certificate);
@@ -280,14 +365,20 @@ function Signup() {
       next();
     } catch (cause) {
       setSubmitError(cause instanceof ApiError ? cause.message : t.signupPage.applicationFailed);
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   }
-
-
 
   return (
     <AuthShell
-      title={step === 1 ? t.signupPage.titleAccount : role === "provider" ? t.signupPage.titleProvider : t.signupPage.titleSetup}
+      title={
+        step === 1
+          ? t.signupPage.titleAccount
+          : role === "provider"
+            ? t.signupPage.titleProvider
+            : t.signupPage.titleSetup
+      }
       subtitle={
         step === 1 ? (
           <>
@@ -297,15 +388,23 @@ function Signup() {
             </Link>
           </>
         ) : (
-          <>{t.signupPage.stepCounter.replace("{step}", String(step)).replace("{total}", String(total))}</>
+          <>
+            {t.signupPage.stepCounter
+              .replace("{step}", String(step))
+              .replace("{total}", String(total))}
+          </>
         )
       }
       footer={
         <>
           {t.signupPage.termsPrefix}
-          <Link to="/terms" className="text-primary hover:underline">{t.signupPage.terms}</Link>
+          <Link to="/terms" className="text-primary hover:underline">
+            {t.signupPage.terms}
+          </Link>
           {t.signupPage.termsAnd}
-          <Link to="/privacy" className="text-primary hover:underline">{t.signupPage.privacy}</Link>
+          <Link to="/privacy" className="text-primary hover:underline">
+            {t.signupPage.privacy}
+          </Link>
           {t.signupPage.termsSuffix}
         </>
       }
@@ -330,9 +429,14 @@ function Signup() {
           ) : (
             <>
               <GoogleButton onSignup={adoptGooglePrefill} />
-              {googleError && <p role="alert" className="text-sm text-destructive">{googleError}</p>}
+              {googleError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {googleError}
+                </p>
+              )}
               <div className="flex items-center gap-3 text-xs font-medium uppercase text-muted-foreground">
-                <span className="h-px flex-1 bg-border" /> {t.loginPage.or} <span className="h-px flex-1 bg-border" />
+                <span className="h-px flex-1 bg-border" /> {t.loginPage.or}{" "}
+                <span className="h-px flex-1 bg-border" />
               </div>
             </>
           )}
@@ -346,22 +450,56 @@ function Signup() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="first">{t.signupPage.firstName}</Label>
-                <Input id="first" required className="h-11" value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Sara / שרה / سارة" />
+                <Input
+                  id="first"
+                  required
+                  className="h-11"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="Sara / שרה / سارة"
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="last">{t.signupPage.lastName}</Label>
-                <Input id="last" required className="h-11" value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Cohen / כהן / خان" />
+                <Input
+                  id="last"
+                  required
+                  className="h-11"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Cohen / כהן / خان"
+                />
               </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">{t.signupPage.emailLabel}</Label>
-              <Input id="email" type="email" required className="h-11" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.signupPage.emailPlaceholder} readOnly={!!googleSignup} aria-readonly={!!googleSignup} />
-              {googleSignup && <p className="text-xs text-muted-foreground">{t.signupPage.emailVerified}</p>}
+              <Input
+                id="email"
+                type="email"
+                required
+                className="h-11"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t.signupPage.emailPlaceholder}
+                readOnly={!!googleSignup}
+                aria-readonly={!!googleSignup}
+              />
+              {googleSignup && (
+                <p className="text-xs text-muted-foreground">{t.signupPage.emailVerified}</p>
+              )}
             </div>
             {!googleSignup && (
               <div className="space-y-2">
                 <Label htmlFor="password">{t.signupPage.passwordLabel}</Label>
-                <Input id="password" type="password" required className="h-11" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t.signupPage.passwordPlaceholder} />
+                <Input
+                  id="password"
+                  type="password"
+                  required
+                  className="h-11"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.signupPage.passwordPlaceholder}
+                />
               </div>
             )}
             <Button type="submit" variant="hero" size="lg" className="w-full gap-2">
@@ -385,8 +523,18 @@ function Signup() {
             <div className="grid grid-cols-2 gap-3">
               {(
                 [
-                  { value: "student", label: t.signupPage.roleStudent, desc: t.signupPage.roleStudentDesc, icon: GraduationCap },
-                  { value: "provider", label: t.signupPage.roleProvider, desc: t.signupPage.roleProviderDesc, icon: Briefcase },
+                  {
+                    value: "student",
+                    label: t.signupPage.roleStudent,
+                    desc: t.signupPage.roleStudentDesc,
+                    icon: GraduationCap,
+                  },
+                  {
+                    value: "provider",
+                    label: t.signupPage.roleProvider,
+                    desc: t.signupPage.roleProviderDesc,
+                    icon: Briefcase,
+                  },
                 ] as const
               ).map(({ value, label, desc, icon: Icon }) => (
                 <button
@@ -400,8 +548,20 @@ function Signup() {
                       : "border-border hover:border-primary/50",
                   )}
                 >
-                  <Icon className={cn("h-6 w-6", role === value ? "text-primary" : "text-muted-foreground")} />
-                  <p className={cn("text-sm font-semibold", role === value ? "text-primary" : "text-foreground")}>{label}</p>
+                  <Icon
+                    className={cn(
+                      "h-6 w-6",
+                      role === value ? "text-primary" : "text-muted-foreground",
+                    )}
+                  />
+                  <p
+                    className={cn(
+                      "text-sm font-semibold",
+                      role === value ? "text-primary" : "text-foreground",
+                    )}
+                  >
+                    {label}
+                  </p>
                   <p className="text-xs text-muted-foreground">{desc}</p>
                 </button>
               ))}
@@ -432,7 +592,9 @@ function Signup() {
               list="signup-countries"
             />
             <datalist id="signup-countries">
-              {uniqueCountries.map((c) => <option key={c} value={c} />)}
+              {uniqueCountries.map((c) => (
+                <option key={c} value={c} />
+              ))}
             </datalist>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -442,7 +604,11 @@ function Signup() {
                 id="college"
                 value={collegeId}
                 onChange={setCollegeId}
-                options={colleges.map((c) => ({ value: c.id, label: c.name, hint: c.country || undefined }))}
+                options={colleges.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  hint: c.country || undefined,
+                }))}
                 placeholder={t.signupPage.collegePlaceholder}
                 searchPlaceholder={t.signupPage.collegeSearch}
                 emptyText={t.signupPage.collegeEmpty}
@@ -456,16 +622,26 @@ function Signup() {
                 onChange={setMajorId}
                 disabled={!selectedCollege}
                 options={collegeMajors.map((m) => ({ value: m.id, label: m.name }))}
-                placeholder={selectedCollege ? t.signupPage.majorPlaceholder : t.signupPage.majorNeedsCollege}
+                placeholder={
+                  selectedCollege ? t.signupPage.majorPlaceholder : t.signupPage.majorNeedsCollege
+                }
                 searchPlaceholder={t.signupPage.majorSearch}
                 emptyText={t.signupPage.majorEmpty}
               />
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="year">{role === "provider" ? t.signupPage.degree : t.signupPage.studyYear}</Label>
+            <Label htmlFor="year">
+              {role === "provider" ? t.signupPage.degree : t.signupPage.studyYear}
+            </Label>
             {role === "provider" ? (
-              <Input id="year" className="h-11" value={year} onChange={(e) => setYear(e.target.value)} placeholder={t.signupPage.degreePlaceholder} />
+              <Input
+                id="year"
+                className="h-11"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                placeholder={t.signupPage.degreePlaceholder}
+              />
             ) : (
               <Select value={year} onValueChange={setYear}>
                 <SelectTrigger id="year" className="h-11">
@@ -473,7 +649,9 @@ function Signup() {
                 </SelectTrigger>
                 <SelectContent>
                   {YEAR_OPTIONS.map((y) => (
-                    <SelectItem key={y} value={y}>{y}</SelectItem>
+                    <SelectItem key={y} value={y}>
+                      {y}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -505,7 +683,9 @@ function Signup() {
               </div>
               {otpSent && (
                 <div className="space-y-2">
-                  <Label htmlFor="otp" className="text-xs">{t.signupPage.otpLabel}</Label>
+                  <Label htmlFor="otp" className="text-xs">
+                    {t.signupPage.otpLabel}
+                  </Label>
                   <Input
                     id="otp"
                     inputMode="numeric"
@@ -517,9 +697,7 @@ function Signup() {
                   />
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">
-                {t.signupPage.phoneNote}
-              </p>
+              <p className="text-xs text-muted-foreground">{t.signupPage.phoneNote}</p>
             </div>
           )}
 
@@ -529,10 +707,7 @@ function Signup() {
 
       {/* ---------- STEP 4 (Student): Verify student ---------- */}
       {step === 4 && role === "student" && (
-        <form
-          className="space-y-5"
-          onSubmit={finishStudentSignup}
-        >
+        <form className="space-y-5" onSubmit={finishStudentSignup}>
           <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
             <div className="flex items-start gap-3">
               <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -577,14 +752,22 @@ function Signup() {
                 className="hidden"
                 onChange={(e) => setStudentIdFile(e.target.files?.[0] ?? null)}
               />
-              <p className="text-xs text-muted-foreground">
-                {t.signupPage.proofPaymentNote}
-              </p>
+              <p className="text-xs text-muted-foreground">{t.signupPage.proofPaymentNote}</p>
             </div>
           )}
 
-          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
-          <StepFooter onBack={back} disabled={submitting || (verify && !studentIdFile)} submitLabel={submitting ? t.signupPage.creatingAccount : t.signupPage.createStudentAccount} />
+          {submitError && (
+            <p role="alert" className="text-sm text-destructive">
+              {submitError}
+            </p>
+          )}
+          <StepFooter
+            onBack={back}
+            disabled={submitting || (verify && !studentIdFile)}
+            submitLabel={
+              submitting ? t.signupPage.creatingAccount : t.signupPage.createStudentAccount
+            }
+          />
         </form>
       )}
 
@@ -632,9 +815,7 @@ function Signup() {
               />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {t.signupPage.pricingNote}
-          </p>
+          <p className="text-xs text-muted-foreground">{t.signupPage.pricingNote}</p>
           <StepFooter onBack={back} />
         </form>
       )}
@@ -648,9 +829,7 @@ function Signup() {
             next();
           }}
         >
-          <p className="text-sm text-muted-foreground">
-            {t.signupPage.docsIntro}
-          </p>
+          <p className="text-sm text-muted-foreground">{t.signupPage.docsIntro}</p>
           {(
             [
               { key: "certificate", ...t.signupPage.docs.certificate, required: true },
@@ -661,7 +840,10 @@ function Signup() {
           ).map(({ key, label, upload, required }) => (
             <div key={key} className="space-y-2">
               <Label htmlFor={key}>
-                {label} {!required && <span className="text-xs text-muted-foreground">{t.signupPage.optional}</span>}
+                {label}{" "}
+                {!required && (
+                  <span className="text-xs text-muted-foreground">{t.signupPage.optional}</span>
+                )}
               </Label>
               <label
                 htmlFor={key}
@@ -700,20 +882,25 @@ function Signup() {
               <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
               <div>
                 <p className="font-semibold">{t.signupPage.payoutTitle}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t.signupPage.payoutBody}
-                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{t.signupPage.payoutBody}</p>
               </div>
             </div>
             <Button type="button" variant="outline" size="sm" className="mt-3" disabled>
               {t.signupPage.payoutButton}
             </Button>
           </div>
-          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
-          <StepFooter onBack={back} disabled={submitting} submitLabel={submitting ? t.signupPage.submitting : t.signupPage.submitApplication} />
+          {submitError && (
+            <p role="alert" className="text-sm text-destructive">
+              {submitError}
+            </p>
+          )}
+          <StepFooter
+            onBack={back}
+            disabled={submitting}
+            submitLabel={submitting ? t.signupPage.submitting : t.signupPage.submitApplication}
+          />
         </form>
       )}
-
 
       {/* ---------- STEP 7 (Provider): Pending review ---------- */}
       {step === 7 && role === "provider" && (
@@ -725,15 +912,25 @@ function Signup() {
             <h2 className="font-display text-xl font-bold">{t.signupPage.reviewTitle}</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               {t.signupPage.reviewBodyBefore}
-              <span className="font-semibold text-foreground">{email || t.signupPage.reviewFallbackEmail}</span>
+              <span className="font-semibold text-foreground">
+                {email || t.signupPage.reviewFallbackEmail}
+              </span>
               {t.signupPage.reviewBodyAfter}
             </p>
           </div>
           <div className="grid gap-2 rounded-lg border border-border bg-secondary/40 p-4 text-start text-sm text-muted-foreground">
-            <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /> {t.signupPage.reviewDocs}</div>
-            <div className="flex items-center gap-2"><FileText className="h-4 w-4 text-primary" /> {t.signupPage.reviewQueued}</div>
-            <div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-primary" /> {t.signupPage.reviewNotified}</div>
-            <div className="flex items-center gap-2"><Wallet className="h-4 w-4 text-primary" /> {appT.providerStatus.signupPlanNote}</div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" /> {t.signupPage.reviewDocs}
+            </div>
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-primary" /> {t.signupPage.reviewQueued}
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-primary" /> {t.signupPage.reviewNotified}
+            </div>
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-primary" /> {appT.providerStatus.signupPlanNote}
+            </div>
           </div>
           <Button asChild variant="hero" size="lg" className="w-full">
             <Link to="/">{t.authShell.backHome}</Link>

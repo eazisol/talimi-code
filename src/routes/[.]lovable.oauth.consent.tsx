@@ -56,7 +56,10 @@ function Consent() {
       setError(error.message);
       return;
     }
-    const target = data && "redirect_url" in data && typeof data.redirect_url === "string" ? data.redirect_url : undefined;
+    const target =
+      data && "redirect_url" in data && typeof data.redirect_url === "string"
+        ? data.redirect_url
+        : undefined;
     if (!target) {
       setBusy(false);
       setError("No redirect returned by the authorization server.");
@@ -72,24 +75,30 @@ function Consent() {
           Connect {client?.name ?? "an app"} to Talimi
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {client?.name ?? "The client"} will be able to call Talimi&apos;s enabled tools
-          while you are signed in.
+          {client?.name ?? "The client"} will be able to call Talimi&apos;s enabled tools while you
+          are signed in.
         </p>
 
         {redirectUri && (
-          <p className="mt-4 text-xs text-muted-foreground">
-            Redirect URI: {redirectUri}
-          </p>
+          <p className="mt-4 text-xs text-muted-foreground">Redirect URI: {redirectUri}</p>
         )}
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p
+            role="alert"
+            className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
             {error}
           </p>
         )}
 
         <div className="mt-6 flex gap-3">
-          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => void decide(false)}>
+          <Button
+            variant="outline"
+            className="flex-1"
+            disabled={busy}
+            onClick={() => void decide(false)}
+          >
             Cancel
           </Button>
           <Button className="flex-1" disabled={busy} onClick={() => void decide(true)}>

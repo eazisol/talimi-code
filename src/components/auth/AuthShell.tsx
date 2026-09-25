@@ -35,9 +35,7 @@ export function AuthShell({
           <h2 className="font-display text-4xl font-extrabold leading-tight text-primary-foreground">
             {t.authShell.headline}
           </h2>
-          <p className="mt-4 text-primary-foreground/85">
-            {t.authShell.subtitle}
-          </p>
+          <p className="mt-4 text-primary-foreground/85">{t.authShell.subtitle}</p>
           <div className="mt-10 space-y-4">
             {features.map((f) => (
               <div key={f.text} className="flex items-center gap-3 text-primary-foreground/90">

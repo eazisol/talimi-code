@@ -26,7 +26,9 @@ export const NOTIFICATIONS_CHANGED_EVENT = "talimi:notifications:changed";
 
 function emitNotificationsChanged(detail: NotificationChangedDetail) {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent<NotificationChangedDetail>(NOTIFICATIONS_CHANGED_EVENT, { detail }));
+  window.dispatchEvent(
+    new CustomEvent<NotificationChangedDetail>(NOTIFICATIONS_CHANGED_EVENT, { detail }),
+  );
 }
 
 export const notificationsApi = {
@@ -39,12 +41,20 @@ export const notificationsApi = {
   },
   unreadCount: () => apiRequest<{ unread_count: number }>("/notifications/unread-count"),
   markRead: async (id: number) => {
-    const result = await apiRequest<{ notification: AppNotificationDto; unread_count: number }>(`/notifications/${id}/read`, { method: "POST" });
-    emitNotificationsChanged({ unread_count: result.unread_count, notification: result.notification });
+    const result = await apiRequest<{ notification: AppNotificationDto; unread_count: number }>(
+      `/notifications/${id}/read`,
+      { method: "POST" },
+    );
+    emitNotificationsChanged({
+      unread_count: result.unread_count,
+      notification: result.notification,
+    });
     return result;
   },
   markAllRead: async () => {
-    const result = await apiRequest<{ unread_count: number }>("/notifications/read-all", { method: "POST" });
+    const result = await apiRequest<{ unread_count: number }>("/notifications/read-all", {
+      method: "POST",
+    });
     emitNotificationsChanged({ unread_count: result.unread_count });
     return result;
   },

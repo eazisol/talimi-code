@@ -8,11 +8,33 @@ import { errorMessage } from "@/lib/api";
 import { studyApi, type DueCardDto, type StudyStatsDto } from "@/lib/sessions-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 
-const GRADES = (t: AppDict): { grade: 0 | 3 | 4 | 5; label: string; hint: string; className: string }[] => [
-  { grade: 0, label: t.reviewSession.again, hint: t.reviewSession.againHint, className: "border-destructive/50 text-destructive" },
-  { grade: 3, label: t.reviewSession.hard, hint: t.reviewSession.hardHint, className: "border-chart-4/60 text-chart-4" },
-  { grade: 4, label: t.reviewSession.good, hint: t.reviewSession.goodHint, className: "border-chart-1/60 text-chart-1" },
-  { grade: 5, label: t.reviewSession.easy, hint: t.reviewSession.easyHint, className: "border-success/60 text-success" },
+const GRADES = (
+  t: AppDict,
+): { grade: 0 | 3 | 4 | 5; label: string; hint: string; className: string }[] => [
+  {
+    grade: 0,
+    label: t.reviewSession.again,
+    hint: t.reviewSession.againHint,
+    className: "border-destructive/50 text-destructive",
+  },
+  {
+    grade: 3,
+    label: t.reviewSession.hard,
+    hint: t.reviewSession.hardHint,
+    className: "border-chart-4/60 text-chart-4",
+  },
+  {
+    grade: 4,
+    label: t.reviewSession.good,
+    hint: t.reviewSession.goodHint,
+    className: "border-chart-1/60 text-chart-1",
+  },
+  {
+    grade: 5,
+    label: t.reviewSession.easy,
+    hint: t.reviewSession.easyHint,
+    className: "border-success/60 text-success",
+  },
 ];
 
 export function ReviewSession({ deckId }: { deckId?: string | number }) {
@@ -44,7 +66,9 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
     }
   }
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [deckId]);
+  useEffect(() => {
+    void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [deckId]);
 
   const card = cards[index];
 
@@ -53,7 +77,11 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
     setSaving(true);
     try {
       await studyApi.review(card.id, value);
-      setStats((prev) => prev ? { ...prev, due: Math.max(0, prev.due - 1), reviewed_today: prev.reviewed_today + 1 } : prev);
+      setStats((prev) =>
+        prev
+          ? { ...prev, due: Math.max(0, prev.due - 1), reviewed_today: prev.reviewed_today + 1 }
+          : prev,
+      );
       setFlipped(false);
       setIndex((i) => i + 1);
     } catch (cause) {
@@ -63,8 +91,14 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
     }
   }
 
-  if (loading) return <div className="grid place-items-center py-16 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-  if (error) return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
+  if (loading)
+    return (
+      <div className="grid place-items-center py-16 text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  if (error)
+    return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
 
   return (
     <div className="mx-auto max-w-xl">
@@ -91,13 +125,20 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
             className="grid min-h-64 w-full place-items-center rounded-lg border border-border bg-card p-8 text-center shadow-card"
           >
             <div>
-              <Badge variant="secondary">{flipped ? t.reviewSession.answer : t.reviewSession.question}</Badge>
+              <Badge variant="secondary">
+                {flipped ? t.reviewSession.answer : t.reviewSession.question}
+              </Badge>
               <p className="mt-4 text-xl font-bold">{flipped ? card.back : card.front}</p>
               <p className="mt-4 text-xs text-muted-foreground">{t.reviewSession.tapToFlip}</p>
             </div>
           </button>
           <p className="mt-3 text-center text-xs text-muted-foreground">
-            {fill(t.reviewSession.progress, { index: index + 1, total: cards.length, reps: card.repetitions, days: card.interval_days })}
+            {fill(t.reviewSession.progress, {
+              index: index + 1,
+              total: cards.length,
+              reps: card.repetitions,
+              days: card.interval_days,
+            })}
           </p>
           <div className="mt-5 grid grid-cols-4 gap-2">
             {GRADES(t).map((g) => (
@@ -113,7 +154,11 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
               </Button>
             ))}
           </div>
-          {!flipped && <p className="mt-2 text-center text-xs text-muted-foreground">{t.reviewSession.flipHint}</p>}
+          {!flipped && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              {t.reviewSession.flipHint}
+            </p>
+          )}
         </>
       ) : (
         <Card className="border-dashed p-10 text-center">

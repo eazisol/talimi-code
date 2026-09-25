@@ -6,10 +6,19 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { Search } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
@@ -23,9 +32,15 @@ export const Route = createFileRoute("/admin/summaries/")({
   head: () => ({
     meta: [
       { title: "Summaries — Admin — Talimi" },
-      { name: "description", content: "Review student summaries: filter by field and status, search and moderate." },
+      {
+        name: "description",
+        content: "Review student summaries: filter by field and status, search and moderate.",
+      },
       { property: "og:title", content: "Summaries — Admin — Talimi" },
-      { property: "og:description", content: "Review student summaries: filter by field and status, search and moderate." },
+      {
+        property: "og:description",
+        content: "Review student summaries: filter by field and status, search and moderate.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -41,10 +56,13 @@ const statusColor: Record<string, string> = {
 
 /** Status values stay English in data; only the rendered label changes. */
 const statusLabel = (t: AppDict, status: string) =>
-  status === "Published" ? t.adminSummaries.statusPublished
-  : status === "Draft" ? t.adminSummaries.statusDraft
-  : status === "Flagged" ? t.adminSummaries.statusFlagged
-  : status;
+  status === "Published"
+    ? t.adminSummaries.statusPublished
+    : status === "Draft"
+      ? t.adminSummaries.statusDraft
+      : status === "Flagged"
+        ? t.adminSummaries.statusFlagged
+        : status;
 
 function SummariesAdmin() {
   const { t } = useAppT();
@@ -54,24 +72,41 @@ function SummariesAdmin() {
   const [field, setField] = useState("all");
   const [status, setStatus] = useState("all");
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["admin", "summaries"], queryFn: fetchAdminSummaries });
-  const summaries = data ?? [];
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "summaries"],
+    queryFn: fetchAdminSummaries,
+  });
   const remove = useMutation({
     mutationFn: (id: number) => deleteAdminSummary(id),
-    onSuccess: () => { toast.success(ts.deleted); qc.invalidateQueries({ queryKey: ["admin", "summaries"] }); },
+    onSuccess: () => {
+      toast.success(ts.deleted);
+      qc.invalidateQueries({ queryKey: ["admin", "summaries"] });
+    },
     onError: (e) => toast.error(errorMessage(e, ts.deleteError)),
   });
 
-  const fields = useMemo(() => Array.from(new Set(summaries.map((s) => s.field))), [summaries]);
+  const fields = useMemo(() => {
+    const list = data ?? [];
+    return Array.from(new Set(list.map((s) => s.field)));
+  }, [data]);
   const rows = useMemo(() => {
+    const list = data ?? [];
     const q = search.trim().toLowerCase();
-    return summaries.filter((s) => {
-      if (q && !(s.title.toLowerCase().includes(q) || s.student.toLowerCase().includes(q) || s.course.toLowerCase().includes(q))) return false;
+    return list.filter((s) => {
+      if (
+        q &&
+        !(
+          s.title.toLowerCase().includes(q) ||
+          s.student.toLowerCase().includes(q) ||
+          s.course.toLowerCase().includes(q)
+        )
+      )
+        return false;
       if (field !== "all" && s.field !== field) return false;
       if (status !== "all" && s.status !== status) return false;
       return true;
     });
-  }, [summaries, search, field, status]);
+  }, [data, search, field, status]);
 
   const openSummary = (id: string | number) => {
     id = String(id);
@@ -84,17 +119,30 @@ function SummariesAdmin() {
         <div className="grid gap-3 md:grid-cols-4">
           <div className="relative md:col-span-2">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder={ts.searchPlaceholder} className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              placeholder={ts.searchPlaceholder}
+              className="ps-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           <Select value={field} onValueChange={setField}>
-            <SelectTrigger><SelectValue placeholder={ts.fieldPlaceholder} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={ts.fieldPlaceholder} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{ts.allFields}</SelectItem>
-              {fields.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+              {fields.map((f) => (
+                <SelectItem key={f} value={f}>
+                  {f}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger><SelectValue placeholder={ts.statusPlaceholder} /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={ts.statusPlaceholder} />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{ts.allStatuses}</SelectItem>
               <SelectItem value="Published">{ts.statusPublished}</SelectItem>
@@ -106,7 +154,9 @@ function SummariesAdmin() {
       </Card>
 
       <Card className="border-border/70 shadow-soft">
-        <div className="border-b border-border/70 px-5 py-3"><h3 className="font-bold">{fill(ts.summariesCount, { count: rows.length })}</h3></div>
+        <div className="border-b border-border/70 px-5 py-3">
+          <h3 className="font-bold">{fill(ts.summariesCount, { count: rows.length })}</h3>
+        </div>
         <Table>
           <TableHeader>
             <TableRow>
@@ -134,9 +184,15 @@ function SummariesAdmin() {
                 </TableCell>
                 <TableCell className="hidden text-sm md:table-cell">{s.student}</TableCell>
                 <TableCell className="hidden text-sm sm:table-cell">{s.course}</TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{s.words.toLocaleString()}</TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{s.date}</TableCell>
-                <TableCell><Badge className={statusColor[s.status]}>{statusLabel(t, s.status)}</Badge></TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                  {s.words.toLocaleString()}
+                </TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                  {s.date}
+                </TableCell>
+                <TableCell>
+                  <Badge className={statusColor[s.status]}>{statusLabel(t, s.status)}</Badge>
+                </TableCell>
                 <TableCell className="text-end">
                   <AdminActionsMenu
                     onView={() => openSummary(s.id)}
@@ -147,7 +203,11 @@ function SummariesAdmin() {
               </TableRow>
             ))}
             {rows.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{isLoading ? ts.loading : ts.noSummaries}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  {isLoading ? ts.loading : ts.noSummaries}
+                </TableCell>
+              </TableRow>
             )}
           </TableBody>
         </Table>

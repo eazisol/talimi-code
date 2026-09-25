@@ -45,7 +45,13 @@ const testimonialMeta = [
 const planMeta = [
   { price: "$0", periodKey: "forever" as const, variant: "outline" as const, featured: false },
   { price: "$25", periodKey: "perMonth" as const, variant: "hero" as const, featured: true },
-  { price: "$50", periodKey: "perMonth" as const, variant: "outline" as const, featured: false, extraPeriod: "perSession" as const },
+  {
+    price: "$50",
+    periodKey: "perMonth" as const,
+    variant: "outline" as const,
+    featured: false,
+    extraPeriod: "perSession" as const,
+  },
 ];
 const universities = ["MIT", "Stanford", "Oxford", "Tel Aviv University", "Harvard", "ETH Zürich"];
 
@@ -64,8 +70,8 @@ function Home() {
               <Sparkles className="h-4 w-4" /> {t.hero.badge}
             </span>
             <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
-              {t.hero.titleA}{" "}
-              <span className="text-gradient-brand">{t.hero.titleHighlight}</span> {t.hero.titleB}
+              {t.hero.titleA} <span className="text-gradient-brand">{t.hero.titleHighlight}</span>{" "}
+              {t.hero.titleB}
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
               {t.hero.subtitle}
@@ -106,7 +112,9 @@ function Home() {
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-lg font-semibold text-muted-foreground/60">
             {universities.map((u) => (
-              <span key={u} className="font-display">{u}</span>
+              <span key={u} className="font-display">
+                {u}
+              </span>
             ))}
           </div>
         </div>
@@ -116,7 +124,9 @@ function Home() {
       <section className="py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.features.tag}</span>
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+              {t.features.tag}
+            </span>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.features.title}</h2>
             <p className="mt-4 text-muted-foreground">{t.features.subtitle}</p>
           </div>
@@ -124,7 +134,10 @@ function Home() {
             {t.features.items.map((f, i) => {
               const Icon = featureIcons[i];
               return (
-                <Card key={f.title} className="group border-border/70 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card">
+                <Card
+                  key={f.title}
+                  className="group border-border/70 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
+                >
                   <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-brand text-primary-foreground shadow-soft">
                     <Icon className="h-6 w-6" />
                   </div>
@@ -141,14 +154,19 @@ function Home() {
       <section className="bg-secondary/40 py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.steps.tag}</span>
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+              {t.steps.tag}
+            </span>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.steps.title}</h2>
           </div>
           <div className="mt-14 grid gap-5 md:grid-cols-3 lg:grid-cols-5">
             {t.steps.items.map((s, i) => {
               const Icon = stepIcons[i];
               return (
-                <Card key={s.title} className="relative border-border/70 bg-background p-6 shadow-soft">
+                <Card
+                  key={s.title}
+                  className="relative border-border/70 bg-background p-6 shadow-soft"
+                >
                   <span className="font-display text-3xl font-extrabold text-primary/20">
                     {String(i + 1).padStart(2, "0")}
                   </span>
@@ -167,7 +185,9 @@ function Home() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-2">
             <div>
-              <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.benefits.tag}</span>
+              <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+                {t.benefits.tag}
+              </span>
               <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.benefits.title}</h2>
               <p className="mt-4 text-muted-foreground">{t.benefits.subtitle}</p>
               <div className="mt-8 space-y-5">
@@ -205,7 +225,9 @@ function Home() {
       <section className="bg-secondary/40 py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.testimonials.tag}</span>
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+              {t.testimonials.tag}
+            </span>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.testimonials.title}</h2>
           </div>
           <div className="mt-14 grid gap-5 md:grid-cols-3">
@@ -239,7 +261,9 @@ function Home() {
       <section className="py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.pricing.tag}</span>
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+              {t.pricing.tag}
+            </span>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.pricing.title}</h2>
             <p className="mt-4 text-muted-foreground">{t.pricing.subtitle}</p>
           </div>
@@ -260,9 +284,13 @@ function Home() {
                   <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
                   <div className="mt-4 flex flex-wrap items-end gap-x-1 gap-y-0">
                     <span className="font-display text-4xl font-extrabold">{meta.price}</span>
-                    <span className="mb-1 text-sm text-muted-foreground">{t.pricing[meta.periodKey]}</span>
+                    <span className="mb-1 text-sm text-muted-foreground">
+                      {t.pricing[meta.periodKey]}
+                    </span>
                     {meta.extraPeriod && (
-                      <span className="mb-1 block w-full text-sm text-muted-foreground">{t.pricing[meta.extraPeriod]}</span>
+                      <span className="mb-1 block w-full text-sm text-muted-foreground">
+                        {t.pricing[meta.extraPeriod]}
+                      </span>
                     )}
                   </div>
                   {i === 1 && (
@@ -294,13 +322,17 @@ function Home() {
       <section className="bg-secondary/40 py-20 sm:py-28">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">{t.faq.tag}</span>
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
+              {t.faq.tag}
+            </span>
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.faq.title}</h2>
           </div>
           <Accordion type="single" collapsible className="mt-10">
             {t.faq.items.map((f, i) => (
               <AccordionItem key={i} value={`item-${i}`} className="border-border">
-                <AccordionTrigger className="text-start text-base font-semibold">{f.q}</AccordionTrigger>
+                <AccordionTrigger className="text-start text-base font-semibold">
+                  {f.q}
+                </AccordionTrigger>
                 <AccordionContent className="text-muted-foreground">{f.a}</AccordionContent>
               </AccordionItem>
             ))}
@@ -322,7 +354,11 @@ function Home() {
               {t.cta.title}
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-primary-foreground/85">{t.cta.subtitle}</p>
-            <Button asChild size="xl" className="mt-8 bg-background text-primary hover:bg-background/90">
+            <Button
+              asChild
+              size="xl"
+              className="mt-8 bg-background text-primary hover:bg-background/90"
+            >
               <Link to="/signup">
                 {t.cta.button} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
               </Link>

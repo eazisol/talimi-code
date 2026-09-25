@@ -11,18 +11,32 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { ChevronDown, ChevronUp, CornerDownRight, Plus, Bot } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { chatbotIcon, CHATBOT_ICON_NAMES } from "@/lib/chatbot-icons";
 import {
-  createChatbotOption, deleteChatbotOption, fetchAdminChatbot, reorderChatbotOptions,
-  updateChatbotGreeting, updateChatbotOption,
-  type AdminChatbotOption, type Translations,
+  createChatbotOption,
+  deleteChatbotOption,
+  fetchAdminChatbot,
+  reorderChatbotOptions,
+  updateChatbotGreeting,
+  updateChatbotOption,
+  type AdminChatbotOption,
+  type Translations,
 } from "@/lib/chatbot-api";
 import { errorMessage } from "@/lib/api";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
@@ -33,7 +47,11 @@ export const Route = createFileRoute("/admin/chatbot")({
   head: () => ({
     meta: [
       { title: "Assistant bot — Admin — Talimi" },
-      { name: "description", content: "Manage the Talimi Assistant option tree and greetings in English, Arabic and Hebrew." },
+      {
+        name: "description",
+        content:
+          "Manage the Talimi Assistant option tree and greetings in English, Arabic and Hebrew.",
+      },
     ],
   }),
   component: ChatbotAdmin,
@@ -59,7 +77,13 @@ type Draft = {
 };
 
 const emptyDraft = (role: AppRole, parentId: string | null): Draft => ({
-  parentId, role, label: {}, hint: {}, icon: "Bot", route: "", isActive: true,
+  parentId,
+  role,
+  label: {},
+  hint: {},
+  icon: "Bot",
+  route: "",
+  isActive: true,
 });
 
 const draftFrom = (option: AdminChatbotOption): Draft => ({
@@ -107,13 +131,20 @@ function ChatbotAdmin() {
       };
       return values.id ? updateChatbotOption(values.id, input) : createChatbotOption(input);
     },
-    onSuccess: () => { toast.success(t.adminChatbot.optionSaved); setDraft(null); invalidate(); },
+    onSuccess: () => {
+      toast.success(t.adminChatbot.optionSaved);
+      setDraft(null);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminChatbot.optionSaveError)),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteChatbotOption(id),
-    onSuccess: () => { toast.success(t.adminChatbot.optionDeleted); invalidate(); },
+    onSuccess: () => {
+      toast.success(t.adminChatbot.optionDeleted);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, t.adminChatbot.optionDeleteError)),
   });
 
@@ -145,9 +176,7 @@ function ChatbotAdmin() {
     <AppShell title={t.adminChatbot.pageTitle} role="admin" activeLabel="Assistant bot">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {isLoading
-            ? t.adminChatbot.loading
-            : t.adminChatbot.intro}
+          {isLoading ? t.adminChatbot.loading : t.adminChatbot.intro}
         </p>
         <Button variant="hero" className="gap-2" onClick={() => setDraft(emptyDraft(role, null))}>
           <Plus className="h-4 w-4" /> {t.adminChatbot.addOption}
@@ -162,7 +191,9 @@ function ChatbotAdmin() {
         <Tabs value={role} onValueChange={(v) => setRole(v as AppRole)}>
           <TabsList>
             {ROLE_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>
+              <TabsTrigger key={tab.value} value={tab.value}>
+                {tab.label}
+              </TabsTrigger>
             ))}
           </TabsList>
 
@@ -209,11 +240,11 @@ function ChatbotAdmin() {
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{draft?.id ? t.adminChatbot.editOption : t.adminChatbot.addOption}</DialogTitle>
+            <DialogTitle>
+              {draft?.id ? t.adminChatbot.editOption : t.adminChatbot.addOption}
+            </DialogTitle>
             <DialogDescription>
-              {draft?.parentId
-                ? t.adminChatbot.childBody
-                : t.adminChatbot.rootBody}
+              {draft?.parentId ? t.adminChatbot.childBody : t.adminChatbot.rootBody}
             </DialogDescription>
           </DialogHeader>
 
@@ -231,14 +262,18 @@ function ChatbotAdmin() {
                   <TabsContent key={lang.code} value={lang.code} className="mt-4 space-y-3">
                     <div className="space-y-2">
                       <Label htmlFor={`label-${lang.code}`}>
-                        {t.adminChatbot.label} {lang.code === "en" && <span className="text-destructive">*</span>}
+                        {t.adminChatbot.label}{" "}
+                        {lang.code === "en" && <span className="text-destructive">*</span>}
                       </Label>
                       <Input
                         id={`label-${lang.code}`}
                         dir={dirOf(lang.code)}
                         value={draft.label[lang.code] ?? ""}
                         onChange={(e) =>
-                          setDraft({ ...draft, label: { ...draft.label, [lang.code]: e.target.value } })
+                          setDraft({
+                            ...draft,
+                            label: { ...draft.label, [lang.code]: e.target.value },
+                          })
                         }
                         placeholder={t.adminChatbot.labelPlaceholder}
                       />
@@ -250,7 +285,10 @@ function ChatbotAdmin() {
                         dir={dirOf(lang.code)}
                         value={draft.hint[lang.code] ?? ""}
                         onChange={(e) =>
-                          setDraft({ ...draft, hint: { ...draft.hint, [lang.code]: e.target.value } })
+                          setDraft({
+                            ...draft,
+                            hint: { ...draft.hint, [lang.code]: e.target.value },
+                          })
                         }
                         placeholder={t.adminChatbot.hintPlaceholder}
                       />
@@ -263,7 +301,9 @@ function ChatbotAdmin() {
                 <div className="space-y-2">
                   <Label>{t.adminChatbot.icon}</Label>
                   <Select value={draft.icon} onValueChange={(icon) => setDraft({ ...draft, icon })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent className="max-h-64">
                       {CHATBOT_ICON_NAMES.map((name) => {
                         const Icon = chatbotIcon(name);
@@ -286,9 +326,7 @@ function ChatbotAdmin() {
                     onChange={(e) => setDraft({ ...draft, route: e.target.value })}
                     placeholder="/summaries"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {t.adminChatbot.routeHelp}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t.adminChatbot.routeHelp}</p>
                 </div>
               </div>
 
@@ -306,7 +344,9 @@ function ChatbotAdmin() {
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDraft(null)}>{t.adminChatbot.cancel}</Button>
+            <Button variant="outline" onClick={() => setDraft(null)}>
+              {t.adminChatbot.cancel}
+            </Button>
             <Button variant="hero" onClick={submit} disabled={save.isPending}>
               {save.isPending ? t.adminChatbot.saving : t.adminChatbot.saveOption}
             </Button>
@@ -320,7 +360,10 @@ function ChatbotAdmin() {
 /* ------------------------------ Greeting card ----------------------------- */
 
 function GreetingCard({
-  role, title, body, onSaved,
+  role,
+  title,
+  body,
+  onSaved,
 }: {
   role: AppRole;
   title: Translations;
@@ -361,14 +404,17 @@ function GreetingCard({
       <Tabs defaultValue="en">
         <TabsList className="w-full">
           {LANGUAGES.map((lang) => (
-            <TabsTrigger key={lang.code} value={lang.code} className="flex-1">{lang.native}</TabsTrigger>
+            <TabsTrigger key={lang.code} value={lang.code} className="flex-1">
+              {lang.native}
+            </TabsTrigger>
           ))}
         </TabsList>
         {LANGUAGES.map((lang) => (
           <TabsContent key={lang.code} value={lang.code} className="mt-4 space-y-3">
             <div className="space-y-2">
               <Label htmlFor={`greet-title-${role}-${lang.code}`}>
-                {t.adminChatbot.title} {lang.code === "en" && <span className="text-destructive">*</span>}
+                {t.adminChatbot.title}{" "}
+                {lang.code === "en" && <span className="text-destructive">*</span>}
               </Label>
               <Input
                 id={`greet-title-${role}-${lang.code}`}
@@ -413,7 +459,14 @@ function GreetingCard({
 /* ------------------------------- Option card ------------------------------ */
 
 function OptionCard({
-  option, index, siblings, depth = 0, onMove, onEdit, onAddChild, onDelete,
+  option,
+  index,
+  siblings,
+  depth = 0,
+  onMove,
+  onEdit,
+  onAddChild,
+  onDelete,
 }: {
   option: AdminChatbotOption;
   index: number;
@@ -432,14 +485,22 @@ function OptionCard({
     <div className="flex items-center gap-3">
       <div className="flex flex-col">
         <Button
-          variant="ghost" size="icon" className="h-6 w-6" aria-label={t.adminChatbot.moveUp}
-          disabled={index === 0} onClick={() => onMove(siblings, index, -1)}
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6"
+          aria-label={t.adminChatbot.moveUp}
+          disabled={index === 0}
+          onClick={() => onMove(siblings, index, -1)}
         >
           <ChevronUp className="h-4 w-4" />
         </Button>
         <Button
-          variant="ghost" size="icon" className="h-6 w-6" aria-label={t.adminChatbot.moveDown}
-          disabled={index === siblings.length - 1} onClick={() => onMove(siblings, index, 1)}
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6"
+          aria-label={t.adminChatbot.moveDown}
+          disabled={index === siblings.length - 1}
+          onClick={() => onMove(siblings, index, 1)}
         >
           <ChevronDown className="h-4 w-4" />
         </Button>
@@ -453,25 +514,28 @@ function OptionCard({
         <div className="flex flex-wrap items-center gap-2">
           <p className="truncate font-medium">{option.label.en || t.adminChatbot.untitled}</p>
           {!option.isActive && <Badge variant="secondary">{t.adminChatbot.hidden}</Badge>}
-          {option.route
-            ? <Badge variant="outline" className="font-mono text-[11px]">{option.route}</Badge>
-            : <Badge variant="outline">{t.adminChatbot.menu}</Badge>}
+          {option.route ? (
+            <Badge variant="outline" className="font-mono text-[11px]">
+              {option.route}
+            </Badge>
+          ) : (
+            <Badge variant="outline">{t.adminChatbot.menu}</Badge>
+          )}
           {missing.length > 0 && (
             <Badge variant="secondary" className="text-[11px]">
               {fill(t.adminChatbot.missing, { langs: missing.join(", ") })}
             </Badge>
           )}
         </div>
-        {option.hint.en && <p className="truncate text-xs text-muted-foreground">{option.hint.en}</p>}
+        {option.hint.en && (
+          <p className="truncate text-xs text-muted-foreground">{option.hint.en}</p>
+        )}
       </div>
 
       <Button variant="ghost" size="sm" className="gap-1" onClick={() => onAddChild(option)}>
         <CornerDownRight className="h-4 w-4" /> {t.adminChatbot.subOption}
       </Button>
-      <AdminActionsMenu
-        onEdit={() => onEdit(option)}
-        onDelete={() => onDelete(option.id)}
-      />
+      <AdminActionsMenu onEdit={() => onEdit(option)} onDelete={() => onDelete(option.id)} />
     </div>
   );
 

@@ -16,7 +16,10 @@ const en = {
       { title: "File upload", desc: "Upload audio or video recordings from any device." },
       { title: "AI summaries", desc: "Structured summaries with key points and highlights." },
       { title: "Summary editor", desc: "A rich editor to refine and organize your notes." },
-      { title: "Highlight & ask AI", desc: "Select any text and ask the AI to explain or simplify." },
+      {
+        title: "Highlight & ask AI",
+        desc: "Select any text and ask the AI to explain or simplify.",
+      },
       { title: "Flashcards", desc: "Auto-generate flashcards from any summary." },
       { title: "Quiz generation", desc: "Practice questions and knowledge checks in one click." },
       { title: "Glossary & tables", desc: "Key terms and study tables extracted automatically." },
@@ -30,11 +33,26 @@ const en = {
     subtitle: "A simple, repeatable flow that fits into any student's routine.",
     cta: "Try it free",
     items: [
-      { title: "Record or upload lecture", desc: "Capture a live class or upload an existing recording. Talimi handles any length." },
-      { title: "AI transcribes & summarizes", desc: "In minutes, your lecture becomes a clean, structured summary with key points." },
-      { title: "Edit & organize notes", desc: "Refine your notes in the editor and file them by course." },
-      { title: "Generate study tools", desc: "Create flashcards, quizzes and a glossary automatically." },
-      { title: "Save, review & export", desc: "Study anytime and export a polished PDF whenever you need it." },
+      {
+        title: "Record or upload lecture",
+        desc: "Capture a live class or upload an existing recording. Talimi handles any length.",
+      },
+      {
+        title: "AI transcribes & summarizes",
+        desc: "In minutes, your lecture becomes a clean, structured summary with key points.",
+      },
+      {
+        title: "Edit & organize notes",
+        desc: "Refine your notes in the editor and file them by course.",
+      },
+      {
+        title: "Generate study tools",
+        desc: "Create flashcards, quizzes and a glossary automatically.",
+      },
+      {
+        title: "Save, review & export",
+        desc: "Study anytime and export a polished PDF whenever you need it.",
+      },
     ],
   },
 };
@@ -54,7 +72,10 @@ const ar: Sections = {
       { title: "رفع الملفات", desc: "ارفع تسجيلات صوتية أو مرئية من أي جهاز." },
       { title: "ملخصات بالذكاء الاصطناعي", desc: "ملخصات منظمة مع النقاط الرئيسية وأبرز المحتوى." },
       { title: "محرر الملخصات", desc: "محرر متقدم لتحسين ملاحظاتك وتنظيمها." },
-      { title: "التظليل وسؤال الذكاء الاصطناعي", desc: "حدّد أي نص واطلب من الذكاء الاصطناعي شرحه أو تبسيطه." },
+      {
+        title: "التظليل وسؤال الذكاء الاصطناعي",
+        desc: "حدّد أي نص واطلب من الذكاء الاصطناعي شرحه أو تبسيطه.",
+      },
       { title: "البطاقات التعليمية", desc: "أنشئ بطاقات تعليمية تلقائيًا من أي ملخص." },
       { title: "إنشاء الاختبارات", desc: "أسئلة تدريبية واختبارات معرفة بنقرة واحدة." },
       { title: "المسرد والجداول", desc: "المصطلحات الرئيسية وجداول الدراسة تُستخرج تلقائيًا." },
@@ -68,10 +89,19 @@ const ar: Sections = {
     subtitle: "مسار بسيط ومتكرر يناسب روتين أي طالب.",
     cta: "جرّبه مجانًا",
     items: [
-      { title: "سجّل المحاضرة أو ارفعها", desc: "التقط محاضرة مباشرة أو ارفع تسجيلاً موجودًا. يتعامل تلِلمي مع أي مدة." },
-      { title: "الذكاء الاصطناعي يفرّغ ويلخّص", desc: "خلال دقائق تتحول محاضرتك إلى ملخص نظيف ومنظم مع النقاط الرئيسية." },
+      {
+        title: "سجّل المحاضرة أو ارفعها",
+        desc: "التقط محاضرة مباشرة أو ارفع تسجيلاً موجودًا. يتعامل تلِلمي مع أي مدة.",
+      },
+      {
+        title: "الذكاء الاصطناعي يفرّغ ويلخّص",
+        desc: "خلال دقائق تتحول محاضرتك إلى ملخص نظيف ومنظم مع النقاط الرئيسية.",
+      },
       { title: "حرّر ونظّم الملاحظات", desc: "حسّن ملاحظاتك في المحرر واحفظها حسب المقرر." },
-      { title: "أنشئ أدوات الدراسة", desc: "أنشئ بطاقات تعليمية واختبارات ومسرد مصطلحات تلقائيًا." },
+      {
+        title: "أنشئ أدوات الدراسة",
+        desc: "أنشئ بطاقات تعليمية واختبارات ومسرد مصطلحات تلقائيًا.",
+      },
       { title: "احفظ وراجع وصدّر", desc: "ادرس في أي وقت وصدّر ملف PDF أنيق متى احتجت." },
     ],
   },
@@ -83,8 +113,7 @@ const he: Sections = {
   },
   featuresPage: {
     title: "כל מה שצריך כדי ללמוד חכם יותר",
-    subtitle:
-      "מרחב למידה שלם מבוסס בינה מלאכותית — מהקלטת ההרצאה הראשונה ועד הצטיינות במבחנים.",
+    subtitle: "מרחב למידה שלם מבוסס בינה מלאכותית — מהקלטת ההרצאה הראשונה ועד הצטיינות במבחנים.",
     items: [
       { title: "הקלטת הרצאות", desc: "הקליטו שיעורים חיים בזמן אמת בלחיצה אחת." },
       { title: "העלאת קבצים", desc: "העלו הקלטות אודיו או וידאו מכל מכשיר." },
@@ -104,8 +133,14 @@ const he: Sections = {
     subtitle: "תהליך פשוט וחוזר שמשתלב בשגרה של כל סטודנט.",
     cta: "נסו בחינם",
     items: [
-      { title: "הקליטו או העלו הרצאה", desc: "לכדו שיעור חי או העלו הקלטה קיימת. Talimi מתמודדת עם כל אורך." },
-      { title: "הבינה מתמללת ומסכמת", desc: "תוך דקות ההרצאה שלכם הופכת לסיכום נקי ומובנה עם נקודות מפתח." },
+      {
+        title: "הקליטו או העלו הרצאה",
+        desc: "לכדו שיעור חי או העלו הקלטה קיימת. Talimi מתמודדת עם כל אורך.",
+      },
+      {
+        title: "הבינה מתמללת ומסכמת",
+        desc: "תוך דקות ההרצאה שלכם הופכת לסיכום נקי ומובנה עם נקודות מפתח.",
+      },
       { title: "ערכו וארגנו הערות", desc: "שכללו את ההערות בעורך ותייקו אותן לפי קורס." },
       { title: "צרו כלי לימוד", desc: "צרו כרטיסיות, מבחנים ומילון מונחים אוטומטית." },
       { title: "שמרו, חזרו וייצאו", desc: "למדו בכל עת וייצאו PDF מלוטש בכל פעם שתצטרכו." },

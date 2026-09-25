@@ -56,7 +56,8 @@ const en = {
     noFeedback: "No session feedback yet.",
     noMatch: "No feedback matches your filters.",
     suspendTitle: "Suspend {mentor}?",
-    suspendBody: "This sets the mentor account to Suspended with the reason below. The account is not deleted and can be reinstated later.",
+    suspendBody:
+      "This sets the mentor account to Suspended with the reason below. The account is not deleted and can be reinstated later.",
     reasonLabel: "Reason (required)",
     reasonPlaceholder: "e.g. Multiple low-rated sessions and unresolved complaints from students.",
     cancel: "Cancel",
@@ -94,7 +95,8 @@ const en = {
     deleted: "Deleted",
     deleteError: "Could not delete this college.",
     loading: "Loading colleges…",
-    summary: "{count} colleges available. Attach majors to each college so students see only relevant options.",
+    summary:
+      "{count} colleges available. Attach majors to each college so students see only relevant options.",
     addCollege: "Add college",
     editCollege: "Edit college",
     dialogBody: "Attach the majors offered by this college.",
@@ -211,7 +213,8 @@ const en = {
     tryAgain: "Try again",
     banAuthor: "Ban author",
     banConfirmTitle: "Ban the author of this content?",
-    banConfirmBody: "The author's account will be suspended immediately and they will be notified. The reported {type} is hidden or removed. The reporter is not notified.",
+    banConfirmBody:
+      "The author's account will be suspended immediately and they will be notified. The reported {type} is hidden or removed. The reporter is not notified.",
     banConfirm: "Suspend and notify",
     cancel: "Cancel",
     actionTaken: "Action taken",
@@ -232,7 +235,8 @@ const en = {
     reorderError: "Could not reorder these options.",
     englishLabelRequired: "An English label is required.",
     loading: "Loading the assistant tree…",
-    intro: "The guided options the Talimi Assistant shows each role, in English, Arabic and Hebrew.",
+    intro:
+      "The guided options the Talimi Assistant shows each role, in English, Arabic and Hebrew.",
     addOption: "Add option",
     loadError: "Could not load the assistant options.",
     noOptions: "No options yet for this role. Add one to get started.",
@@ -324,7 +328,8 @@ const ar: Sections = {
     noFeedback: "لا توجد ملاحظات على الجلسات بعد.",
     noMatch: "لا توجد ملاحظات تطابق عوامل التصفية.",
     suspendTitle: "تعليق {mentor}؟",
-    suspendBody: "سيؤدي هذا إلى تعيين حالة حساب مزوّد الخدمة إلى «معلّق» مع السبب أدناه. لن يُحذف الحساب ويمكن إعادة تفعيله لاحقًا.",
+    suspendBody:
+      "سيؤدي هذا إلى تعيين حالة حساب مزوّد الخدمة إلى «معلّق» مع السبب أدناه. لن يُحذف الحساب ويمكن إعادة تفعيله لاحقًا.",
     reasonLabel: "السبب (مطلوب)",
     reasonPlaceholder: "مثال: عدة جلسات منخفضة التقييم وشكاوى لم تُحل من الطلاب.",
     cancel: "إلغاء",
@@ -479,7 +484,8 @@ const ar: Sections = {
     tryAgain: "حاول مرة أخرى",
     banAuthor: "حظر الكاتب",
     banConfirmTitle: "هل تريد حظر كاتب هذا المحتوى؟",
-    banConfirmBody: "سيتم تعليق حساب الكاتب فورًا وإشعاره بذلك. وسيتم إخفاء {type} المُبلَّغ عنه أو حذفه. لن يتم إشعار المُبلِّغ.",
+    banConfirmBody:
+      "سيتم تعليق حساب الكاتب فورًا وإشعاره بذلك. وسيتم إخفاء {type} المُبلَّغ عنه أو حذفه. لن يتم إشعار المُبلِّغ.",
     banConfirm: "تعليق الحساب والإشعار",
     cancel: "إلغاء",
     actionTaken: "الإجراء المتخذ",
@@ -590,7 +596,8 @@ const he: Sections = {
     noFeedback: "אין עדיין משוב על מפגשים.",
     noMatch: "אין משובים התואמים את המסננים.",
     suspendTitle: "להשעות את {mentor}?",
-    suspendBody: "פעולה זו מעבירה את חשבון נותן השירות למצב מושעה עם הסיבה שלמטה. החשבון אינו נמחק וניתן להחזירו לפעילות מאוחר יותר.",
+    suspendBody:
+      "פעולה זו מעבירה את חשבון נותן השירות למצב מושעה עם הסיבה שלמטה. החשבון אינו נמחק וניתן להחזירו לפעילות מאוחר יותר.",
     reasonLabel: "סיבה (חובה)",
     reasonPlaceholder: "לדוגמה: מספר מפגשים בדירוג נמוך ותלונות סטודנטים שלא טופלו.",
     cancel: "ביטול",
@@ -628,7 +635,8 @@ const he: Sections = {
     deleted: "נמחק",
     deleteError: "לא ניתן למחוק את המכללה הזו.",
     loading: "טוען מכללות…",
-    summary: "{count} מכללות זמינות. שייכו תחומי לימוד לכל מכללה כדי שסטודנטים יראו רק אפשרויות רלוונטיות.",
+    summary:
+      "{count} מכללות זמינות. שייכו תחומי לימוד לכל מכללה כדי שסטודנטים יראו רק אפשרויות רלוונטיות.",
     addCollege: "הוספת מכללה",
     editCollege: "עריכת מכללה",
     dialogBody: "שייכו את תחומי הלימוד שהמכללה מציעה.",
@@ -745,7 +753,8 @@ const he: Sections = {
     tryAgain: "נסו שוב",
     banAuthor: "חסימת הכותב",
     banConfirmTitle: "לחסום את כותב התוכן הזה?",
-    banConfirmBody: "חשבון הכותב יושעה מיד והוא יקבל על כך הודעה. ה{type} שדווח יוסתר או יימחק. המדווח לא יקבל הודעה.",
+    banConfirmBody:
+      "חשבון הכותב יושעה מיד והוא יקבל על כך הודעה. ה{type} שדווח יוסתר או יימחק. המדווח לא יקבל הודעה.",
     banConfirm: "השעיה ושליחת הודעה",
     cancel: "ביטול",
     actionTaken: "פעולה שננקטה",

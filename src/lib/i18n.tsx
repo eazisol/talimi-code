@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { marketingCoreSections } from "@/lib/i18n/marketing-core";
 import { marketingContentSections } from "@/lib/i18n/marketing-content";
@@ -50,25 +43,55 @@ const base = {
     title: "Powerful tools for smarter learning",
     subtitle: "Everything you need to go from lecture to mastery — in one clean workspace.",
     items: [
-      { title: "Live lecture recording", desc: "Record classes in real time with one tap — no setup, no missed words." },
-      { title: "Upload lecture files", desc: "Drop in audio or video and let Talimi handle the rest." },
-      { title: "AI summaries", desc: "Clear, structured summaries with key points and highlighted terms." },
-      { title: "Summary editor", desc: "Refine notes in a rich editor with an AI assistant beside you." },
+      {
+        title: "Live lecture recording",
+        desc: "Record classes in real time with one tap — no setup, no missed words.",
+      },
+      {
+        title: "Upload lecture files",
+        desc: "Drop in audio or video and let Talimi handle the rest.",
+      },
+      {
+        title: "AI summaries",
+        desc: "Clear, structured summaries with key points and highlighted terms.",
+      },
+      {
+        title: "Summary editor",
+        desc: "Refine notes in a rich editor with an AI assistant beside you.",
+      },
       { title: "Flashcards", desc: "Turn any summary into study-ready flashcards instantly." },
-      { title: "Questions & quizzes", desc: "Generate practice questions to test yourself before exams." },
+      {
+        title: "Questions & quizzes",
+        desc: "Generate practice questions to test yourself before exams.",
+      },
       { title: "PDF export", desc: "Export polished summaries and study sets to share or print." },
-      { title: "Community & mentors", desc: "Connect with students and book short mentor consultations." },
+      {
+        title: "Community & mentors",
+        desc: "Connect with students and book short mentor consultations.",
+      },
     ],
   },
   steps: {
     tag: "How it works",
     title: "From lecture to mastery in five steps",
     items: [
-      { title: "Record or upload", desc: "Capture a live lecture or upload a recording from your device." },
-      { title: "AI summarizes", desc: "Talimi transcribes and turns hours of audio into concise notes." },
+      {
+        title: "Record or upload",
+        desc: "Capture a live lecture or upload a recording from your device.",
+      },
+      {
+        title: "AI summarizes",
+        desc: "Talimi transcribes and turns hours of audio into concise notes.",
+      },
       { title: "Edit & organize", desc: "Tidy your notes and file them neatly by course." },
-      { title: "Generate study tools", desc: "Create flashcards, quizzes, and a glossary in one click." },
-      { title: "Review & export", desc: "Study anywhere and export a clean PDF whenever you need." },
+      {
+        title: "Generate study tools",
+        desc: "Create flashcards, quizzes, and a glossary in one click.",
+      },
+      {
+        title: "Review & export",
+        desc: "Study anywhere and export a clean PDF whenever you need.",
+      },
     ],
   },
   benefits: {
@@ -78,18 +101,39 @@ const base = {
       "Talimi is designed around how students actually learn — clear structure, less clutter, and always a clear next step.",
     imageAlt: "Talimi study workspace",
     items: [
-      { title: "Save hours every week", desc: "Stop re-listening to lectures. Get the essentials in minutes." },
-      { title: "Built for focus", desc: "A calm, ADHD-friendly interface that shows you exactly what's next." },
-      { title: "Private & secure", desc: "Your recordings and notes are encrypted and yours alone." },
+      {
+        title: "Save hours every week",
+        desc: "Stop re-listening to lectures. Get the essentials in minutes.",
+      },
+      {
+        title: "Built for focus",
+        desc: "A calm, ADHD-friendly interface that shows you exactly what's next.",
+      },
+      {
+        title: "Private & secure",
+        desc: "Your recordings and notes are encrypted and yours alone.",
+      },
     ],
   },
   testimonials: {
     tag: "Loved by students",
     title: "What learners are saying",
     items: [
-      { role: "Medical student", quote: "Talimi turned my 2-hour lectures into summaries I actually study from. It's a lifesaver during exam season." },
-      { role: "Engineering, MIT", quote: "The flashcards and quizzes are generated instantly. My revision time dropped by half." },
-      { role: "Law student", quote: "Clean, fast, and genuinely smart. It feels like a tool built by students who get it." },
+      {
+        role: "Medical student",
+        quote:
+          "Talimi turned my 2-hour lectures into summaries I actually study from. It's a lifesaver during exam season.",
+      },
+      {
+        role: "Engineering, MIT",
+        quote:
+          "The flashcards and quizzes are generated instantly. My revision time dropped by half.",
+      },
+      {
+        role: "Law student",
+        quote:
+          "Clean, fast, and genuinely smart. It feels like a tool built by students who get it.",
+      },
     ],
   },
   pricing: {
@@ -100,12 +144,39 @@ const base = {
     forever: "forever",
     perMonth: "/mo",
     perSession: "+ $1 per session over 30 min",
-    verifiedNote: "Verified students pay $20/mo — a $5 discount for the current academic year, renewed yearly with proof of enrollment.",
-    verificationFooter: "Student verification: Upload proof of enrollment to get the $5/mo discount on the Student plan. Verification is valid for one academic year and renews each year with a fresh certificate. Phone (OTP) verification applies to service providers only.",
+    verifiedNote:
+      "Verified students pay $20/mo — a $5 discount for the current academic year, renewed yearly with proof of enrollment.",
+    verificationFooter:
+      "Student verification: Upload proof of enrollment to get the $5/mo discount on the Student plan. Verification is valid for one academic year and renews each year with a fresh certificate. Phone (OTP) verification applies to service providers only.",
     plans: [
-      { name: "Free", desc: "For getting started.", features: ["3 recordings / month", "Basic AI summaries", "Community access"], cta: "Start free" },
-      { name: "Student", desc: "For everyday learners.", features: ["Unlimited recordings", "Advanced AI summaries", "Flashcards & quizzes", "PDF export"], cta: "Choose Student" },
-      { name: "Service provider", desc: "For mentors & tutors.", features: ["Public provider profile", "Bookings & weekly availability", "Earnings & payouts", "Student messaging"], cta: "Become a provider" },
+      {
+        name: "Free",
+        desc: "For getting started.",
+        features: ["3 recordings / month", "Basic AI summaries", "Community access"],
+        cta: "Start free",
+      },
+      {
+        name: "Student",
+        desc: "For everyday learners.",
+        features: [
+          "Unlimited recordings",
+          "Advanced AI summaries",
+          "Flashcards & quizzes",
+          "PDF export",
+        ],
+        cta: "Choose Student",
+      },
+      {
+        name: "Service provider",
+        desc: "For mentors & tutors.",
+        features: [
+          "Public provider profile",
+          "Bookings & weekly availability",
+          "Earnings & payouts",
+          "Student messaging",
+        ],
+        cta: "Become a provider",
+      },
     ],
   },
   faq: {
@@ -113,15 +184,28 @@ const base = {
     title: "Frequently asked questions",
     viewAll: "View all questions",
     items: [
-      { q: "How does live recording work?", a: "Tap Start Recording and Talimi captures your lecture in real time. When you stop, it transcribes and summarizes automatically." },
-      { q: "What file types can I upload?", a: "Common audio and video formats including MP3, M4A, WAV, MP4 and MOV." },
-      { q: "Are my recordings stored securely?", a: "Yes. Everything is encrypted and only accessible to you unless you choose to share it." },
-      { q: "Which languages are supported?", a: "Talimi supports summaries in many major languages, with more added regularly." },
+      {
+        q: "How does live recording work?",
+        a: "Tap Start Recording and Talimi captures your lecture in real time. When you stop, it transcribes and summarizes automatically.",
+      },
+      {
+        q: "What file types can I upload?",
+        a: "Common audio and video formats including MP3, M4A, WAV, MP4 and MOV.",
+      },
+      {
+        q: "Are my recordings stored securely?",
+        a: "Yes. Everything is encrypted and only accessible to you unless you choose to share it.",
+      },
+      {
+        q: "Which languages are supported?",
+        a: "Talimi supports summaries in many major languages, with more added regularly.",
+      },
     ],
   },
   cta: {
     title: "What are you waiting for?",
-    subtitle: "Take the first step to learning smarter today. Join thousands of students already studying with Talimi.",
+    subtitle:
+      "Take the first step to learning smarter today. Join thousands of students already studying with Talimi.",
     button: "Start for free",
   },
   footer: {
@@ -148,7 +232,6 @@ const base = {
   },
 };
 
-
 const baseAr: BaseDict = {
   nav: {
     features: "المميزات",
@@ -170,7 +253,8 @@ const baseAr: BaseDict = {
     ctaPrimary: "ابدأ مجانًا",
     ctaSecondary: "تواصل مع المبيعات",
     note: "بدون بطاقة ائتمان · خطة مجانية متاحة",
-    imageAlt: "تطبيق تلِلمي يعرض ملخص محاضرة بالذكاء الاصطناعي مع النقاط الرئيسية والبطاقات التعليمية",
+    imageAlt:
+      "تطبيق تلِلمي يعرض ملخص محاضرة بالذكاء الاصطناعي مع النقاط الرئيسية والبطاقات التعليمية",
   },
   social: { title: "موثوق من طلاب في أفضل الجامعات" },
   features: {
@@ -178,9 +262,15 @@ const baseAr: BaseDict = {
     title: "أدوات قوية لتعلّم أذكى",
     subtitle: "كل ما تحتاجه للانتقال من المحاضرة إلى الإتقان — في مساحة عمل واحدة نظيفة.",
     items: [
-      { title: "تسجيل المحاضرات مباشرة", desc: "سجّل المحاضرات فوريًا بضغطة واحدة — بدون إعداد ودون تفويت كلمة." },
+      {
+        title: "تسجيل المحاضرات مباشرة",
+        desc: "سجّل المحاضرات فوريًا بضغطة واحدة — بدون إعداد ودون تفويت كلمة.",
+      },
       { title: "رفع ملفات المحاضرات", desc: "أضف الصوت أو الفيديو ودع تلِلمي يتولى الباقي." },
-      { title: "ملخصات بالذكاء الاصطناعي", desc: "ملخصات واضحة ومنظمة مع النقاط الرئيسية والمصطلحات المميزة." },
+      {
+        title: "ملخصات بالذكاء الاصطناعي",
+        desc: "ملخصات واضحة ومنظمة مع النقاط الرئيسية والمصطلحات المميزة.",
+      },
       { title: "محرر الملخصات", desc: "حسّن ملاحظاتك في محرر متقدم مع مساعد ذكي بجانبك." },
       { title: "البطاقات التعليمية", desc: "حوّل أي ملخص إلى بطاقات تعليمية جاهزة للدراسة فورًا." },
       { title: "الأسئلة والاختبارات", desc: "أنشئ أسئلة تدريبية لاختبار نفسك قبل الامتحانات." },
@@ -193,7 +283,10 @@ const baseAr: BaseDict = {
     title: "من المحاضرة إلى الإتقان في خمس خطوات",
     items: [
       { title: "سجّل أو ارفع", desc: "التقط محاضرة مباشرة أو ارفع تسجيلاً من جهازك." },
-      { title: "الذكاء الاصطناعي يلخّص", desc: "يفرّغ تلِلمي الصوت ويحوّل ساعات إلى ملاحظات موجزة." },
+      {
+        title: "الذكاء الاصطناعي يلخّص",
+        desc: "يفرّغ تلِلمي الصوت ويحوّل ساعات إلى ملاحظات موجزة.",
+      },
       { title: "حرّر ونظّم", desc: "رتّب ملاحظاتك واحفظها بدقة حسب المقرر." },
       { title: "أنشئ أدوات الدراسة", desc: "أنشئ بطاقات واختبارات ومسرد مصطلحات بنقرة واحدة." },
       { title: "راجع وصدّر", desc: "ادرس في أي مكان وصدّر ملف PDF نظيف متى احتجت." },
@@ -206,7 +299,10 @@ const baseAr: BaseDict = {
       "صُمّم تلِلمي حول كيفية تعلّم الطلاب فعليًا — بنية واضحة، فوضى أقل، وخطوة تالية واضحة دائمًا.",
     imageAlt: "مساحة الدراسة في تلِلمي",
     items: [
-      { title: "وفّر ساعات كل أسبوع", desc: "توقف عن إعادة الاستماع للمحاضرات. احصل على الأساسيات في دقائق." },
+      {
+        title: "وفّر ساعات كل أسبوع",
+        desc: "توقف عن إعادة الاستماع للمحاضرات. احصل على الأساسيات في دقائق.",
+      },
       { title: "مصمم للتركيز", desc: "واجهة هادئة وصديقة للتركيز تُظهر لك بالضبط ما التالي." },
       { title: "خاص وآمن", desc: "تسجيلاتك وملاحظاتك مشفّرة وملكك وحدك." },
     ],
@@ -215,8 +311,15 @@ const baseAr: BaseDict = {
     tag: "محبوب من الطلاب",
     title: "ماذا يقول المتعلمون",
     items: [
-      { role: "طالب طب", quote: "حوّل تلِلمي محاضراتي التي تمتد لساعتين إلى ملخصات أدرس منها فعلاً. إنه منقذ في موسم الامتحانات." },
-      { role: "هندسة، MIT", quote: "تُنشأ البطاقات والاختبارات فورًا. انخفض وقت مراجعتي إلى النصف." },
+      {
+        role: "طالب طب",
+        quote:
+          "حوّل تلِلمي محاضراتي التي تمتد لساعتين إلى ملخصات أدرس منها فعلاً. إنه منقذ في موسم الامتحانات.",
+      },
+      {
+        role: "هندسة، MIT",
+        quote: "تُنشأ البطاقات والاختبارات فورًا. انخفض وقت مراجعتي إلى النصف.",
+      },
       { role: "طالب حقوق", quote: "نظيف وسريع وذكي حقًا. يبدو كأداة صنعها طلاب يفهمون الأمر." },
     ],
   },
@@ -228,12 +331,29 @@ const baseAr: BaseDict = {
     forever: "للأبد",
     perMonth: "/شهر",
     perSession: "+ 1$ لكل جلسة تزيد عن 30 دقيقة",
-    verifiedNote: "الطلاب الموثّقون يدفعون 20$/شهر — خصم 5$ للعام الدراسي الحالي، يُجدَّد سنويًا بإثبات الالتحاق.",
-    verificationFooter: "التوثيق الطلابي: قم بتحميل إثبات الالتحاق للحصول على خصم 5$/شهر على خطة الطالب. التوثيق صالح لعام دراسي واحد ويُجدَّد كل عام بشهادة جديدة. التوثيق عبر الهاتف (OTP) ينطبق على مقدمي الخدمة فقط.",
+    verifiedNote:
+      "الطلاب الموثّقون يدفعون 20$/شهر — خصم 5$ للعام الدراسي الحالي، يُجدَّد سنويًا بإثبات الالتحاق.",
+    verificationFooter:
+      "التوثيق الطلابي: قم بتحميل إثبات الالتحاق للحصول على خصم 5$/شهر على خطة الطالب. التوثيق صالح لعام دراسي واحد ويُجدَّد كل عام بشهادة جديدة. التوثيق عبر الهاتف (OTP) ينطبق على مقدمي الخدمة فقط.",
     plans: [
-      { name: "مجاني", desc: "للبداية.", features: ["3 تسجيلات / شهر", "ملخصات ذكية أساسية", "الوصول إلى المجتمع"], cta: "ابدأ مجانًا" },
-      { name: "طالب", desc: "للمتعلمين اليوميين.", features: ["تسجيلات غير محدودة", "ملخصات ذكية متقدمة", "بطاقات واختبارات", "تصدير PDF"], cta: "اختر طالب" },
-      { name: "مقدم خدمة", desc: "للموجهين والمعلمين الخصوصيين.", features: ["ملف شخصي عام", "حجوزات وتوفر أسبوعي", "أرباع ومدفوعات", "مراسلة الطلاب"], cta: "كن مقدم خدمة" },
+      {
+        name: "مجاني",
+        desc: "للبداية.",
+        features: ["3 تسجيلات / شهر", "ملخصات ذكية أساسية", "الوصول إلى المجتمع"],
+        cta: "ابدأ مجانًا",
+      },
+      {
+        name: "طالب",
+        desc: "للمتعلمين اليوميين.",
+        features: ["تسجيلات غير محدودة", "ملخصات ذكية متقدمة", "بطاقات واختبارات", "تصدير PDF"],
+        cta: "اختر طالب",
+      },
+      {
+        name: "مقدم خدمة",
+        desc: "للموجهين والمعلمين الخصوصيين.",
+        features: ["ملف شخصي عام", "حجوزات وتوفر أسبوعي", "أرباع ومدفوعات", "مراسلة الطلاب"],
+        cta: "كن مقدم خدمة",
+      },
     ],
   },
   faq: {
@@ -241,15 +361,28 @@ const baseAr: BaseDict = {
     title: "الأسئلة المتكررة",
     viewAll: "عرض كل الأسئلة",
     items: [
-      { q: "كيف يعمل التسجيل المباشر؟", a: "اضغط بدء التسجيل ويلتقط تلِلمي محاضرتك فوريًا. وعند التوقف، يفرّغها ويلخّصها تلقائيًا." },
-      { q: "ما أنواع الملفات التي يمكنني رفعها؟", a: "صيغ الصوت والفيديو الشائعة مثل MP3 وM4A وWAV وMP4 وMOV." },
-      { q: "هل تُخزَّن تسجيلاتي بأمان؟", a: "نعم. كل شيء مشفّر ولا يمكن الوصول إليه إلا أنت ما لم تختر مشاركته." },
-      { q: "ما اللغات المدعومة؟", a: "يدعم تلِلمي الملخصات بالعديد من اللغات الرئيسية، مع إضافة المزيد بانتظام." },
+      {
+        q: "كيف يعمل التسجيل المباشر؟",
+        a: "اضغط بدء التسجيل ويلتقط تلِلمي محاضرتك فوريًا. وعند التوقف، يفرّغها ويلخّصها تلقائيًا.",
+      },
+      {
+        q: "ما أنواع الملفات التي يمكنني رفعها؟",
+        a: "صيغ الصوت والفيديو الشائعة مثل MP3 وM4A وWAV وMP4 وMOV.",
+      },
+      {
+        q: "هل تُخزَّن تسجيلاتي بأمان؟",
+        a: "نعم. كل شيء مشفّر ولا يمكن الوصول إليه إلا أنت ما لم تختر مشاركته.",
+      },
+      {
+        q: "ما اللغات المدعومة؟",
+        a: "يدعم تلِلمي الملخصات بالعديد من اللغات الرئيسية، مع إضافة المزيد بانتظام.",
+      },
     ],
   },
   cta: {
     title: "ماذا تنتظر؟",
-    subtitle: "اتخذ الخطوة الأولى نحو تعلّم أذكى اليوم. انضم إلى آلاف الطلاب الذين يدرسون بالفعل مع تلِلمي.",
+    subtitle:
+      "اتخذ الخطوة الأولى نحو تعلّم أذكى اليوم. انضم إلى آلاف الطلاب الذين يدرسون بالفعل مع تلِلمي.",
     button: "ابدأ مجانًا",
   },
   footer: {
@@ -305,9 +438,15 @@ const baseHe: BaseDict = {
     title: "כלים עוצמתיים ללמידה חכמה יותר",
     subtitle: "כל מה שצריך כדי לעבור מהרצאה לשליטה — במרחב עבודה נקי אחד.",
     items: [
-      { title: "הקלטת הרצאות חיה", desc: "הקליטו שיעורים בזמן אמת בלחיצה אחת — בלי הגדרות ובלי לפספס מילה." },
+      {
+        title: "הקלטת הרצאות חיה",
+        desc: "הקליטו שיעורים בזמן אמת בלחיצה אחת — בלי הגדרות ובלי לפספס מילה.",
+      },
       { title: "העלאת קבצי הרצאות", desc: "העלו אודיו או וידאו ותנו ל-Talimi לטפל בשאר." },
-      { title: "סיכומי בינה מלאכותית", desc: "סיכומים ברורים ומובנים עם נקודות מפתח ומונחים מודגשים." },
+      {
+        title: "סיכומי בינה מלאכותית",
+        desc: "סיכומים ברורים ומובנים עם נקודות מפתח ומונחים מודגשים.",
+      },
       { title: "עורך סיכומים", desc: "שכללו הערות בעורך עשיר עם עוזר בינה מלאכותית לצידכם." },
       { title: "כרטיסיות", desc: "הפכו כל סיכום לכרטיסיות מוכנות ללמידה באופן מיידי." },
       { title: "שאלות ומבחנים", desc: "צרו שאלות תרגול כדי לבחון את עצמכם לפני מבחנים." },
@@ -342,9 +481,15 @@ const baseHe: BaseDict = {
     tag: "אהוב על סטודנטים",
     title: "מה הלומדים אומרים",
     items: [
-      { role: "סטודנט לרפואה", quote: "Talimi הפכה הרצאות של שעתיים לסיכומים שאני באמת לומד מהם. מציל חיים בעונת המבחנים." },
+      {
+        role: "סטודנט לרפואה",
+        quote: "Talimi הפכה הרצאות של שעתיים לסיכומים שאני באמת לומד מהם. מציל חיים בעונת המבחנים.",
+      },
       { role: "הנדסה, MIT", quote: "הכרטיסיות והמבחנים נוצרים מיידית. זמן החזרה שלי ירד בחצי." },
-      { role: "סטודנט למשפטים", quote: "נקי, מהיר ובאמת חכם. מרגיש ככלי שנבנה על ידי סטודנטים שמבינים." },
+      {
+        role: "סטודנט למשפטים",
+        quote: "נקי, מהיר ובאמת חכם. מרגיש ככלי שנבנה על ידי סטודנטים שמבינים.",
+      },
     ],
   },
   pricing: {
@@ -355,12 +500,34 @@ const baseHe: BaseDict = {
     forever: "לתמיד",
     perMonth: "/חודש",
     perSession: "+ 1$ לכל שיחה מעל 30 דקות",
-    verifiedNote: "סטודנטים מאומתים משלמים 20$/חודש — הנחה של 5$ לשנת הלימודים הנוכחית, מתחדשת מדי שנה עם אישור לימודים.",
-    verificationFooter: "אימות סטודנט: העלו אישור לימודים כדי לקבל הנחה של 5$/חודש בתוכנית Student. האימות תקף לשנה אקדמית אחת ומתחדש מדי שנה באישור חדש. אימות טלפוני (OTP) חל על מספקי שירות בלבד.",
+    verifiedNote:
+      "סטודנטים מאומתים משלמים 20$/חודש — הנחה של 5$ לשנת הלימודים הנוכחית, מתחדשת מדי שנה עם אישור לימודים.",
+    verificationFooter:
+      "אימות סטודנט: העלו אישור לימודים כדי לקבל הנחה של 5$/חודש בתוכנית Student. האימות תקף לשנה אקדמית אחת ומתחדש מדי שנה באישור חדש. אימות טלפוני (OTP) חל על מספקי שירות בלבד.",
     plans: [
-      { name: "חינם", desc: "להתחלה.", features: ["3 הקלטות / חודש", "סיכומי בינה בסיסיים", "גישה לקהילה"], cta: "התחילו בחינם" },
-      { name: "סטודנט", desc: "ללומדים יומיומיים.", features: ["הקלטות ללא הגבלה", "סיכומי בינה מתקדמים", "כרטיסיות ומבחנים", "ייצוא PDF"], cta: "בחרו סטודנט" },
-      { name: "מספק שירות", desc: "למנטורים ומורים פרטיים.", features: ["פרופיל ציבורי", "הזמנות וזמינות שבועית", "רווחים ותשלומים", "התכתבות עם סטודנטים"], cta: "הפוך למספק שירות" },
+      {
+        name: "חינם",
+        desc: "להתחלה.",
+        features: ["3 הקלטות / חודש", "סיכומי בינה בסיסיים", "גישה לקהילה"],
+        cta: "התחילו בחינם",
+      },
+      {
+        name: "סטודנט",
+        desc: "ללומדים יומיומיים.",
+        features: ["הקלטות ללא הגבלה", "סיכומי בינה מתקדמים", "כרטיסיות ומבחנים", "ייצוא PDF"],
+        cta: "בחרו סטודנט",
+      },
+      {
+        name: "מספק שירות",
+        desc: "למנטורים ומורים פרטיים.",
+        features: [
+          "פרופיל ציבורי",
+          "הזמנות וזמינות שבועית",
+          "רווחים ותשלומים",
+          "התכתבות עם סטודנטים",
+        ],
+        cta: "הפוך למספק שירות",
+      },
     ],
   },
   faq: {
@@ -368,15 +535,25 @@ const baseHe: BaseDict = {
     title: "שאלות נפוצות",
     viewAll: "צפו בכל השאלות",
     items: [
-      { q: "איך עובדת ההקלטה החיה?", a: "לחצו על התחל הקלטה ו-Talimi תלכוד את ההרצאה בזמן אמת. כשתעצרו, היא תתמלל ותסכם אוטומטית." },
-      { q: "אילו סוגי קבצים אפשר להעלות?", a: "פורמטי אודיו ווידאו נפוצים כולל MP3, M4A, WAV, MP4 ו-MOV." },
+      {
+        q: "איך עובדת ההקלטה החיה?",
+        a: "לחצו על התחל הקלטה ו-Talimi תלכוד את ההרצאה בזמן אמת. כשתעצרו, היא תתמלל ותסכם אוטומטית.",
+      },
+      {
+        q: "אילו סוגי קבצים אפשר להעלות?",
+        a: "פורמטי אודיו ווידאו נפוצים כולל MP3, M4A, WAV, MP4 ו-MOV.",
+      },
       { q: "האם ההקלטות שלי נשמרות בבטחה?", a: "כן. הכל מוצפן ונגיש רק לכם אלא אם תבחרו לשתף." },
-      { q: "אילו שפות נתמכות?", a: "Talimi תומכת בסיכומים בשפות מרכזיות רבות, ועוד נוספות באופן קבוע." },
+      {
+        q: "אילו שפות נתמכות?",
+        a: "Talimi תומכת בסיכומים בשפות מרכזיות רבות, ועוד נוספות באופן קבוע.",
+      },
     ],
   },
   cta: {
     title: "למה אתם מחכים?",
-    subtitle: "עשו את הצעד הראשון ללמידה חכמה יותר היום. הצטרפו לאלפי סטודנטים שכבר לומדים עם Talimi.",
+    subtitle:
+      "עשו את הצעד הראשון ללמידה חכמה יותר היום. הצטרפו לאלפי סטודנטים שכבר לומדים עם Talimi.",
     button: "התחילו בחינם",
   },
   footer: {

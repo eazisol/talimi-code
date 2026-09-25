@@ -7,7 +7,10 @@ import { PageHeader } from "@/components/marketing/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  Accordion, AccordionContent, AccordionItem, AccordionTrigger,
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,9 +22,15 @@ export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
       { title: "Pricing — Talimi" },
-      { name: "description", content: "Simple Talimi pricing for free learners, students, and service providers." },
+      {
+        name: "description",
+        content: "Simple Talimi pricing for free learners, students, and service providers.",
+      },
       { property: "og:title", content: "Talimi Pricing" },
-      { property: "og:description", content: "Free, Student and Service provider plans built for learning and mentoring." },
+      {
+        property: "og:description",
+        content: "Free, Student and Service provider plans built for learning and mentoring.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -50,7 +59,8 @@ function Pricing() {
   const verifiedStudent = me?.student_verification?.status === "approved";
   const { data, isLoading } = useQuery({
     queryKey: ["plans"],
-    queryFn: async () => toList<PlanDto>((await apiRequest<PlanDto[]>("/plans", { auth: false })) as never),
+    queryFn: async () =>
+      toList<PlanDto>((await apiRequest<PlanDto[]>("/plans", { auth: false })) as never),
   });
 
   const plans = (data ?? []).map((p) => ({
@@ -76,13 +86,19 @@ function Pricing() {
         <div className="inline-flex items-center gap-3 rounded-full border border-border bg-background p-1 shadow-soft">
           <button
             onClick={() => setYearly(false)}
-            className={cn("rounded-full px-5 py-2 text-sm font-medium transition-colors", !yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+            className={cn(
+              "rounded-full px-5 py-2 text-sm font-medium transition-colors",
+              !yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+            )}
           >
             {t.pricing.monthly}
           </button>
           <button
             onClick={() => setYearly(true)}
-            className={cn("rounded-full px-5 py-2 text-sm font-medium transition-colors", yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+            className={cn(
+              "rounded-full px-5 py-2 text-sm font-medium transition-colors",
+              yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+            )}
           >
             {t.pricing.yearly} <span className="text-accent">−20%</span>
           </button>
@@ -91,23 +107,42 @@ function Pricing() {
 
       <section className="pb-16">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          {isLoading && <p className="text-center text-muted-foreground">{t.pricing.loadingPlans}</p>}
+          {isLoading && (
+            <p className="text-center text-muted-foreground">{t.pricing.loadingPlans}</p>
+          )}
           <div className="grid gap-6 lg:grid-cols-3">
             {plans.map((p) => {
               const isStudentPlan = p.code === "student";
-              const effectiveMonthly = verifiedStudent && p.verifiedMonthly ? p.verifiedMonthly : p.monthly;
+              const effectiveMonthly =
+                verifiedStudent && p.verifiedMonthly ? p.verifiedMonthly : p.monthly;
               const price = yearly ? Math.round(effectiveMonthly * 12 * 0.8) : effectiveMonthly;
               const notePrice = p.verifiedMonthly ?? 0;
               return (
-                <Card key={p.name} className={cn("relative p-8", p.featured ? "border-primary shadow-glow ring-1 ring-primary/30" : "border-border/70 shadow-soft")}>
+                <Card
+                  key={p.name}
+                  className={cn(
+                    "relative p-8",
+                    p.featured
+                      ? "border-primary shadow-glow ring-1 ring-primary/30"
+                      : "border-border/70 shadow-soft",
+                  )}
+                >
                   {p.featured && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-cta px-3 py-1 text-xs font-semibold text-primary-foreground">{mt.pricing.mostPopular}</span>
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-cta px-3 py-1 text-xs font-semibold text-primary-foreground">
+                      {mt.pricing.mostPopular}
+                    </span>
                   )}
                   <h3 className="text-lg font-semibold">{p.name}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
                   <div className="mt-4 flex items-end gap-1">
                     <span className="font-display text-4xl font-extrabold">${price}</span>
-                    <span className="mb-1 text-sm text-muted-foreground">{effectiveMonthly === 0 ? mt.pricing.forever : yearly ? t.pricing.perYear : mt.pricing.perMonth}</span>
+                    <span className="mb-1 text-sm text-muted-foreground">
+                      {effectiveMonthly === 0
+                        ? mt.pricing.forever
+                        : yearly
+                          ? t.pricing.perYear
+                          : mt.pricing.perMonth}
+                    </span>
                   </div>
                   {isStudentPlan && p.verifiedMonthly !== null && !verifiedStudent && (
                     <p className="mt-2 text-xs text-muted-foreground">
@@ -116,11 +151,18 @@ function Pricing() {
                   )}
                   <ul className="mt-6 space-y-3">
                     {p.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2 text-sm"><Check className="h-4 w-4 text-success" /> {f}</li>
+                      <li key={f} className="flex items-center gap-2 text-sm">
+                        <Check className="h-4 w-4 text-success" /> {f}
+                      </li>
                     ))}
                   </ul>
                   <Button asChild variant={p.variant} size="lg" className="mt-8 w-full">
-                    <Link to={p.monthly === 0 ? "/signup" : "/checkout"} search={p.monthly === 0 ? undefined : { plan: p.code }}>{p.cta}</Link>
+                    <Link
+                      to={p.monthly === 0 ? "/signup" : "/checkout"}
+                      search={p.monthly === 0 ? undefined : { plan: p.code }}
+                    >
+                      {p.cta}
+                    </Link>
                   </Button>
                 </Card>
               );
@@ -138,7 +180,11 @@ function Pricing() {
                 <thead>
                   <tr className="border-b border-border bg-secondary/50">
                     <th className="p-4 text-start font-semibold">{t.pricing.feature}</th>
-                    {plans.map((p) => <th key={p.name} className="p-4 text-center font-semibold">{p.name}</th>)}
+                    {plans.map((p) => (
+                      <th key={p.name} className="p-4 text-center font-semibold">
+                        {p.name}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -148,8 +194,14 @@ function Pricing() {
                       {row.vals.map((v, i) => (
                         <td key={i} className="p-4 text-center">
                           {typeof v === "boolean" ? (
-                            v ? <Check className="mx-auto h-4 w-4 text-success" /> : <X className="mx-auto h-4 w-4 text-muted-foreground/40" />
-                          ) : <span className="font-medium">{v}</span>}
+                            v ? (
+                              <Check className="mx-auto h-4 w-4 text-success" />
+                            ) : (
+                              <X className="mx-auto h-4 w-4 text-muted-foreground/40" />
+                            )
+                          ) : (
+                            <span className="font-medium">{v}</span>
+                          )}
                         </td>
                       ))}
                     </tr>

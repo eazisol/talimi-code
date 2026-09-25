@@ -17,7 +17,10 @@ export const Route = createFileRoute("/mentor/settings")({
   head: () => ({
     meta: [
       { title: "Settings — Provider — Talimi" },
-      { name: "description", content: "Edit your mentor profile, services, pricing, availability and notifications." },
+      {
+        name: "description",
+        content: "Edit your mentor profile, services, pricing, availability and notifications.",
+      },
     ],
   }),
   component: MentorSettings,
@@ -42,7 +45,12 @@ function MentorSettings() {
       title={t.mentorSettings.pageTitle}
       role="mentor"
       activeLabel="Settings"
-      action={<Button variant="hero" size="sm" className="gap-1.5"><Save className="h-4 w-4" /> <span className="hidden sm:inline">{t.mentorSettings.saveChanges}</span></Button>}
+      action={
+        <Button variant="hero" size="sm" className="gap-1.5">
+          <Save className="h-4 w-4" />{" "}
+          <span className="hidden sm:inline">{t.mentorSettings.saveChanges}</span>
+        </Button>
+      }
     >
       <div className="mx-auto max-w-3xl space-y-6">
         {/* Profile */}
@@ -50,9 +58,13 @@ function MentorSettings() {
           <h3 className="mb-4 text-lg font-bold">{t.mentorSettings.profile}</h3>
           <div className="mb-5 flex items-center gap-4">
             <Avatar className="h-16 w-16">
-              <AvatarFallback className="bg-chart-1 text-lg font-bold text-primary-foreground">SC</AvatarFallback>
+              <AvatarFallback className="bg-chart-1 text-lg font-bold text-primary-foreground">
+                SC
+              </AvatarFallback>
             </Avatar>
-            <Button variant="outline" size="sm">{t.mentorSettings.changePhoto}</Button>
+            <Button variant="outline" size="sm">
+              {t.mentorSettings.changePhoto}
+            </Button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.mentorSettings.fullName} defaultValue="Dr. Sarah Chen" />
@@ -66,7 +78,10 @@ function MentorSettings() {
           </div>
           <div className="mt-4 grid gap-1.5">
             <Label>{t.mentorSettings.bio}</Label>
-            <Textarea className="min-h-28" defaultValue="Researcher and educator helping students master algorithms and machine learning from the ground up." />
+            <Textarea
+              className="min-h-28"
+              defaultValue="Researcher and educator helping students master algorithms and machine learning from the ground up."
+            />
           </div>
         </Card>
 
@@ -84,7 +99,9 @@ function MentorSettings() {
               </div>
               <div className="flex items-center gap-3">
                 <div className="relative w-28">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    $
+                  </span>
                   <Input className="pl-7" type="number" defaultValue={8} disabled={!acceptChat} />
                 </div>
                 <Switch checked={acceptChat} onCheckedChange={setAcceptChat} />
@@ -100,7 +117,9 @@ function MentorSettings() {
               </div>
               <div className="flex items-center gap-3">
                 <div className="relative w-28">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    $
+                  </span>
                   <Input className="pl-7" type="number" defaultValue={25} disabled={!acceptZoom} />
                 </div>
                 <Switch checked={acceptZoom} onCheckedChange={setAcceptZoom} />
@@ -136,21 +155,41 @@ function MentorSettings() {
         <Card className="border-border/70 p-6 shadow-soft">
           <h3 className="mb-4 text-lg font-bold">{t.mentorSettings.notifications}</h3>
           <div className="space-y-4">
-            <ToggleRow label={t.mentorSettings.emailNotifications} desc={t.mentorSettings.emailNotificationsDesc} checked={emailNotif} onChange={setEmailNotif} />
+            <ToggleRow
+              label={t.mentorSettings.emailNotifications}
+              desc={t.mentorSettings.emailNotificationsDesc}
+              checked={emailNotif}
+              onChange={setEmailNotif}
+            />
             <Separator />
-            <ToggleRow label={t.mentorSettings.pushNotifications} desc={t.mentorSettings.pushNotificationsDesc} checked={pushNotif} onChange={setPushNotif} />
+            <ToggleRow
+              label={t.mentorSettings.pushNotifications}
+              desc={t.mentorSettings.pushNotificationsDesc}
+              checked={pushNotif}
+              onChange={setPushNotif}
+            />
           </div>
         </Card>
 
         <div className="flex justify-end">
-          <Button variant="hero" className="gap-1.5"><Save className="h-4 w-4" /> {t.mentorSettings.saveChanges}</Button>
+          <Button variant="hero" className="gap-1.5">
+            <Save className="h-4 w-4" /> {t.mentorSettings.saveChanges}
+          </Button>
         </div>
       </div>
     </AppShell>
   );
 }
 
-function Field({ label, defaultValue, type = "text" }: { label: string; defaultValue?: string; type?: string }) {
+function Field({
+  label,
+  defaultValue,
+  type = "text",
+}: {
+  label: string;
+  defaultValue?: string;
+  type?: string;
+}) {
   return (
     <div className="grid gap-1.5">
       <Label>{label}</Label>
@@ -159,7 +198,17 @@ function Field({ label, defaultValue, type = "text" }: { label: string; defaultV
   );
 }
 
-function ToggleRow({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
+function ToggleRow({
+  label,
+  desc,
+  checked,
+  onChange,
+}: {
+  label: string;
+  desc: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <div className="flex items-center justify-between gap-4">
       <div>

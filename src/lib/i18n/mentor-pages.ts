@@ -150,25 +150,31 @@ const en = {
   },
   providerStatus: {
     pendingTitle: "Your application is under review",
-    pendingBody: "An admin is checking your certificate and profile. You'll be notified as soon as there's a decision.",
+    pendingBody:
+      "An admin is checking your certificate and profile. You'll be notified as soon as there's a decision.",
     pendingNext: "What happens next",
     pendingStep1: "We review your certificate and profile, usually within two business days.",
     pendingStep2: "You get a notification by email and in the app.",
     pendingStep3: "An admin activates your provider plan and your profile goes live for students.",
     rejectedTitle: "Your application needs changes",
-    rejectedBody: "Update your profile or upload a new certificate and it goes straight back into the review queue.",
+    rejectedBody:
+      "Update your profile or upload a new certificate and it goes straight back into the review queue.",
     rejectedReason: "Reason",
     rejectedNoReason: "No reason was given.",
     fixAndResubmit: "Fix and resubmit",
     inactiveTitle: "Your provider plan isn't active yet",
-    inactiveBody: "Your certificate is approved. An admin switches on your provider plan before your profile goes live and you can take bookings. If it has been a while, get in touch.",
+    inactiveBody:
+      "Your certificate is approved. An admin switches on your provider plan before your profile goes live and you can take bookings. If it has been a while, get in touch.",
     contactUs: "Contact us",
     gatedHint: "This page unlocks once your provider account is active.",
     lockedNav: "Locked until your provider account is active",
-    bannerPendingBody: "Your certificate is being reviewed. Sessions, students and earnings unlock after approval.",
+    bannerPendingBody:
+      "Your certificate is being reviewed. Sessions, students and earnings unlock after approval.",
     bannerRejectedBody: "Your application was not approved. Fix the issue below and resubmit.",
-    bannerInactiveBody: "You're approved. An admin activates your provider plan next; then students can book you.",
-    signupPlanNote: "Once approved, an admin activates your provider plan and your profile goes live.",
+    bannerInactiveBody:
+      "You're approved. An admin activates your provider plan next; then students can book you.",
+    signupPlanNote:
+      "Once approved, an admin activates your provider plan and your profile goes live.",
   },
 };
 
@@ -332,13 +338,15 @@ const ar: Sections = {
     rejectedNoReason: "لم يُذكر سبب.",
     fixAndResubmit: "تعديل وإعادة الإرسال",
     inactiveTitle: "خطة المزوّد الخاصة بك غير مفعّلة بعد",
-    inactiveBody: "تمت الموافقة على شهادتك. يفعّل المشرف خطة المزوّد قبل أن يظهر ملفك ويمكنك استقبال الحجوزات. إذا طال الانتظار، تواصل معنا.",
+    inactiveBody:
+      "تمت الموافقة على شهادتك. يفعّل المشرف خطة المزوّد قبل أن يظهر ملفك ويمكنك استقبال الحجوزات. إذا طال الانتظار، تواصل معنا.",
     contactUs: "تواصل معنا",
     gatedHint: "تُفتح هذه الصفحة بعد تفعيل حساب المزوّد الخاص بك.",
     lockedNav: "مقفلة حتى يتم تفعيل حساب المزوّد",
     bannerPendingBody: "شهادتك قيد المراجعة. تُفتح الجلسات والطلاب والأرباح بعد الموافقة.",
     bannerRejectedBody: "لم تتم الموافقة على طلبك. عالج المشكلة أدناه وأعد الإرسال.",
-    bannerInactiveBody: "تمت الموافقة عليك. سيفعّل المشرف خطة المزوّد الخاصة بك بعد ذلك، ثم يمكن للطلاب حجز جلسات معك.",
+    bannerInactiveBody:
+      "تمت الموافقة عليك. سيفعّل المشرف خطة المزوّد الخاصة بك بعد ذلك، ثم يمكن للطلاب حجز جلسات معك.",
     signupPlanNote: "بعد الموافقة، يفعّل المشرف خطة المزوّد الخاصة بك ويظهر ملفك للطلاب.",
   },
 };
@@ -501,13 +509,15 @@ const he: Sections = {
     rejectedNoReason: "לא צוינה סיבה.",
     fixAndResubmit: "תיקון ושליחה מחדש",
     inactiveTitle: "תוכנית הספק שלך עדיין לא פעילה",
-    inactiveBody: "התעודה שלך אושרה. מנהל מפעיל את תוכנית הספק לפני שהפרופיל שלך עולה לאוויר ותוכל לקבל הזמנות. אם זה לוקח זמן, צור קשר.",
+    inactiveBody:
+      "התעודה שלך אושרה. מנהל מפעיל את תוכנית הספק לפני שהפרופיל שלך עולה לאוויר ותוכל לקבל הזמנות. אם זה לוקח זמן, צור קשר.",
     contactUs: "צור קשר",
     gatedHint: "הדף הזה ייפתח ברגע שחשבון הספק שלך יהיה פעיל.",
     lockedNav: "נעול עד שחשבון הספק יהיה פעיל",
     bannerPendingBody: "התעודה שלך בבדיקה. מפגשים, סטודנטים והכנסות ייפתחו לאחר האישור.",
     bannerRejectedBody: "הבקשה שלך לא אושרה. תקן את הבעיה למטה ושלח מחדש.",
-    bannerInactiveBody: "אושרת. בשלב הבא מנהל יפעיל את תוכנית הספק שלך, ואז סטודנטים יוכלו להזמין אותך.",
+    bannerInactiveBody:
+      "אושרת. בשלב הבא מנהל יפעיל את תוכנית הספק שלך, ואז סטודנטים יוכלו להזמין אותך.",
     signupPlanNote: "לאחר האישור, מנהל מפעיל את תוכנית הספק שלך והפרופיל שלך עולה לאוויר.",
   },
 };

@@ -160,13 +160,19 @@ const optionBody = (input: ChatbotOptionInput) => ({
 
 export async function createChatbotOption(input: ChatbotOptionInput) {
   return toAdminOption(
-    await apiRequest<RawAdminOption>("/admin/chatbot/options", { method: "POST", body: optionBody(input) }),
+    await apiRequest<RawAdminOption>("/admin/chatbot/options", {
+      method: "POST",
+      body: optionBody(input),
+    }),
   );
 }
 
 export async function updateChatbotOption(id: string, input: ChatbotOptionInput) {
   return toAdminOption(
-    await apiRequest<RawAdminOption>(`/admin/chatbot/options/${id}`, { method: "PUT", body: optionBody(input) }),
+    await apiRequest<RawAdminOption>(`/admin/chatbot/options/${id}`, {
+      method: "PUT",
+      body: optionBody(input),
+    }),
   );
 }
 

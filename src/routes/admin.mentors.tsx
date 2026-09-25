@@ -7,7 +7,11 @@ export const Route = createFileRoute("/admin/mentors")({
   head: () => ({
     meta: [
       { title: "Mentors — Admin — Talimi" },
-      { name: "description", content: "Manage mentors: verify certificates, filter by date, status and subscription, search, view and edit." },
+      {
+        name: "description",
+        content:
+          "Manage mentors: verify certificates, filter by date, status and subscription, search, view and edit.",
+      },
     ],
   }),
   component: MentorsAdmin,
@@ -18,7 +22,11 @@ function MentorsAdmin() {
   return (
     <>
       <MentorVerificationQueue />
-      <PeopleAdminLive title={t.adminPeople.mentorsTitle} role="mentor" addLabel={t.adminPeople.addMentor} />
+      <PeopleAdminLive
+        title={t.adminPeople.mentorsTitle}
+        role="mentor"
+        addLabel={t.adminPeople.addMentor}
+      />
     </>
   );
 }

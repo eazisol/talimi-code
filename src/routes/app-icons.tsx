@@ -28,8 +28,16 @@ const icons = [
     desc: 'Talimi wordmark with tagline. The logo typeface is "Poppins".',
     wide: true,
   },
-  { src: iconSilver.url, title: "App Icon — Silver", desc: "Metallic silver mark on the signature purple." },
-  { src: iconWhiteFlat.url, title: "App Icon — White", desc: "Flat white mark on the signature purple." },
+  {
+    src: iconSilver.url,
+    title: "App Icon — Silver",
+    desc: "Metallic silver mark on the signature purple.",
+  },
+  {
+    src: iconWhiteFlat.url,
+    title: "App Icon — White",
+    desc: "Flat white mark on the signature purple.",
+  },
 ];
 
 function AppIconsPage() {
@@ -46,8 +54,16 @@ function AppIconsPage() {
             {icons.map((icon) => {
               const isFullLogo = icon.title === "Full Logo";
               return (
-                <Card key={icon.title} className="border-border/70 p-6 text-center shadow-soft transition-all hover:-translate-y-1 hover:shadow-card">
-                  <a href={icon.src} target="_blank" rel="noreferrer" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring inline-block">
+                <Card
+                  key={icon.title}
+                  className="border-border/70 p-6 text-center shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
+                >
+                  <a
+                    href={icon.src}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring inline-block"
+                  >
                     {isFullLogo ? (
                       <img
                         src={icon.src}

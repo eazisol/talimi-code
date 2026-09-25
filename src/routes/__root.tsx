@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -40,7 +41,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -98,10 +99,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Talimi — AI Lecture Summaries & Study Tools for Students" },
-      { name: "twitter:description", content: "Talimi helps students record and upload lectures, get instant AI summaries, generate flashcards and quizzes, and study smarter. Summarize. Study. Communicate." },
-      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp" },
-      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp" },
+      {
+        name: "twitter:title",
+        content: "Talimi — AI Lecture Summaries & Study Tools for Students",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Talimi helps students record and upload lectures, get instant AI summaries, generate flashcards and quizzes, and study smarter. Summarize. Study. Communicate.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
+      },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

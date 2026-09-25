@@ -98,12 +98,7 @@ export function groupById(id: string) {
 // ---- Reports moderation store (in-memory demo store) ----
 
 export type ReportReason =
-  | "spam"
-  | "harassment"
-  | "hate"
-  | "misinformation"
-  | "inappropriate"
-  | "other";
+  "spam" | "harassment" | "hate" | "misinformation" | "inappropriate" | "other";
 
 export const REPORT_REASONS: { id: ReportReason; label: string }[] = [
   { id: "spam", label: "Spam or misleading" },
@@ -142,7 +137,7 @@ const seedReports: Report[] = [
     id: "rep-2",
     targetType: "reply",
     targetId: "r-42",
-    targetTitle: "Reply on \"Best resources for organic chemistry?\"",
+    targetTitle: 'Reply on "Best resources for organic chemistry?"',
     reason: "harassment",
     reportedBy: "Hana Suzuki",
     createdAt: "2026-07-07T18:02:00Z",

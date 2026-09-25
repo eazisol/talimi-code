@@ -35,7 +35,11 @@ export function UploadIndicator() {
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label={busy ? fill(t.uploads.inProgressAria, { count: active.length }) : t.uploads.recentUploads}
+          aria-label={
+            busy
+              ? fill(t.uploads.inProgressAria, { count: active.length })
+              : t.uploads.recentUploads
+          }
           title={busy ? t.uploads.inProgress : t.uploads.recentUploads}
         >
           {busy ? (

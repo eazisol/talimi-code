@@ -42,13 +42,48 @@ const DEFAULT_MAJORS: Major[] = [
 ];
 
 const DEFAULT_COLLEGES: College[] = [
-  { id: "col-tau", name: "Tel Aviv University", country: "Israel", majorIds: ["maj-cs", "maj-bio", "maj-med", "maj-law"] },
-  { id: "col-huji", name: "Hebrew University of Jerusalem", country: "Israel", majorIds: ["maj-phys", "maj-chem", "maj-law", "maj-eco"] },
-  { id: "col-technion", name: "Technion", country: "Israel", majorIds: ["maj-cs", "maj-eng", "maj-ds", "maj-phys"] },
-  { id: "col-mit", name: "MIT", country: "USA", majorIds: ["maj-cs", "maj-eng", "maj-phys", "maj-ds"] },
-  { id: "col-stanford", name: "Stanford", country: "USA", majorIds: ["maj-cs", "maj-psy", "maj-eco", "maj-med"] },
-  { id: "col-oxford", name: "Oxford", country: "UK", majorIds: ["maj-phys", "maj-law", "maj-eco", "maj-med"] },
-  { id: "col-eth", name: "ETH Zürich", country: "Switzerland", majorIds: ["maj-chem", "maj-ds", "maj-eng"] },
+  {
+    id: "col-tau",
+    name: "Tel Aviv University",
+    country: "Israel",
+    majorIds: ["maj-cs", "maj-bio", "maj-med", "maj-law"],
+  },
+  {
+    id: "col-huji",
+    name: "Hebrew University of Jerusalem",
+    country: "Israel",
+    majorIds: ["maj-phys", "maj-chem", "maj-law", "maj-eco"],
+  },
+  {
+    id: "col-technion",
+    name: "Technion",
+    country: "Israel",
+    majorIds: ["maj-cs", "maj-eng", "maj-ds", "maj-phys"],
+  },
+  {
+    id: "col-mit",
+    name: "MIT",
+    country: "USA",
+    majorIds: ["maj-cs", "maj-eng", "maj-phys", "maj-ds"],
+  },
+  {
+    id: "col-stanford",
+    name: "Stanford",
+    country: "USA",
+    majorIds: ["maj-cs", "maj-psy", "maj-eco", "maj-med"],
+  },
+  {
+    id: "col-oxford",
+    name: "Oxford",
+    country: "UK",
+    majorIds: ["maj-phys", "maj-law", "maj-eco", "maj-med"],
+  },
+  {
+    id: "col-eth",
+    name: "ETH Zürich",
+    country: "Switzerland",
+    majorIds: ["maj-chem", "maj-ds", "maj-eng"],
+  },
 ];
 
 function readList<T>(key: string, fallback: T[]): T[] {
@@ -112,22 +147,42 @@ export function useEducation() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      apiRequest<RemoteMajor[] | Paginated<RemoteMajor> | { data: RemoteMajor[] } | NamedMajors>("/majors", { auth: false }),
-      apiRequest<RemoteCollege[] | Paginated<RemoteCollege> | { data: RemoteCollege[] } | NamedColleges>("/colleges", { auth: false }),
-    ]).then(([nextMajors, nextColleges]) => {
-      if (!active) return;
-      setRemoteMajors(toList(nextMajors).map((major) => ({
-        id: String(major.id),
-        name: major.name,
-      })));
-      setRemoteColleges(toList(nextColleges).map((college) => ({
-        id: String(college.id),
-        name: college.name,
-        country: college.country ?? "",
-        majorIds: (college.majorIds ?? college.major_ids ?? college.majors?.map((major) => major.id) ?? []).map(String),
-      })));
-    }).catch(() => { /* static reference data remains available before backend deployment */ });
-    return () => { active = false; };
+      apiRequest<RemoteMajor[] | Paginated<RemoteMajor> | { data: RemoteMajor[] } | NamedMajors>(
+        "/majors",
+        { auth: false },
+      ),
+      apiRequest<
+        RemoteCollege[] | Paginated<RemoteCollege> | { data: RemoteCollege[] } | NamedColleges
+      >("/colleges", { auth: false }),
+    ])
+      .then(([nextMajors, nextColleges]) => {
+        if (!active) return;
+        setRemoteMajors(
+          toList(nextMajors).map((major) => ({
+            id: String(major.id),
+            name: major.name,
+          })),
+        );
+        setRemoteColleges(
+          toList(nextColleges).map((college) => ({
+            id: String(college.id),
+            name: college.name,
+            country: college.country ?? "",
+            majorIds: (
+              college.majorIds ??
+              college.major_ids ??
+              college.majors?.map((major) => major.id) ??
+              []
+            ).map(String),
+          })),
+        );
+      })
+      .catch(() => {
+        /* static reference data remains available before backend deployment */
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return {

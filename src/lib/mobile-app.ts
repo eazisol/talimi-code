@@ -19,8 +19,10 @@ export function isTalimiMobileApp() {
   if (typeof window === "undefined") return false;
   if (new URLSearchParams(window.location.search).get("talimi_app") === "1") return true;
   const capacitor = (window as CapacitorWindow).Capacitor;
-  if (typeof capacitor?.isNativePlatform === "function" && capacitor.isNativePlatform()) return true;
-  if (typeof capacitor?.getPlatform === "function" && capacitor.getPlatform() !== "web") return true;
+  if (typeof capacitor?.isNativePlatform === "function" && capacitor.isNativePlatform())
+    return true;
+  if (typeof capacitor?.getPlatform === "function" && capacitor.getPlatform() !== "web")
+    return true;
   return hasStoredMobileAppMarker();
 }
 

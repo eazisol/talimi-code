@@ -5,7 +5,9 @@ const PALETTE = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-cha
 
 /** Stable avatar tint derived from the record id so lists don't flicker between fetches. */
 export function tintFor(id: string | number) {
-  const n = String(id).split("").reduce((s, c) => s + c.charCodeAt(0), 0);
+  const n = String(id)
+    .split("")
+    .reduce((s, c) => s + c.charCodeAt(0), 0);
   return PALETTE[n % PALETTE.length];
 }
 
@@ -88,7 +90,11 @@ export async function fetchPeople(role: "student" | "mentor" | "admin") {
 }
 
 export async function createPerson(input: {
-  name: string; email: string; phone?: string; role: "student" | "mentor" | "admin"; country?: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: "student" | "mentor" | "admin";
+  country?: string;
 }) {
   const payload = await apiRequest<PersonPayload>("/admin/users", { method: "POST", body: input });
   return toPerson(payload);
@@ -96,9 +102,18 @@ export async function createPerson(input: {
 
 export async function updatePerson(
   id: string,
-  input: Partial<{ name: string; email: string; phone: string; status: "active" | "suspended"; provider_plan_active: boolean }>,
+  input: Partial<{
+    name: string;
+    email: string;
+    phone: string;
+    status: "active" | "suspended";
+    provider_plan_active: boolean;
+  }>,
 ) {
-  const payload = await apiRequest<PersonPayload>(`/admin/users/${id}`, { method: "PUT", body: input });
+  const payload = await apiRequest<PersonPayload>(`/admin/users/${id}`, {
+    method: "PUT",
+    body: input,
+  });
   return toPerson(payload);
 }
 
@@ -148,14 +163,21 @@ export type UnprocessedLectures = {
 
 /** Lectures that never produced a summary — failed or stuck part-way. */
 export async function fetchUnprocessedLectures(status?: string): Promise<UnprocessedLectures> {
-  const query = status && status !== "all" ? `?status=${encodeURIComponent(status)}&per_page=200` : "?per_page=200";
+  const query =
+    status && status !== "all"
+      ? `?status=${encodeURIComponent(status)}&per_page=200`
+      : "?per_page=200";
   const payload = await apiRequest<{
     rows?: UnprocessedLecture[];
     counts?: Record<string, number>;
     queue?: QueueSnapshot;
   }>(`/admin/lectures/unprocessed${query}`);
 
-  return { rows: payload?.rows ?? [], counts: payload?.counts ?? {}, queue: payload?.queue ?? null };
+  return {
+    rows: payload?.rows ?? [],
+    counts: payload?.counts ?? {},
+    queue: payload?.queue ?? null,
+  };
 }
 
 /** Puts a lecture back in the processing queue. */
@@ -198,7 +220,9 @@ export async function fetchImpersonationLogs() {
 
 /** Zeroes this month's upload/summary allowance so the user can work again. */
 export async function resetPersonUsage(id: string) {
-  const payload = await apiRequest<PersonPayload>(`/admin/users/${id}/reset-usage`, { method: "POST" });
+  const payload = await apiRequest<PersonPayload>(`/admin/users/${id}/reset-usage`, {
+    method: "POST",
+  });
   return toPerson(payload);
 }
 
@@ -241,9 +265,9 @@ export async function fetchAdminSummaries() {
 }
 
 export function fetchAdminSummary(id: string | number) {
-  return apiRequest<AdminSummaryRow & { content_markdown?: string; content_html?: string; language?: string }>(
-    `/admin/summaries/${id}`,
-  );
+  return apiRequest<
+    AdminSummaryRow & { content_markdown?: string; content_html?: string; language?: string }
+  >(`/admin/summaries/${id}`);
 }
 
 export function deleteAdminSummary(id: string | number) {
@@ -298,7 +322,9 @@ export type BlogPostRow = {
 };
 
 export async function fetchBlogPosts(admin = false) {
-  const payload = await apiRequest<{ data: BlogPostRow[] }>(admin ? "/admin/blog" : "/blog", { auth: admin });
+  const payload = await apiRequest<{ data: BlogPostRow[] }>(admin ? "/admin/blog" : "/blog", {
+    auth: admin,
+  });
   return toList<BlogPostRow>(payload as never);
 }
 
@@ -396,11 +422,19 @@ export type AdminSupportReport = {
 export type AdminSupportReportStats = { open: number; in_progress: number; resolved: number };
 
 export function fetchSupportReports() {
-  return apiRequest<{ data: AdminSupportReport[]; stats: AdminSupportReportStats }>("/admin/support-reports");
+  return apiRequest<{ data: AdminSupportReport[]; stats: AdminSupportReportStats }>(
+    "/admin/support-reports",
+  );
 }
 
-export function updateSupportReport(id: number, body: { status?: SupportReportStatus; admin_note?: string | null }) {
-  return apiRequest<{ report: AdminSupportReport }>(`/admin/support-reports/${id}`, { method: "PUT", body });
+export function updateSupportReport(
+  id: number,
+  body: { status?: SupportReportStatus; admin_note?: string | null },
+) {
+  return apiRequest<{ report: AdminSupportReport }>(`/admin/support-reports/${id}`, {
+    method: "PUT",
+    body,
+  });
 }
 
 /** Screenshots live on the private disk, so they are fetched with the bearer token and shown as an object URL. */

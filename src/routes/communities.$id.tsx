@@ -9,11 +9,25 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
-  ArrowLeft, Users, MessageSquare, Lock, Globe, Send, Heart, Share2, Info, Flag,
+  ArrowLeft,
+  Users,
+  MessageSquare,
+  Lock,
+  Globe,
+  Send,
+  Heart,
+  Share2,
+  Info,
+  Flag,
 } from "lucide-react";
 import { groupById, addReport, REPORT_REASONS, type ReportReason } from "@/lib/community-data";
 import { toast } from "sonner";
@@ -33,9 +47,33 @@ export const Route = createFileRoute("/communities/$id")({
 });
 
 const seedPosts = [
-  { id: "p1", author: "Sarah C.", initials: "SC", color: "bg-chart-1", when: "2h ago", body: "Posted the lab notes from Monday — hope they help everyone prepping for Friday's quiz!", likes: 24 },
-  { id: "p2", author: "David L.", initials: "DL", color: "bg-chart-3", when: "Yesterday", body: "Weekly study session tomorrow at 6pm. DM for the Zoom link.", likes: 12 },
-  { id: "p3", author: "Emma R.", initials: "ER", color: "bg-chart-2", when: "3 days ago", body: "Anyone have last year's mock exam? Willing to trade for organized flashcards.", likes: 8 },
+  {
+    id: "p1",
+    author: "Sarah C.",
+    initials: "SC",
+    color: "bg-chart-1",
+    when: "2h ago",
+    body: "Posted the lab notes from Monday — hope they help everyone prepping for Friday's quiz!",
+    likes: 24,
+  },
+  {
+    id: "p2",
+    author: "David L.",
+    initials: "DL",
+    color: "bg-chart-3",
+    when: "Yesterday",
+    body: "Weekly study session tomorrow at 6pm. DM for the Zoom link.",
+    likes: 12,
+  },
+  {
+    id: "p3",
+    author: "Emma R.",
+    initials: "ER",
+    color: "bg-chart-2",
+    when: "3 days ago",
+    body: "Anyone have last year's mock exam? Willing to trade for organized flashcards.",
+    likes: 8,
+  },
 ];
 
 function GroupPage() {
@@ -47,9 +85,11 @@ function GroupPage() {
   const [newPost, setNewPost] = useState("");
   const [liked, setLiked] = useState<Record<string, boolean>>({});
 
-  const [reportTarget, setReportTarget] = useState<
-    { type: "post"; id: string; title: string } | null
-  >(null);
+  const [reportTarget, setReportTarget] = useState<{
+    type: "post";
+    id: string;
+    title: string;
+  } | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportNote, setReportNote] = useState("");
 
@@ -89,7 +129,15 @@ function GroupPage() {
   const submitPost = () => {
     if (!newPost.trim()) return;
     setPosts([
-      { id: `p-${Date.now()}`, author: "Reem A.", initials: "RA", color: "bg-chart-5", when: t.communityThread.now, body: newPost.trim(), likes: 0 },
+      {
+        id: `p-${Date.now()}`,
+        author: "Reem A.",
+        initials: "RA",
+        color: "bg-chart-5",
+        when: t.communityThread.now,
+        body: newPost.trim(),
+        likes: 0,
+      },
       ...posts,
     ]);
     setNewPost("");
@@ -98,14 +146,18 @@ function GroupPage() {
 
   const toggleLike = (pid: string) => {
     setLiked((l) => ({ ...l, [pid]: !l[pid] }));
-    setPosts((ps) => ps.map((p) => (p.id === pid ? { ...p, likes: liked[pid] ? p.likes - 1 : p.likes + 1 } : p)));
+    setPosts((ps) =>
+      ps.map((p) => (p.id === pid ? { ...p, likes: liked[pid] ? p.likes - 1 : p.likes + 1 } : p)),
+    );
   };
 
   return (
     <AppShell title={group.name}>
       <div className="mb-4">
         <Button asChild variant="ghost" size="sm" className="gap-1">
-          <Link to="/community"><ArrowLeft className="h-4 w-4" /> {t.communityThread.backToCommunity}</Link>
+          <Link to="/community">
+            <ArrowLeft className="h-4 w-4" /> {t.communityThread.backToCommunity}
+          </Link>
         </Button>
       </div>
 
@@ -119,22 +171,50 @@ function GroupPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-2xl font-extrabold">{group.name}</h2>
               <Badge className="gap-1">
-                {group.privacy === "private" ? <><Lock className="h-3 w-3" /> {t.communityThread.private}</> : <><Globe className="h-3 w-3" /> {t.communityThread.public}</>}
+                {group.privacy === "private" ? (
+                  <>
+                    <Lock className="h-3 w-3" /> {t.communityThread.private}
+                  </>
+                ) : (
+                  <>
+                    <Globe className="h-3 w-3" /> {t.communityThread.public}
+                  </>
+                )}
               </Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
             <div className="mt-2 flex flex-wrap gap-3 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1"><Users className="h-4 w-4" /> {fill(t.communityThread.members, { count: group.members.toLocaleString() })}</span>
-              <span className="flex items-center gap-1"><MessageSquare className="h-4 w-4" /> {fill(t.communityThread.posts, { count: group.posts.toLocaleString() })}</span>
+              <span className="flex items-center gap-1">
+                <Users className="h-4 w-4" />{" "}
+                {fill(t.communityThread.members, { count: group.members.toLocaleString() })}
+              </span>
+              <span className="flex items-center gap-1">
+                <MessageSquare className="h-4 w-4" />{" "}
+                {fill(t.communityThread.posts, { count: group.posts.toLocaleString() })}
+              </span>
               <span className="flex flex-wrap gap-1.5">
-                {group.tags.map((t) => <span key={t} className="text-xs font-medium text-primary">{t}</span>)}
+                {group.tags.map((t) => (
+                  <span key={t} className="text-xs font-medium text-primary">
+                    {t}
+                  </span>
+                ))}
               </span>
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm"><Share2 className="h-4 w-4" /> {t.communityThread.share}</Button>
-            <Button variant={joined ? "outline" : "hero"} size="sm" onClick={() => setJoined((j) => !j)}>
-              {joined ? t.communityThread.leave : group.privacy === "private" ? t.communityThread.requestToJoin : t.communityThread.joinGroup}
+            <Button variant="outline" size="sm">
+              <Share2 className="h-4 w-4" /> {t.communityThread.share}
+            </Button>
+            <Button
+              variant={joined ? "outline" : "hero"}
+              size="sm"
+              onClick={() => setJoined((j) => !j)}
+            >
+              {joined
+                ? t.communityThread.leave
+                : group.privacy === "private"
+                  ? t.communityThread.requestToJoin
+                  : t.communityThread.joinGroup}
             </Button>
           </div>
         </div>
@@ -152,12 +232,19 @@ function GroupPage() {
             <Textarea
               value={newPost}
               onChange={(e) => setNewPost(e.target.value)}
-              placeholder={joined ? t.communityThread.postPlaceholder : t.communityThread.joinToPost}
+              placeholder={
+                joined ? t.communityThread.postPlaceholder : t.communityThread.joinToPost
+              }
               className="min-h-20"
               disabled={!joined}
             />
             <div className="mt-3 flex justify-end">
-              <Button variant="hero" size="sm" onClick={submitPost} disabled={!joined || !newPost.trim()}>
+              <Button
+                variant="hero"
+                size="sm"
+                onClick={submitPost}
+                disabled={!joined || !newPost.trim()}
+              >
                 <Send className="h-4 w-4" /> {t.communityThread.post}
               </Button>
             </div>
@@ -167,7 +254,11 @@ function GroupPage() {
             <Card key={p.id} className="border-border/70 p-5 shadow-soft">
               <div className="flex items-center gap-2 text-sm">
                 <Avatar className="h-8 w-8">
-                  <AvatarFallback className={`${p.color} text-xs font-bold text-primary-foreground`}>{p.initials}</AvatarFallback>
+                  <AvatarFallback
+                    className={`${p.color} text-xs font-bold text-primary-foreground`}
+                  >
+                    {p.initials}
+                  </AvatarFallback>
                 </Avatar>
                 <span className="font-semibold">{p.author}</span>
                 <span className="text-muted-foreground">· {p.when}</span>
@@ -180,7 +271,9 @@ function GroupPage() {
                 >
                   <Heart className={`h-4 w-4 ${liked[p.id] ? "fill-current" : ""}`} /> {p.likes}
                 </button>
-                <span className="flex items-center gap-1"><MessageSquare className="h-4 w-4" /> {t.communityThread.reply}</span>
+                <span className="flex items-center gap-1">
+                  <MessageSquare className="h-4 w-4" /> {t.communityThread.reply}
+                </span>
                 <button
                   onClick={() => setReportTarget({ type: "post", id: p.id, title: p.body })}
                   className="flex items-center gap-1 transition-colors hover:text-destructive"
@@ -200,29 +293,49 @@ function GroupPage() {
             </div>
             <p className="mt-3 text-sm text-muted-foreground">{group.description}</p>
             <div className="mt-4 grid gap-2 text-sm">
-              <div><span className="text-muted-foreground">{t.communityThread.field}</span> <span className="font-medium">{group.field}</span></div>
+              <div>
+                <span className="text-muted-foreground">{t.communityThread.field}</span>{" "}
+                <span className="font-medium">{group.field}</span>
+              </div>
               {group.university && (
-                <div><span className="text-muted-foreground">{t.communityThread.university}</span> <span className="font-medium">{group.university}</span></div>
+                <div>
+                  <span className="text-muted-foreground">{t.communityThread.university}</span>{" "}
+                  <span className="font-medium">{group.university}</span>
+                </div>
               )}
-              <div><span className="text-muted-foreground">{t.communityThread.privacy}</span> <span className="font-medium capitalize">{group.privacy === "private" ? t.communityThread.private : t.communityThread.public}</span></div>
+              <div>
+                <span className="text-muted-foreground">{t.communityThread.privacy}</span>{" "}
+                <span className="font-medium capitalize">
+                  {group.privacy === "private"
+                    ? t.communityThread.private
+                    : t.communityThread.public}
+                </span>
+              </div>
             </div>
           </Card>
         </TabsContent>
 
         <TabsContent value="members">
           <Card className="border-border/70 p-6 shadow-soft">
-            <p className="text-sm text-muted-foreground">{fill(t.communityThread.membersInCommunity, { count: group.members.toLocaleString() })}</p>
+            <p className="text-sm text-muted-foreground">
+              {fill(t.communityThread.membersInCommunity, {
+                count: group.members.toLocaleString(),
+              })}
+            </p>
           </Card>
         </TabsContent>
       </Tabs>
 
-      <Dialog open={!!reportTarget} onOpenChange={(o) => { if (!o) setReportTarget(null); }}>
+      <Dialog
+        open={!!reportTarget}
+        onOpenChange={(o) => {
+          if (!o) setReportTarget(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t.communityThread.reportPost}</DialogTitle>
-            <DialogDescription className="line-clamp-2">
-              {reportTarget?.title}
-            </DialogDescription>
+            <DialogDescription className="line-clamp-2">{reportTarget?.title}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -233,7 +346,11 @@ function GroupPage() {
                 className="mt-2 space-y-2"
               >
                 {REPORT_REASONS.map((r) => (
-                  <label key={r.id} htmlFor={`cr-${r.id}`} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-2.5 text-sm hover:bg-secondary">
+                  <label
+                    key={r.id}
+                    htmlFor={`cr-${r.id}`}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-2.5 text-sm hover:bg-secondary"
+                  >
                     <RadioGroupItem id={`cr-${r.id}`} value={r.id} />
                     {t.communityThread.reportReasons[r.id]}
                   </label>
@@ -241,7 +358,9 @@ function GroupPage() {
               </RadioGroup>
             </div>
             <div>
-              <Label htmlFor="cr-note" className="text-sm font-semibold">{t.communityThread.detailsLabel}</Label>
+              <Label htmlFor="cr-note" className="text-sm font-semibold">
+                {t.communityThread.detailsLabel}
+              </Label>
               <Textarea
                 id="cr-note"
                 value={reportNote}
@@ -252,7 +371,9 @@ function GroupPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReportTarget(null)}>{t.communityThread.cancel}</Button>
+            <Button variant="outline" onClick={() => setReportTarget(null)}>
+              {t.communityThread.cancel}
+            </Button>
             <Button variant="hero" onClick={submitReport}>
               <Flag className="h-4 w-4" /> {t.communityThread.submitReport}
             </Button>

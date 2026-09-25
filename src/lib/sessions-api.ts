@@ -98,19 +98,27 @@ export type BookingInput = {
 };
 
 export const sessionsApi = {
-  list: async (params: { scope?: "student" | "mentor"; status?: string; upcoming?: boolean } = {}) => {
+  list: async (
+    params: { scope?: "student" | "mentor"; status?: string; upcoming?: boolean } = {},
+  ) => {
     const search = new URLSearchParams();
     if (params.scope) search.set("scope", params.scope);
     if (params.status) search.set("status", params.status);
     if (params.upcoming) search.set("upcoming", "1");
     const query = search.toString();
-    return toList<SessionDto>(await apiRequest<unknown>(`/sessions${query ? `?${query}` : ""}`) as never);
+    return toList<SessionDto>(
+      (await apiRequest<unknown>(`/sessions${query ? `?${query}` : ""}`)) as never,
+    );
   },
   book: (body: BookingInput) => apiRequest<SessionDto>("/sessions", { method: "POST", body }),
-  act: (id: number, action: "accept" | "decline" | "cancel" | "complete", extra: { reason?: string; meeting_url?: string } = {}) =>
-    apiRequest<SessionDto>(`/sessions/${id}`, { method: "POST", body: { action, ...extra } }),
+  act: (
+    id: number,
+    action: "accept" | "decline" | "cancel" | "complete",
+    extra: { reason?: string; meeting_url?: string } = {},
+  ) => apiRequest<SessionDto>(`/sessions/${id}`, { method: "POST", body: { action, ...extra } }),
   get: (id: number | string) => apiRequest<SessionDto>(`/sessions/${id}`),
-  students: async () => toList<MentorStudentDto>(await apiRequest<unknown>("/mentor/students") as never),
+  students: async () =>
+    toList<MentorStudentDto>((await apiRequest<unknown>("/mentor/students")) as never),
 };
 
 export const reviewsApi = {
@@ -119,27 +127,37 @@ export const reviewsApi = {
     if (params.mentor) search.set("mentor", params.mentor);
     if (params.mine) search.set("mine", "1");
     const query = search.toString();
-    return toList<ReviewDto>(await apiRequest<unknown>(`/reviews${query ? `?${query}` : ""}`) as never);
+    return toList<ReviewDto>(
+      (await apiRequest<unknown>(`/reviews${query ? `?${query}` : ""}`)) as never,
+    );
   },
-  create: (sessionId: number | string, body: { rating: number; comment?: string; tags?: string[]; recommend?: boolean }) =>
-    apiRequest<ReviewDto>(`/sessions/${sessionId}/review`, { method: "POST", body }),
+  create: (
+    sessionId: number | string,
+    body: { rating: number; comment?: string; tags?: string[]; recommend?: boolean },
+  ) => apiRequest<ReviewDto>(`/sessions/${sessionId}/review`, { method: "POST", body }),
   setStatus: (id: number, status: "published" | "archived" | "flagged") =>
     apiRequest<ReviewDto>(`/reviews/${id}`, { method: "PUT", body: { status } }),
 };
 
 export const messagesApi = {
-  conversations: async () => toList<ConversationDto>(await apiRequest<unknown>("/conversations") as never),
+  conversations: async () =>
+    toList<ConversationDto>((await apiRequest<unknown>("/conversations")) as never),
   start: (body: { mentor?: string; user_id?: number; subject?: string; body?: string }) =>
     apiRequest<ConversationDto>("/conversations", { method: "POST", body }),
   thread: (id: number) =>
-    apiRequest<{ conversation: ConversationDto; messages: MessageDto[]; me?: number }>(`/conversations/${id}`),
+    apiRequest<{ conversation: ConversationDto; messages: MessageDto[]; me?: number }>(
+      `/conversations/${id}`,
+    ),
   poll: (id: number, afterId: number, signal?: AbortSignal) =>
     apiRequest<{ messages: MessageDto[]; me?: number }>(
       `/conversations/${id}/poll?after_id=${afterId}`,
       { signal },
     ),
   send: (id: number, text: string) =>
-    apiRequest<MessageDto>(`/conversations/${id}/messages`, { method: "POST", body: { body: text } }),
+    apiRequest<MessageDto>(`/conversations/${id}/messages`, {
+      method: "POST",
+      body: { body: text },
+    }),
 };
 
 export const studyApi = {
@@ -148,7 +166,9 @@ export const studyApi = {
     if (params.deckId !== undefined) search.set("deck_id", String(params.deckId));
     if (params.limit) search.set("limit", String(params.limit));
     const query = search.toString();
-    return toList<DueCardDto>(await apiRequest<unknown>(`/study/due${query ? `?${query}` : ""}`) as never);
+    return toList<DueCardDto>(
+      (await apiRequest<unknown>(`/study/due${query ? `?${query}` : ""}`)) as never,
+    );
   },
   stats: () => apiRequest<StudyStatsDto>("/study/stats"),
   review: (id: number, grade: 0 | 3 | 4 | 5) =>
@@ -166,11 +186,13 @@ export function formatSession(iso?: string | null) {
 }
 
 export function initialsOf(name?: string | null) {
-  return (name ?? "")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "?";
+  return (
+    (name ?? "")
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
 }
 
 export const AVATAR_TINTS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"];

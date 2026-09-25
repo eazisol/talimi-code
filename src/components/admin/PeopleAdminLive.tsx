@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { PeopleAdmin, type PersonInput } from "@/components/admin/PeopleAdmin";
-import { createPerson, deletePerson, fetchPeople, impersonateUser, resetPersonUsage, updatePerson } from "@/lib/admin-api";
+import {
+  createPerson,
+  deletePerson,
+  fetchPeople,
+  impersonateUser,
+  resetPersonUsage,
+  updatePerson,
+} from "@/lib/admin-api";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dashboardRouteForUser } from "@/lib/auth-routes";
@@ -11,7 +18,15 @@ import { fill, useAppT } from "@/lib/i18n-app";
 type Role = "student" | "mentor" | "admin";
 
 /** Data-connected wrapper around the shared people table. */
-export function PeopleAdminLive({ title, role, addLabel }: { title: string; role: Role; addLabel: string }) {
+export function PeopleAdminLive({
+  title,
+  role,
+  addLabel,
+}: {
+  title: string;
+  role: Role;
+  addLabel: string;
+}) {
   const qc = useQueryClient();
   const auth = useAuth();
   const navigate = useNavigate();
@@ -25,21 +40,41 @@ export function PeopleAdminLive({ title, role, addLabel }: { title: string; role
 
   const create = useMutation({
     mutationFn: (values: PersonInput) =>
-      createPerson({ name: values.name, email: values.email, phone: values.phone, country: values.country, role }),
-    onSuccess: () => { toast.success(tp.created); invalidate(); },
+      createPerson({
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+        country: values.country,
+        role,
+      }),
+    onSuccess: () => {
+      toast.success(tp.created);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, tp.createError)),
   });
 
   const update = useMutation({
     mutationFn: ({ id, values }: { id: string; values: PersonInput }) =>
-      updatePerson(id, { name: values.name, email: values.email, phone: values.phone, status: values.status }),
-    onSuccess: () => { toast.success(tp.saved); invalidate(); },
+      updatePerson(id, {
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+        status: values.status,
+      }),
+    onSuccess: () => {
+      toast.success(tp.saved);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, tp.saveError)),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => deletePerson(id),
-    onSuccess: () => { toast.success(tp.deleted); invalidate(); },
+    onSuccess: () => {
+      toast.success(tp.deleted);
+      invalidate();
+    },
     onError: (e) => toast.error(errorMessage(e, tp.deleteError)),
   });
 

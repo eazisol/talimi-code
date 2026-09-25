@@ -12,8 +12,14 @@ const en = {
     mission:
       "Our mission is to make high-quality studying accessible to every student. By combining AI summaries, study tools, community and mentorship in one place, we help learners spend less time organizing and more time understanding.",
     values: [
-      { title: "Clarity first", desc: "We remove clutter so students always know what to do next." },
-      { title: "Student-friendly", desc: "Designed to reduce stress and support every kind of learner." },
+      {
+        title: "Clarity first",
+        desc: "We remove clutter so students always know what to do next.",
+      },
+      {
+        title: "Student-friendly",
+        desc: "Designed to reduce stress and support every kind of learner.",
+      },
       { title: "Learn together", desc: "Knowledge grows when shared — community is at our core." },
       { title: "Always improving", desc: "We ship fast and listen closely to our learners." },
     ],
@@ -46,24 +52,48 @@ const en = {
       {
         title: "Recording & summaries",
         items: [
-          { q: "How does recording work?", a: "Tap Start Recording and Talimi captures your lecture live. When you stop, it transcribes and summarizes automatically." },
-          { q: "What file types are supported?", a: "Common audio and video formats including MP3, M4A, WAV, MP4 and MOV." },
-          { q: "How do AI summaries work?", a: "Talimi transcribes your recording, then generates a structured summary with key points, highlighted terms and study tools." },
+          {
+            q: "How does recording work?",
+            a: "Tap Start Recording and Talimi captures your lecture live. When you stop, it transcribes and summarizes automatically.",
+          },
+          {
+            q: "What file types are supported?",
+            a: "Common audio and video formats including MP3, M4A, WAV, MP4 and MOV.",
+          },
+          {
+            q: "How do AI summaries work?",
+            a: "Talimi transcribes your recording, then generates a structured summary with key points, highlighted terms and study tools.",
+          },
         ],
       },
       {
         title: "Privacy & storage",
         items: [
-          { q: "Are recordings stored?", a: "Recordings and summaries are stored securely in your account, encrypted, and accessible only to you unless you share them." },
-          { q: "Is my data private and secure?", a: "Yes. We use industry-standard encryption and never sell your data." },
-          { q: "Which languages are supported?", a: "Talimi supports many major languages for summaries, with more added regularly." },
+          {
+            q: "Are recordings stored?",
+            a: "Recordings and summaries are stored securely in your account, encrypted, and accessible only to you unless you share them.",
+          },
+          {
+            q: "Is my data private and secure?",
+            a: "Yes. We use industry-standard encryption and never sell your data.",
+          },
+          {
+            q: "Which languages are supported?",
+            a: "Talimi supports many major languages for summaries, with more added regularly.",
+          },
         ],
       },
       {
         title: "Pricing & mentors",
         items: [
-          { q: "How does pricing work?", a: "Start free, then choose Student or Premium with monthly or yearly billing. Cancel anytime." },
-          { q: "How do mentors work?", a: "Browse mentors by field and university, view their profiles and book short consultations directly in the app." },
+          {
+            q: "How does pricing work?",
+            a: "Start free, then choose Student or Premium with monthly or yearly billing. Cancel anytime.",
+          },
+          {
+            q: "How do mentors work?",
+            a: "Browse mentors by field and university, view their profiles and book short consultations directly in the app.",
+          },
         ],
       },
     ],
@@ -105,13 +135,34 @@ const en = {
     subtitle: "Please read these terms carefully before using Talimi.",
     lastUpdated: "Last updated: {year}",
     sections: [
-      { title: "1. Acceptance of terms", body: "By creating an account or using Talimi, you agree to be bound by these terms." },
-      { title: "2. Your account", body: "You are responsible for keeping your credentials safe and for all activity on your account." },
-      { title: "3. Content & recordings", body: "You retain ownership of the lectures, notes and materials you upload. You grant Talimi a limited license to process them so we can generate summaries, transcripts and study tools for you." },
-      { title: "4. Service providers", body: "Mentors, tutors and other service providers on Talimi are independent professionals. Talimi facilitates bookings and payments but is not a party to any consultation." },
-      { title: "5. Payments & refunds", body: "Subscription fees and session prices are shown before checkout. Refunds are handled on a case-by-case basis via support@talimi.app." },
-      { title: "6. Prohibited use", body: "You agree not to upload copyrighted material you don't own, harass other users, or use Talimi for anything unlawful." },
-      { title: "7. Changes to these terms", body: "We may update these terms from time to time. Continued use of Talimi after an update means you accept the new terms." },
+      {
+        title: "1. Acceptance of terms",
+        body: "By creating an account or using Talimi, you agree to be bound by these terms.",
+      },
+      {
+        title: "2. Your account",
+        body: "You are responsible for keeping your credentials safe and for all activity on your account.",
+      },
+      {
+        title: "3. Content & recordings",
+        body: "You retain ownership of the lectures, notes and materials you upload. You grant Talimi a limited license to process them so we can generate summaries, transcripts and study tools for you.",
+      },
+      {
+        title: "4. Service providers",
+        body: "Mentors, tutors and other service providers on Talimi are independent professionals. Talimi facilitates bookings and payments but is not a party to any consultation.",
+      },
+      {
+        title: "5. Payments & refunds",
+        body: "Subscription fees and session prices are shown before checkout. Refunds are handled on a case-by-case basis via support@talimi.app.",
+      },
+      {
+        title: "6. Prohibited use",
+        body: "You agree not to upload copyrighted material you don't own, harass other users, or use Talimi for anything unlawful.",
+      },
+      {
+        title: "7. Changes to these terms",
+        body: "We may update these terms from time to time. Continued use of Talimi after an update means you accept the new terms.",
+      },
       { title: "8. Contact", body: "Questions about these terms? Email support@talimi.app." },
     ],
   },
@@ -121,12 +172,30 @@ const en = {
     subtitle: "This page is maintained by Talimi to explain how we handle your information.",
     lastUpdated: "Last updated: {year}",
     sections: [
-      { title: "Information we collect", body: "Account details you provide (name, email, institution), lecture recordings and files you upload, and basic usage analytics." },
-      { title: "How we use your information", body: "To generate summaries, flashcards and quizzes for you; to connect you with service providers you choose to book; and to improve the product." },
-      { title: "Sharing", body: "We don't sell your data. We share it only with the AI processing and payment providers we need to deliver Talimi, and when the law requires it." },
-      { title: "Retention", body: "Recordings, transcripts and summaries live in your account until you delete them or close your account." },
-      { title: "Your rights", body: "You can access, export or delete your data at any time from Settings, or by writing to privacy@talimi.app." },
-      { title: "Security", body: "Data is encrypted in transit and at rest. Access is limited to Talimi staff who need it to operate the service." },
+      {
+        title: "Information we collect",
+        body: "Account details you provide (name, email, institution), lecture recordings and files you upload, and basic usage analytics.",
+      },
+      {
+        title: "How we use your information",
+        body: "To generate summaries, flashcards and quizzes for you; to connect you with service providers you choose to book; and to improve the product.",
+      },
+      {
+        title: "Sharing",
+        body: "We don't sell your data. We share it only with the AI processing and payment providers we need to deliver Talimi, and when the law requires it.",
+      },
+      {
+        title: "Retention",
+        body: "Recordings, transcripts and summaries live in your account until you delete them or close your account.",
+      },
+      {
+        title: "Your rights",
+        body: "You can access, export or delete your data at any time from Settings, or by writing to privacy@talimi.app.",
+      },
+      {
+        title: "Security",
+        body: "Data is encrypted in transit and at rest. Access is limited to Talimi staff who need it to operate the service.",
+      },
       { title: "Contact", body: "Questions about your privacy? Email privacy@talimi.app." },
     ],
   },
@@ -177,24 +246,48 @@ const ar: Sections = {
       {
         title: "التسجيل والملخصات",
         items: [
-          { q: "كيف يعمل التسجيل؟", a: "اضغط بدء التسجيل ويلتقط تلِلمي محاضرتك مباشرة. وعند التوقف، يفرّغها ويلخّصها تلقائيًا." },
-          { q: "ما أنواع الملفات المدعومة؟", a: "صيغ الصوت والفيديو الشائعة مثل MP3 وM4A وWAV وMP4 وMOV." },
-          { q: "كيف تعمل الملخصات الذكية؟", a: "يفرّغ تلِلمي تسجيلك، ثم يُنشئ ملخصًا منظمًا يتضمن النقاط الرئيسية والمصطلحات المميزة وأدوات الدراسة." },
+          {
+            q: "كيف يعمل التسجيل؟",
+            a: "اضغط بدء التسجيل ويلتقط تلِلمي محاضرتك مباشرة. وعند التوقف، يفرّغها ويلخّصها تلقائيًا.",
+          },
+          {
+            q: "ما أنواع الملفات المدعومة؟",
+            a: "صيغ الصوت والفيديو الشائعة مثل MP3 وM4A وWAV وMP4 وMOV.",
+          },
+          {
+            q: "كيف تعمل الملخصات الذكية؟",
+            a: "يفرّغ تلِلمي تسجيلك، ثم يُنشئ ملخصًا منظمًا يتضمن النقاط الرئيسية والمصطلحات المميزة وأدوات الدراسة.",
+          },
         ],
       },
       {
         title: "الخصوصية والتخزين",
         items: [
-          { q: "هل تُحفظ التسجيلات؟", a: "تُحفظ التسجيلات والملخصات بأمان في حسابك، مشفّرة، ولا يمكن الوصول إليها إلا أنت ما لم تشاركها." },
-          { q: "هل بياناتي خاصة وآمنة؟", a: "نعم. نستخدم تشفيرًا وفق معايير الصناعة ولا نبيع بياناتك أبدًا." },
-          { q: "ما اللغات المدعومة؟", a: "يدعم تلِلمي العديد من اللغات الرئيسية للملخصات، مع إضافة المزيد بانتظام." },
+          {
+            q: "هل تُحفظ التسجيلات؟",
+            a: "تُحفظ التسجيلات والملخصات بأمان في حسابك، مشفّرة، ولا يمكن الوصول إليها إلا أنت ما لم تشاركها.",
+          },
+          {
+            q: "هل بياناتي خاصة وآمنة؟",
+            a: "نعم. نستخدم تشفيرًا وفق معايير الصناعة ولا نبيع بياناتك أبدًا.",
+          },
+          {
+            q: "ما اللغات المدعومة؟",
+            a: "يدعم تلِلمي العديد من اللغات الرئيسية للملخصات، مع إضافة المزيد بانتظام.",
+          },
         ],
       },
       {
         title: "الأسعار والموجهون",
         items: [
-          { q: "كيف تعمل الأسعار؟", a: "ابدأ مجانًا، ثم اختر خطة الطالب أو بريميوم بفوترة شهرية أو سنوية. ويمكنك الإلغاء في أي وقت." },
-          { q: "كيف يعمل الموجهون؟", a: "تصفّح الموجهين حسب التخصص والجامعة، واطّلع على ملفاتهم، واحجز استشارات قصيرة مباشرة داخل التطبيق." },
+          {
+            q: "كيف تعمل الأسعار؟",
+            a: "ابدأ مجانًا، ثم اختر خطة الطالب أو بريميوم بفوترة شهرية أو سنوية. ويمكنك الإلغاء في أي وقت.",
+          },
+          {
+            q: "كيف يعمل الموجهون؟",
+            a: "تصفّح الموجهين حسب التخصص والجامعة، واطّلع على ملفاتهم، واحجز استشارات قصيرة مباشرة داخل التطبيق.",
+          },
         ],
       },
     ],
@@ -236,13 +329,34 @@ const ar: Sections = {
     subtitle: "يرجى قراءة هذه الشروط بعناية قبل استخدام تلِلمي.",
     lastUpdated: "آخر تحديث: {year}",
     sections: [
-      { title: "1. قبول الشروط", body: "بإنشاء حساب أو باستخدام تلِلمي، فإنك توافق على الالتزام بهذه الشروط." },
-      { title: "2. حسابك", body: "أنت مسؤول عن الحفاظ على أمان بيانات دخولك وعن جميع الأنشطة التي تجري على حسابك." },
-      { title: "3. المحتوى والتسجيلات", body: "تحتفظ بملكية المحاضرات والملاحظات والمواد التي ترفعها. وتمنح تلِلمي ترخيصًا محدودًا لمعالجتها حتى نتمكن من إنشاء الملخصات والنصوص المفرّغة وأدوات الدراسة لك." },
-      { title: "4. مقدمو الخدمة", body: "الموجهون والمعلمون الخصوصيون وغيرهم من مقدمي الخدمة على تلِلمي هم مهنيون مستقلون. ويتولى تلِلمي تسهيل الحجوزات والمدفوعات لكنه ليس طرفًا في أي استشارة." },
-      { title: "5. المدفوعات والاستردادات", body: "تُعرض رسوم الاشتراك وأسعار الجلسات قبل إتمام الدفع. وتُعالَج طلبات الاسترداد حالةً بحالة عبر support@talimi.app." },
-      { title: "6. الاستخدام المحظور", body: "توافق على عدم رفع مواد محمية بحقوق نشر لا تملكها، أو مضايقة المستخدمين الآخرين، أو استخدام تلِلمي في أي غرض غير قانوني." },
-      { title: "7. تعديلات على هذه الشروط", body: "قد نحدّث هذه الشروط من وقت لآخر. واستمرارك في استخدام تلِلمي بعد أي تحديث يعني قبولك للشروط الجديدة." },
+      {
+        title: "1. قبول الشروط",
+        body: "بإنشاء حساب أو باستخدام تلِلمي، فإنك توافق على الالتزام بهذه الشروط.",
+      },
+      {
+        title: "2. حسابك",
+        body: "أنت مسؤول عن الحفاظ على أمان بيانات دخولك وعن جميع الأنشطة التي تجري على حسابك.",
+      },
+      {
+        title: "3. المحتوى والتسجيلات",
+        body: "تحتفظ بملكية المحاضرات والملاحظات والمواد التي ترفعها. وتمنح تلِلمي ترخيصًا محدودًا لمعالجتها حتى نتمكن من إنشاء الملخصات والنصوص المفرّغة وأدوات الدراسة لك.",
+      },
+      {
+        title: "4. مقدمو الخدمة",
+        body: "الموجهون والمعلمون الخصوصيون وغيرهم من مقدمي الخدمة على تلِلمي هم مهنيون مستقلون. ويتولى تلِلمي تسهيل الحجوزات والمدفوعات لكنه ليس طرفًا في أي استشارة.",
+      },
+      {
+        title: "5. المدفوعات والاستردادات",
+        body: "تُعرض رسوم الاشتراك وأسعار الجلسات قبل إتمام الدفع. وتُعالَج طلبات الاسترداد حالةً بحالة عبر support@talimi.app.",
+      },
+      {
+        title: "6. الاستخدام المحظور",
+        body: "توافق على عدم رفع مواد محمية بحقوق نشر لا تملكها، أو مضايقة المستخدمين الآخرين، أو استخدام تلِلمي في أي غرض غير قانوني.",
+      },
+      {
+        title: "7. تعديلات على هذه الشروط",
+        body: "قد نحدّث هذه الشروط من وقت لآخر. واستمرارك في استخدام تلِلمي بعد أي تحديث يعني قبولك للشروط الجديدة.",
+      },
       { title: "8. التواصل", body: "لديك أسئلة حول هذه الشروط؟ راسلنا على support@talimi.app." },
     ],
   },
@@ -252,12 +366,30 @@ const ar: Sections = {
     subtitle: "تحتفظ تلِلمي بهذه الصفحة لتوضيح كيفية تعاملنا مع معلوماتك.",
     lastUpdated: "آخر تحديث: {year}",
     sections: [
-      { title: "المعلومات التي نجمعها", body: "تفاصيل الحساب التي تقدّمها (الاسم والبريد الإلكتروني والمؤسسة التعليمية)، وتسجيلات المحاضرات والملفات التي ترفعها، وتحليلات الاستخدام الأساسية." },
-      { title: "كيف نستخدم معلوماتك", body: "لإنشاء الملخصات والبطاقات التعليمية والاختبارات لك؛ ولربطك بمقدمي الخدمة الذين تختار الحجز معهم؛ ولتحسين المنتج." },
-      { title: "المشاركة", body: "لا نبيع بياناتك. ولا نشاركها إلا مع مزوّدي معالجة الذكاء الاصطناعي ومزوّدي الدفع الذين نحتاجهم لتقديم تلِلمي، وعندما يقتضي القانون ذلك." },
-      { title: "الاحتفاظ بالبيانات", body: "تبقى التسجيلات والنصوص المفرّغة والملخصات في حسابك إلى أن تحذفها أو تغلق حسابك." },
-      { title: "حقوقك", body: "يمكنك الوصول إلى بياناتك أو تصديرها أو حذفها في أي وقت من الإعدادات، أو بمراسلتنا على privacy@talimi.app." },
-      { title: "الأمان", body: "تُشفَّر البيانات أثناء النقل وأثناء التخزين. والوصول إليها مقصور على موظفي تلِلمي الذين يحتاجون إليها لتشغيل الخدمة." },
+      {
+        title: "المعلومات التي نجمعها",
+        body: "تفاصيل الحساب التي تقدّمها (الاسم والبريد الإلكتروني والمؤسسة التعليمية)، وتسجيلات المحاضرات والملفات التي ترفعها، وتحليلات الاستخدام الأساسية.",
+      },
+      {
+        title: "كيف نستخدم معلوماتك",
+        body: "لإنشاء الملخصات والبطاقات التعليمية والاختبارات لك؛ ولربطك بمقدمي الخدمة الذين تختار الحجز معهم؛ ولتحسين المنتج.",
+      },
+      {
+        title: "المشاركة",
+        body: "لا نبيع بياناتك. ولا نشاركها إلا مع مزوّدي معالجة الذكاء الاصطناعي ومزوّدي الدفع الذين نحتاجهم لتقديم تلِلمي، وعندما يقتضي القانون ذلك.",
+      },
+      {
+        title: "الاحتفاظ بالبيانات",
+        body: "تبقى التسجيلات والنصوص المفرّغة والملخصات في حسابك إلى أن تحذفها أو تغلق حسابك.",
+      },
+      {
+        title: "حقوقك",
+        body: "يمكنك الوصول إلى بياناتك أو تصديرها أو حذفها في أي وقت من الإعدادات، أو بمراسلتنا على privacy@talimi.app.",
+      },
+      {
+        title: "الأمان",
+        body: "تُشفَّر البيانات أثناء النقل وأثناء التخزين. والوصول إليها مقصور على موظفي تلِلمي الذين يحتاجون إليها لتشغيل الخدمة.",
+      },
       { title: "التواصل", body: "لديك أسئلة حول خصوصيتك؟ راسلنا على privacy@talimi.app." },
     ],
   },
@@ -306,24 +438,48 @@ const he: Sections = {
       {
         title: "הקלטה וסיכומים",
         items: [
-          { q: "איך עובדת ההקלטה?", a: "לחצו על התחל הקלטה ו-Talimi תלכוד את ההרצאה שלכם בשידור חי. כשתעצרו, היא תתמלל ותסכם אוטומטית." },
-          { q: "אילו סוגי קבצים נתמכים?", a: "פורמטי אודיו ווידאו נפוצים כולל MP3, M4A, WAV, MP4 ו-MOV." },
-          { q: "איך עובדים סיכומי הבינה המלאכותית?", a: "Talimi מתמללת את ההקלטה שלכם, ואז יוצרת סיכום מובנה עם נקודות מפתח, מונחים מודגשים וכלי לימוד." },
+          {
+            q: "איך עובדת ההקלטה?",
+            a: "לחצו על התחל הקלטה ו-Talimi תלכוד את ההרצאה שלכם בשידור חי. כשתעצרו, היא תתמלל ותסכם אוטומטית.",
+          },
+          {
+            q: "אילו סוגי קבצים נתמכים?",
+            a: "פורמטי אודיו ווידאו נפוצים כולל MP3, M4A, WAV, MP4 ו-MOV.",
+          },
+          {
+            q: "איך עובדים סיכומי הבינה המלאכותית?",
+            a: "Talimi מתמללת את ההקלטה שלכם, ואז יוצרת סיכום מובנה עם נקודות מפתח, מונחים מודגשים וכלי לימוד.",
+          },
         ],
       },
       {
         title: "פרטיות ואחסון",
         items: [
-          { q: "האם ההקלטות נשמרות?", a: "הקלטות וסיכומים נשמרים באופן מאובטח בחשבון שלכם, מוצפנים ונגישים רק לכם אלא אם תשתפו אותם." },
-          { q: "האם המידע שלי פרטי ומאובטח?", a: "כן. אנחנו משתמשים בהצפנה בתקן התעשייה ולעולם לא מוכרים את המידע שלכם." },
-          { q: "אילו שפות נתמכות?", a: "Talimi תומכת בשפות מרכזיות רבות לסיכומים, ועוד נוספות באופן קבוע." },
+          {
+            q: "האם ההקלטות נשמרות?",
+            a: "הקלטות וסיכומים נשמרים באופן מאובטח בחשבון שלכם, מוצפנים ונגישים רק לכם אלא אם תשתפו אותם.",
+          },
+          {
+            q: "האם המידע שלי פרטי ומאובטח?",
+            a: "כן. אנחנו משתמשים בהצפנה בתקן התעשייה ולעולם לא מוכרים את המידע שלכם.",
+          },
+          {
+            q: "אילו שפות נתמכות?",
+            a: "Talimi תומכת בשפות מרכזיות רבות לסיכומים, ועוד נוספות באופן קבוע.",
+          },
         ],
       },
       {
         title: "תמחור ומנטורים",
         items: [
-          { q: "איך עובד התמחור?", a: "התחילו בחינם, ואז בחרו בתוכנית Student או Premium בחיוב חודשי או שנתי. אפשר לבטל בכל עת." },
-          { q: "איך עובדים המנטורים?", a: "עיינו במנטורים לפי תחום ואוניברסיטה, צפו בפרופילים שלהם והזמינו ייעוצים קצרים ישירות באפליקציה." },
+          {
+            q: "איך עובד התמחור?",
+            a: "התחילו בחינם, ואז בחרו בתוכנית Student או Premium בחיוב חודשי או שנתי. אפשר לבטל בכל עת.",
+          },
+          {
+            q: "איך עובדים המנטורים?",
+            a: "עיינו במנטורים לפי תחום ואוניברסיטה, צפו בפרופילים שלהם והזמינו ייעוצים קצרים ישירות באפליקציה.",
+          },
         ],
       },
     ],
@@ -365,13 +521,34 @@ const he: Sections = {
     subtitle: "אנא קראו את התנאים האלה בעיון לפני השימוש ב-Talimi.",
     lastUpdated: "עודכן לאחרונה: {year}",
     sections: [
-      { title: "1. קבלת התנאים", body: "ביצירת חשבון או בשימוש ב-Talimi, אתם מסכימים להיות כפופים לתנאים אלה." },
-      { title: "2. החשבון שלך", body: "אתם אחראים לשמירה על אבטחת פרטי הכניסה שלכם ועל כל פעילות בחשבונכם." },
-      { title: "3. תוכן והקלטות", body: "אתם שומרים על הבעלות בהרצאות, בהערות ובחומרים שאתם מעלים. אתם מעניקים ל-Talimi רישיון מוגבל לעבד אותם כדי שנוכל להפיק עבורכם סיכומים, תמלולים וכלי לימוד." },
-      { title: "4. מספקי שירות", body: "מנטורים, מורים פרטיים ומספקי שירות אחרים ב-Talimi הם אנשי מקצוע עצמאיים. Talimi מסייעת בהזמנות ובתשלומים אך אינה צד לאף ייעוץ." },
-      { title: "5. תשלומים והחזרים", body: "דמי המנוי ומחירי המפגשים מוצגים לפני התשלום. החזרים מטופלים לגופו של כל מקרה דרך support@talimi.app." },
-      { title: "6. שימוש אסור", body: "אתם מסכימים שלא להעלות חומרים המוגנים בזכויות יוצרים שאינם בבעלותכם, שלא להטריד משתמשים אחרים ושלא להשתמש ב-Talimi לכל מטרה בלתי חוקית." },
-      { title: "7. שינויים בתנאים אלה", body: "אנו עשויים לעדכן תנאים אלה מעת לעת. המשך השימוש ב-Talimi לאחר עדכון מהווה הסכמה לתנאים החדשים." },
+      {
+        title: "1. קבלת התנאים",
+        body: "ביצירת חשבון או בשימוש ב-Talimi, אתם מסכימים להיות כפופים לתנאים אלה.",
+      },
+      {
+        title: "2. החשבון שלך",
+        body: "אתם אחראים לשמירה על אבטחת פרטי הכניסה שלכם ועל כל פעילות בחשבונכם.",
+      },
+      {
+        title: "3. תוכן והקלטות",
+        body: "אתם שומרים על הבעלות בהרצאות, בהערות ובחומרים שאתם מעלים. אתם מעניקים ל-Talimi רישיון מוגבל לעבד אותם כדי שנוכל להפיק עבורכם סיכומים, תמלולים וכלי לימוד.",
+      },
+      {
+        title: "4. מספקי שירות",
+        body: "מנטורים, מורים פרטיים ומספקי שירות אחרים ב-Talimi הם אנשי מקצוע עצמאיים. Talimi מסייעת בהזמנות ובתשלומים אך אינה צד לאף ייעוץ.",
+      },
+      {
+        title: "5. תשלומים והחזרים",
+        body: "דמי המנוי ומחירי המפגשים מוצגים לפני התשלום. החזרים מטופלים לגופו של כל מקרה דרך support@talimi.app.",
+      },
+      {
+        title: "6. שימוש אסור",
+        body: "אתם מסכימים שלא להעלות חומרים המוגנים בזכויות יוצרים שאינם בבעלותכם, שלא להטריד משתמשים אחרים ושלא להשתמש ב-Talimi לכל מטרה בלתי חוקית.",
+      },
+      {
+        title: "7. שינויים בתנאים אלה",
+        body: "אנו עשויים לעדכן תנאים אלה מעת לעת. המשך השימוש ב-Talimi לאחר עדכון מהווה הסכמה לתנאים החדשים.",
+      },
       { title: "8. יצירת קשר", body: "שאלות בנוגע לתנאים אלה? כתבו ל-support@talimi.app." },
     ],
   },
@@ -381,12 +558,30 @@ const he: Sections = {
     subtitle: "עמוד זה מתוחזק על ידי Talimi כדי להסביר כיצד אנו מטפלים במידע שלכם.",
     lastUpdated: "עודכן לאחרונה: {year}",
     sections: [
-      { title: "המידע שאנו אוספים", body: "פרטי החשבון שאתם מספקים (שם, אימייל, מוסד לימודים), הקלטות הרצאות וקבצים שאתם מעלים, ונתוני שימוש בסיסיים." },
-      { title: "כיצד אנו משתמשים במידע שלכם", body: "כדי להפיק עבורכם סיכומים, כרטיסיות ומבחנים; כדי לחבר אתכם למספקי השירות שתבחרו להזמין; וכדי לשפר את המוצר." },
-      { title: "שיתוף", body: "אנחנו לא מוכרים את המידע שלכם. אנו משתפים אותו רק עם ספקי עיבוד הבינה המלאכותית וספקי התשלומים הדרושים לנו כדי לספק את Talimi, וכאשר החוק מחייב זאת." },
-      { title: "שמירת מידע", body: "הקלטות, תמלולים וסיכומים נשמרים בחשבונכם עד שתמחקו אותם או תסגרו את החשבון." },
-      { title: "הזכויות שלכם", body: "תוכלו לגשת למידע שלכם, לייצא אותו או למחוק אותו בכל עת מתוך ההגדרות, או בפנייה לכתובת privacy@talimi.app." },
-      { title: "אבטחה", body: "המידע מוצפן במעבר ובמנוחה. הגישה מוגבלת לעובדי Talimi הזקוקים לה לצורך הפעלת השירות." },
+      {
+        title: "המידע שאנו אוספים",
+        body: "פרטי החשבון שאתם מספקים (שם, אימייל, מוסד לימודים), הקלטות הרצאות וקבצים שאתם מעלים, ונתוני שימוש בסיסיים.",
+      },
+      {
+        title: "כיצד אנו משתמשים במידע שלכם",
+        body: "כדי להפיק עבורכם סיכומים, כרטיסיות ומבחנים; כדי לחבר אתכם למספקי השירות שתבחרו להזמין; וכדי לשפר את המוצר.",
+      },
+      {
+        title: "שיתוף",
+        body: "אנחנו לא מוכרים את המידע שלכם. אנו משתפים אותו רק עם ספקי עיבוד הבינה המלאכותית וספקי התשלומים הדרושים לנו כדי לספק את Talimi, וכאשר החוק מחייב זאת.",
+      },
+      {
+        title: "שמירת מידע",
+        body: "הקלטות, תמלולים וסיכומים נשמרים בחשבונכם עד שתמחקו אותם או תסגרו את החשבון.",
+      },
+      {
+        title: "הזכויות שלכם",
+        body: "תוכלו לגשת למידע שלכם, לייצא אותו או למחוק אותו בכל עת מתוך ההגדרות, או בפנייה לכתובת privacy@talimi.app.",
+      },
+      {
+        title: "אבטחה",
+        body: "המידע מוצפן במעבר ובמנוחה. הגישה מוגבלת לעובדי Talimi הזקוקים לה לצורך הפעלת השירות.",
+      },
       { title: "יצירת קשר", body: "שאלות בנוגע לפרטיות שלכם? כתבו ל-privacy@talimi.app." },
     ],
   },

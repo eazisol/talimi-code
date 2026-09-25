@@ -75,7 +75,9 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-sm text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} Talimi. {f.rights}</p>
+          <p>
+            © {new Date().getFullYear()} Talimi. {f.rights}
+          </p>
           <div className="flex gap-6">
             <Link to="/privacy" className="hover:text-primary">
               {f.privacy}
@@ -89,4 +91,3 @@ export function SiteFooter() {
     </footer>
   );
 }
-
