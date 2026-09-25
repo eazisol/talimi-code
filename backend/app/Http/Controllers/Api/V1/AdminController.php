@@ -1,0 +1,564 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\LectureStatus;
+use App\Http\Controllers\Controller;
+use App\Models\ForumReport;
+use App\Models\Lecture;
+use App\Models\MentorProfile;
+use App\Models\MentorSession;
+use App\Models\Order;
+use App\Models\Plan;
+use App\Models\SessionReview;
+use App\Models\Subscription;
+use App\Models\Summary;
+use App\Models\UsageCounter;
+use App\Models\User;
+use App\Services\LectureRetry;
+use App\Services\NotificationService;
+use App\Services\QueueHealth;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
+class AdminController extends Controller
+{
+    public function __construct(private readonly NotificationService $notifications) {}
+
+    /** Dashboard KPIs, growth series and moderation queue. */
+    public function stats(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $monthStart = now()->startOfMonth();
+
+        $growth = collect(range(5, 0))->map(function (int $back) {
+            $start = now()->startOfMonth()->subMonths($back);
+            $end = (clone $start)->endOfMonth();
+
+            return [
+                'month' => $start->format('M'),
+                'value' => User::whereBetween('created_at', [$start, $end])->count(),
+            ];
+        })->values();
+
+        $paidCents = Order::where('status', 'paid')
+            ->where('created_at', '>=', $monthStart)
+            ->sum('amount_cents');
+
+        return response()->json([
+            'data' => [
+                'users_total' => User::count(),
+                'users_new_this_month' => User::where('created_at', '>=', $monthStart)->count(),
+                'mentors_active' => MentorProfile::where('is_listed', true)->count(),
+                'mentors_pending' => MentorProfile::where('verification_status', 'pending')->count(),
+                'mrr_cents' => (int) $paidCents,
+                'sessions_total' => MentorSession::count(),
+                'sessions_this_month' => MentorSession::where('created_at', '>=', $monthStart)->count(),
+                'summaries_total' => Summary::count(),
+                'growth' => $growth,
+                'reports' => ForumReport::with('user')->latest()->limit(5)->get()->map(fn ($r) => [
+                    'id' => $r->id,
+                    'type' => ucfirst($r->target_type ?? 'thread'),
+                    'detail' => $r->target_title ?? $r->reason,
+                    'when' => optional($r->created_at)->diffForHumans(),
+                    'status' => $r->status ?? 'open',
+                ]),
+            ],
+        ]);
+    }
+
+    /** People list: students, mentors or admins. */
+    public function users(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $role = $request->query('role', 'student');
+        abort_unless(in_array($role, ['student', 'mentor', 'admin'], true), 422, 'Invalid role.');
+
+        $query = User::query()->where('role', $role)->with(['college', 'major', 'mentorProfile']);
+
+        if ($q = trim((string) $request->query('q'))) {
+            $query->where(fn ($u) => $u->where('name', 'like', "%{$q}%")
+                ->orWhere('email', 'like', "%{$q}%")
+                ->orWhere('phone', 'like', "%{$q}%"));
+        }
+        if ($status = $request->query('status')) {
+            $query->where('status', $status === 'active' ? 'active' : 'suspended');
+        }
+        if ($from = $request->query('from')) {
+            $query->whereDate('created_at', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $query->whereDate('created_at', '<=', $to);
+        }
+
+        $users = $query->latest('id')->paginate(min(200, (int) $request->query('per_page', 50)));
+
+        $userIds = collect($users->items())->pluck('id');
+
+        $planByUser = Subscription::whereIn('user_id', $userIds)
+            ->where('status', 'active')
+            ->with('plan')
+            ->get()
+            ->keyBy('user_id');
+
+        // Read-only: never firstOrCreate here, or simply listing users would
+        // write a counter row for every account on the page.
+        $usageByUser = UsageCounter::whereIn('user_id', $userIds)
+            ->where('period', now()->format('Y-m'))
+            ->get()
+            ->keyBy('user_id');
+
+        return response()->json([
+            'data' => collect($users->items())->map(fn (User $u) => $this->personPayload(
+                $u,
+                $planByUser->get($u->id)?->plan,
+                $usageByUser->get($u->id)?->uploads_used ?? 0,
+            )),
+            'current_page' => $users->currentPage(),
+            'last_page' => $users->lastPage(),
+            'total' => $users->total(),
+        ]);
+    }
+
+    public function storeUser(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'role' => ['required', 'in:student,mentor,admin'],
+            'country' => ['nullable', 'string', 'max:120'],
+            'password' => ['nullable', 'string', 'min:8'],
+            'status' => ['nullable', 'in:active,suspended'],
+        ]);
+
+        $user = User::create([
+            ...$data,
+            'password' => Hash::make($data['password'] ?? str()->random(16)),
+            'status' => $data['status'] ?? 'active',
+        ]);
+
+        return response()->json(['data' => $this->personPayload($user)], 201);
+    }
+
+    public function updateUser(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $user = User::findOrFail($id);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:120'],
+            'email' => ['sometimes', 'email', 'unique:users,email,'.$user->id],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'country' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'role' => ['sometimes', 'in:student,mentor,admin'],
+            'status' => ['sometimes', 'in:active,suspended'],
+            'provider_plan_active' => ['sometimes', 'boolean'],
+        ]);
+
+        $planActive = $data['provider_plan_active'] ?? null;
+        unset($data['provider_plan_active']);
+
+        $user->update($data);
+
+        // The provider plan is an admin-only entitlement, never mass-assigned.
+        if ($planActive !== null && $planActive !== (bool) $user->provider_plan_active) {
+            $user->forceFill([
+                'provider_plan_active' => $planActive,
+                'provider_plan_activated_at' => $planActive ? now() : null,
+            ])->save();
+
+            if ($planActive) {
+                $this->notifications->providerPlanActivated($user, $request->user());
+            }
+        }
+
+        return response()->json(['data' => $this->personPayload($user->fresh())]);
+    }
+
+    public function destroyUser(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+        abort_if($request->user()->id === $id, 422, 'You cannot delete your own account.');
+
+        User::findOrFail($id)->delete();
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /**
+     * Zero a user's upload/summary allowance for the current month so they can
+     * keep working before their plan rolls over.
+     */
+    public function resetUserUsage(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $user = User::findOrFail($id);
+        $previous = $user->resetCurrentUsage();
+
+        // Only tell the user when it actually freed something up.
+        if ($previous > 0) {
+            $this->notifications->create(
+                $user,
+                'usage.reset',
+                'Your upload allowance was reset',
+                'You can record and summarize lectures again this month.',
+                '/record',
+                ['period' => now()->format('Y-m'), 'previous_uploads_used' => $previous],
+                $request->user(),
+            );
+        }
+
+        return response()->json([
+            'data' => $this->personPayload($user->fresh()),
+            'meta' => ['previous_uploads_used' => $previous],
+        ]);
+    }
+
+    /**
+     * Lectures that never produced a summary — failed, or stuck part-way. These
+     * are invisible on the summaries screen, which lists Summary rows only.
+     */
+    public function unprocessedLectures(Request $request, LectureRetry $retry, QueueHealth $queue): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $query = Lecture::query()
+            ->with(['user:id,name,email', 'course:id,name'])
+            ->doesntHave('summary')
+            ->where('status', '!=', LectureStatus::Ready->value);
+
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+        if ($q = trim((string) $request->query('q'))) {
+            $query->where(fn ($l) => $l->where('title', 'like', "%{$q}%")
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$q}%")
+                    ->orWhere('email', 'like', "%{$q}%")));
+        }
+
+        $lectures = $query->latest('id')->paginate(min(200, (int) $request->query('per_page', 50)));
+
+        return response()->json([
+            'data' => [
+                'rows' => collect($lectures->items())->map(fn (Lecture $l) => [
+                    'id' => $l->id,
+                    'title' => $l->title,
+                    'student' => $l->user?->name ?? 'Unknown',
+                    'student_email' => $l->user?->email,
+                    'course' => $l->course?->name ?? '—',
+                    'status' => $l->status->value,
+                    'progress' => $l->progressPercent(),
+                    'progress_stage' => $l->progress_stage,
+                    'processing_state' => $l->processingState(),
+                    'started_at' => optional($l->processing_started_at)->toIso8601String(),
+                    'heartbeat_at' => optional($l->heartbeat_at)->toIso8601String(),
+                    'failure_reason' => $l->failure_reason,
+                    'stalled' => $retry->isStalled($l),
+                    'can_retry' => $retry->canRetry($l),
+                    'retry_blocked_reason' => $retry->blockReason($l),
+                    'has_audio' => (bool) $l->audio_path,
+                    'created_at' => optional($l->created_at)->toIso8601String(),
+                    'updated_at' => optional($l->updated_at)->toIso8601String(),
+                ]),
+                'counts' => Lecture::doesntHave('summary')
+                    ->where('status', '!=', LectureStatus::Ready->value)
+                    ->selectRaw('status, count(*) as total')
+                    ->groupBy('status')
+                    ->pluck('total', 'status'),
+                'queue' => $queue->snapshot(),
+                'current_page' => $lectures->currentPage(),
+                'last_page' => $lectures->lastPage(),
+                'total' => $lectures->total(),
+            ],
+        ]);
+    }
+
+    /** Platform-wide orders. */
+    public function orders(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $query = Order::query()->with(['user', 'plan']);
+
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+        if ($q = trim((string) $request->query('q'))) {
+            $query->where(fn ($o) => $o->where('provider_ref', 'like', "%{$q}%")
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")));
+        }
+
+        $orders = $query->latest('id')->paginate(min(200, (int) $request->query('per_page', 50)));
+
+        return response()->json([
+            'data' => collect($orders->items())->map(fn (Order $o) => [
+                'id' => $o->id,
+                'reference' => $o->provider_ref ?? 'ORD-'.str_pad((string) $o->id, 5, '0', STR_PAD_LEFT),
+                'buyer' => $o->user?->name ?? 'Unknown',
+                'buyer_email' => $o->user?->email,
+                'item' => $o->plan?->name ? $o->plan->name.' plan' : 'Purchase',
+                'type' => 'Subscription',
+                'amount' => round($o->amount_cents / 100, 2),
+                'currency' => $o->currency,
+                'status' => ucfirst($o->status),
+                'date' => optional($o->created_at)->toDateString(),
+            ]),
+            'current_page' => $orders->currentPage(),
+            'last_page' => $orders->lastPage(),
+            'total' => $orders->total(),
+            'totals' => [
+                'paid_cents' => (int) Order::where('status', 'paid')->sum('amount_cents'),
+                'pending' => Order::where('status', 'pending')->count(),
+                'failed' => Order::where('status', 'failed')->count(),
+            ],
+        ]);
+    }
+
+    /** Summaries across all users (moderation view). */
+    public function summaries(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $query = Summary::query()->with(['lecture.user', 'lecture.course']);
+
+        if ($q = trim((string) $request->query('q'))) {
+            $query->where(fn ($s) => $s->where('title', 'like', "%{$q}%")
+                ->orWhereHas('lecture.user', fn ($u) => $u->where('name', 'like', "%{$q}%")));
+        }
+
+        $summaries = $query->latest('id')->paginate(min(200, (int) $request->query('per_page', 50)));
+
+        return response()->json([
+            'data' => collect($summaries->items())->map(fn (Summary $s) => $this->summaryRow($s)),
+            'current_page' => $summaries->currentPage(),
+            'last_page' => $summaries->lastPage(),
+            'total' => $summaries->total(),
+        ]);
+    }
+
+    public function summary(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $summary = Summary::with(['lecture.user', 'lecture.course'])->findOrFail($id);
+
+        return response()->json([
+            'data' => [
+                ...$this->summaryRow($summary),
+                'content_markdown' => $summary->content_markdown,
+                'content_html' => $summary->content_html,
+                'language' => $summary->language,
+            ],
+        ]);
+    }
+
+    public function destroySummary(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        Summary::findOrFail($id)->delete();
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /** Session reviews (platform reviews + per-session feedback). */
+    public function reviews(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $query = SessionReview::query()->with(['student', 'mentorProfile.user', 'session']);
+
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+        if ($q = trim((string) $request->query('q'))) {
+            $query->where(fn ($r) => $r->where('comment', 'like', "%{$q}%")
+                ->orWhereHas('student', fn ($u) => $u->where('name', 'like', "%{$q}%")));
+        }
+
+        $reviews = $query->latest('id')->paginate(min(200, (int) $request->query('per_page', 50)));
+
+        return response()->json([
+            'data' => collect($reviews->items())->map(fn (SessionReview $r) => [
+                'id' => $r->id,
+                'student' => $r->student?->name ?? 'Student',
+                'mentor' => $r->mentorProfile?->user?->name ?? 'Mentor',
+                'field' => $r->mentorProfile?->field,
+                'rating' => $r->rating,
+                'text' => $r->comment,
+                'tags' => $r->tags ?? [],
+                'topic' => $r->session?->topic,
+                'type' => $r->session?->type,
+                'status' => ucfirst($r->status ?? 'published'),
+                'date' => optional($r->created_at)->toDateString(),
+            ]),
+            'current_page' => $reviews->currentPage(),
+            'last_page' => $reviews->lastPage(),
+            'total' => $reviews->total(),
+        ]);
+    }
+
+    public function updateReview(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $data = $request->validate([
+            'status' => ['required', 'in:published,archived,flagged'],
+        ]);
+
+        $review = SessionReview::findOrFail($id);
+        $review->update($data);
+
+        return response()->json(['data' => ['id' => $review->id, 'status' => ucfirst($review->status)]]);
+    }
+
+    public function destroyReview(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        SessionReview::findOrFail($id)->delete();
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    private function summaryRow(Summary $s): array
+    {
+        $words = str_word_count(strip_tags((string) ($s->content_html ?: $s->content_markdown)));
+
+        return [
+            'id' => $s->id,
+            'title' => $s->title,
+            'student' => $s->lecture?->user?->name ?? 'Unknown',
+            'course' => $s->lecture?->course?->name ?? '—',
+            'field' => $s->lecture?->course?->name ?? '—',
+            'words' => $words,
+            'status' => 'Published',
+            'date' => optional($s->created_at)->toDateString(),
+        ];
+    }
+
+    /**
+     * @param  Plan|null  $plan  Active plan, preloaded by the caller when listing.
+     * @param  int|null  $uploadsUsed  This month's count, preloaded when listing.
+     */
+    private function personPayload(User $u, ?Plan $plan = null, ?int $uploadsUsed = null): array
+    {
+        $initials = collect(explode(' ', trim($u->name)))
+            ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
+
+        $plan ??= $u->currentPlan();
+        $uploadsUsed ??= (int) (UsageCounter::where('user_id', $u->id)
+            ->where('period', now()->format('Y-m'))
+            ->value('uploads_used') ?? 0);
+        $limit = (int) ($plan?->features['uploads_per_month'] ?? 3);
+
+        return [
+            'id' => $u->id,
+            'name' => $u->name,
+            'email' => $u->email,
+            'phone' => $u->phone ?? '—',
+            'initials' => $initials ?: 'U',
+            'role' => $u->role,
+            'joined' => optional($u->created_at)->toDateString(),
+            'active' => $u->status === 'active',
+            'subscription' => $plan?->name ?? 'Free',
+            'uploads_used' => $uploadsUsed,
+            'uploads_limit' => $limit,
+            // Null means unlimited — the UI shows "∞" rather than a number.
+            'uploads_remaining' => $limit < 0 ? null : max(0, $limit - $uploadsUsed),
+            'field' => $u->major?->name ?? $u->mentorProfile?->field,
+            'university' => $u->college?->name ?? $u->mentorProfile?->university,
+            'location' => $u->country,
+            'level' => $u->level,
+            'rating' => $u->mentorProfile?->rating_avg,
+            'sessions' => $u->mentorProfile?->rating_count,
+            'approval_status' => $u->mentorProfile?->verification_status
+                ? ucfirst($u->mentorProfile->verification_status)
+                : null,
+            'mentor_profile_id' => $u->mentorProfile?->id,
+            'provider_plan_active' => (bool) $u->provider_plan_active,
+        ];
+    }
+
+    /** Session feedback stream with auto-flag reasons for moderation. */
+    public function feedbacks(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $reviews = SessionReview::query()
+            ->with(['student', 'mentorProfile.user', 'session'])
+            ->latest('id')
+            ->limit(min(300, (int) $request->query('limit', 200)))
+            ->get();
+
+        $complaints = [];
+        foreach ($reviews as $r) {
+            $mentor = $r->mentorProfile?->user?->name ?? 'Mentor';
+            $recommend = $r->recommend ?? ($r->rating >= 4);
+            if (! $recommend || $r->rating <= 2) {
+                $complaints[$mentor] = ($complaints[$mentor] ?? 0) + 1;
+            }
+        }
+
+        $rows = $reviews->map(function (SessionReview $r) use ($complaints) {
+            $mentor = $r->mentorProfile?->user?->name ?? 'Mentor';
+            $student = $r->student?->name ?? 'Student';
+            $comment = (string) ($r->comment ?? '');
+            $recommend = $r->recommend ?? ($r->rating >= 4);
+            $repeat = $complaints[$mentor] ?? 0;
+
+            $reasons = [];
+            if ($r->rating <= 2 && trim($comment) !== '') {
+                $reasons[] = 'Low rating with text';
+            }
+            if ($repeat >= 2) {
+                $reasons[] = 'Repeat complaints';
+            }
+
+            $initials = collect(preg_split('/\s+/', trim($student)))
+                ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
+
+            return [
+                'id' => $r->id,
+                'student' => $student,
+                'student_initials' => $initials ?: 'S',
+                'mentor' => $mentor,
+                'mentor_profile_id' => $r->mentor_profile_id,
+                'mentor_user_id' => $r->mentorProfile?->user_id,
+                'mentor_suspended' => $r->mentorProfile?->user?->status === 'suspended',
+                'topic' => $r->session?->topic ?? 'Session',
+                'type' => $r->session?->type ?? 'zoom',
+                'rating' => $r->rating,
+                'recommend' => $recommend,
+                'comment' => $comment,
+                'date' => optional($r->created_at)->toDateString(),
+                'reasons' => $reasons,
+                'repeat_count' => $repeat,
+            ];
+        })->values();
+
+        $total = $rows->count();
+
+        return response()->json([
+            'data' => $rows,
+            'stats' => [
+                'total' => $total,
+                'flagged' => $rows->filter(fn ($r) => count($r['reasons']) > 0)->count(),
+                'avg_rating' => $total ? round($rows->avg('rating'), 1) : null,
+                'recommend_pct' => $total ? (int) round($rows->where('recommend', true)->count() / $total * 100) : 0,
+            ],
+        ]);
+    }
+
+    private function authorizeAdmin(Request $request): void
+    {
+        abort_unless($request->user()?->role === 'admin', 403, 'Admin access required.');
+    }
+}

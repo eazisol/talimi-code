@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\SessionReviewResource;
+use App\Models\MentorProfile;
+use App\Models\MentorSession;
+use App\Models\SessionReview;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+class SessionReviewController extends Controller
+{
+    /** Public reviews for a mentor, or the mentor's own inbox when ?mine=1. */
+    public function index(Request $request): JsonResponse
+    {
+        $query = SessionReview::query()->with(['student', 'mentorProfile'])->latest();
+
+        if ($request->boolean('mine')) {
+            $profile = MentorProfile::where('user_id', $request->user()?->id)->firstOrFail();
+            $query->where('mentor_profile_id', $profile->id);
+        } elseif ($slug = $request->query('mentor')) {
+            $profile = MentorProfile::where('slug', $slug)->firstOrFail();
+            $query->where('mentor_profile_id', $profile->id)->where('status', 'published');
+        } else {
+            $query->where('status', 'published');
+        }
+
+        return response()->json(['data' => SessionReviewResource::collection($query->limit(100)->get())]);
+    }
+
+    /** Student leaves a review for a completed session. */
+    public function store(Request $request, int $sessionId): JsonResponse
+    {
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'recommend' => ['nullable', 'boolean'],
+            'comment' => ['nullable', 'string', 'max:2000'],
+            'tags' => ['nullable', 'array', 'max:8'],
+            'tags.*' => ['string', 'max:40'],
+        ]);
+
+        $session = MentorSession::findOrFail($sessionId);
+        abort_unless($session->student_id === $request->user()->id, 403);
+
+        if ($session->status !== 'completed') {
+            throw ValidationException::withMessages(['session' => 'You can only review a completed session.']);
+        }
+
+        $review = SessionReview::updateOrCreate(
+            ['mentor_session_id' => $session->id],
+            [
+                'mentor_profile_id' => $session->mentor_profile_id,
+                'student_id' => $session->student_id,
+                'rating' => $data['rating'],
+                'recommend' => $data['recommend'] ?? ($data['rating'] >= 4),
+                'comment' => $data['comment'] ?? null,
+                'tags' => $data['tags'] ?? [],
+                'status' => 'published',
+            ]
+        );
+
+        $this->recalculate($session->mentor_profile_id);
+
+        return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], 201);
+    }
+
+    /** Mentor or admin archives / republishes a review. */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['status' => ['required', 'in:published,archived,flagged']]);
+
+        $review = SessionReview::with('mentorProfile')->findOrFail($id);
+        $user = $request->user();
+        abort_unless($user->role === 'admin' || $review->mentorProfile?->user_id === $user->id, 403);
+
+        $review->update(['status' => $data['status']]);
+        $this->recalculate($review->mentor_profile_id);
+
+        return response()->json(['data' => new SessionReviewResource($review->fresh()->load(['student', 'mentorProfile']))]);
+    }
+
+    private function recalculate(int $profileId): void
+    {
+        $rows = SessionReview::where('mentor_profile_id', $profileId)->where('status', 'published');
+        MentorProfile::whereKey($profileId)->update([
+            'rating_avg' => round((float) $rows->avg('rating'), 2),
+            'rating_count' => (clone $rows)->count(),
+        ]);
+    }
+}

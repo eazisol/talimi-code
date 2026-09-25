@@ -1,0 +1,453 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ProcessLectureJob;
+use App\Models\Course;
+use App\Models\Lecture;
+use App\Models\Summary;
+use App\Models\User;
+use App\Services\AiService;
+use App\Services\NotificationService;
+use App\Services\PdfService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SummaryRichTextTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeUser(string $email): User
+    {
+        return User::create([
+            'name' => 'Test User',
+            'email' => $email,
+            'password' => 'password',
+        ]);
+    }
+
+    private function makeLecture(User $user): Lecture
+    {
+        $course = Course::create(['user_id' => $user->id, 'name' => 'Anatomy']);
+
+        return Lecture::create([
+            'user_id' => $user->id,
+            'course_id' => $course->id,
+            'title' => 'Lecture 1',
+            'lecture_no' => 1,
+            'language' => 'en',
+            'audio_path' => 'audio/one.mp3',
+            'audio_mime' => 'audio/mpeg',
+            'audio_size' => 1024,
+        ]);
+    }
+
+    private function makeSummary(User $user, array $attributes = []): Summary
+    {
+        return Summary::create(array_merge([
+            'lecture_id' => $this->makeLecture($user)->id,
+            'title' => 'Lecture 1 Summary',
+            'content_markdown' => '# Notes',
+            'language' => 'en',
+            'model' => 'gpt-test',
+        ], $attributes));
+    }
+
+    public function test_it_persists_rich_text_html(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $html = '<p><strong>Bold</strong> <em>italic</em> <u>underline</u> <mark>highlight</mark></p>';
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => $html])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_html', $html);
+
+        $this->assertSame($html, $summary->fresh()->content_html);
+    }
+
+    public function test_it_persists_title_and_markdown_alongside_html(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", [
+                'title' => 'Updated title',
+                'content_markdown' => '# Updated',
+                'content_html' => '<h1>Updated</h1>',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.title', 'Updated title')
+            ->assertJsonPath('summary.content_markdown', '# Updated')
+            ->assertJsonPath('summary.content_html', '<h1>Updated</h1>');
+
+        $this->assertDatabaseHas('summaries', [
+            'id' => $summary->id,
+            'title' => 'Updated title',
+            'content_markdown' => '# Updated',
+            'content_html' => '<h1>Updated</h1>',
+        ]);
+    }
+
+    public function test_it_leaves_untouched_fields_alone(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => '<p>Only html</p>'])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.title', 'Lecture 1 Summary')
+            ->assertJsonPath('summary.content_markdown', '# Notes');
+    }
+
+    public function test_it_rejects_non_string_html(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => ['not', 'a', 'string']])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('content_html');
+    }
+
+    public function test_another_user_cannot_update_the_summary(): void
+    {
+        $owner = $this->makeUser('owner@example.com');
+        $intruder = $this->makeUser('intruder@example.com');
+        $summary = $this->makeSummary($owner);
+
+        $this->actingAs($intruder)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => '<p>Mine now</p>'])
+            ->assertStatus(404);
+
+        $this->assertNull($summary->fresh()->content_html);
+    }
+
+    public function test_guests_cannot_update_the_summary(): void
+    {
+        $owner = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($owner);
+
+        $this->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => '<p>Mine now</p>'])
+            ->assertStatus(401);
+    }
+
+    #[DataProvider('allowedMarkupProvider')]
+    public function test_it_keeps_allowed_markup(string $html): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => $html])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_html', $html);
+    }
+
+    public static function allowedMarkupProvider(): array
+    {
+        return [
+            'paragraph' => ['<p>Text</p>'],
+            'line break' => ['<p>One<br>Two</p>'],
+            'headings' => ['<h1>One</h1><h2>Two</h2><h3>Three</h3><h4>Four</h4>'],
+            'strong' => ['<p><strong>Bold</strong></p>'],
+            'b' => ['<p><b>Bold</b></p>'],
+            'em' => ['<p><em>Italic</em></p>'],
+            'i' => ['<p><i>Italic</i></p>'],
+            'u' => ['<p><u>Underline</u></p>'],
+            'mark' => ['<p><mark>Highlight</mark></p>'],
+            'unordered list' => ['<ul><li>One</li><li>Two</li></ul>'],
+            'ordered list' => ['<ol><li>One</li><li>Two</li></ol>'],
+            'blockquote' => ['<blockquote><p>Quote</p></blockquote>'],
+            'code' => ['<p><code>$x = 1;</code></p>'],
+            'pre' => ['<pre>$x = 1;</pre>'],
+            'link' => ['<p><a href="https://example.com">Link</a></p>'],
+        ];
+    }
+
+    public function test_it_normalizes_self_closing_breaks(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => '<p>One<br />Two</p>'])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_html', '<p>One<br>Two</p>');
+    }
+
+    public function test_it_strips_script_tags_and_their_contents(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p>Safe</p><script>alert("xss")</script>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringNotContainsString('script', $stored);
+        $this->assertStringNotContainsString('alert', $stored);
+        $this->assertStringContainsString('<p>Safe</p>', $stored);
+    }
+
+    public function test_it_strips_style_tags_and_their_contents(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<style>body { display: none; }</style><p>Safe</p>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringNotContainsString('style', $stored);
+        $this->assertStringNotContainsString('display', $stored);
+        $this->assertStringContainsString('<p>Safe</p>', $stored);
+    }
+
+    public function test_it_strips_event_handler_attributes(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p onclick="steal()" onmouseover="steal()">Safe</p>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringNotContainsString('onclick', $stored);
+        $this->assertStringNotContainsString('onmouseover', $stored);
+        $this->assertStringNotContainsString('steal', $stored);
+        $this->assertStringContainsString('Safe', $stored);
+    }
+
+    #[DataProvider('unsafeHrefProvider')]
+    public function test_it_strips_unsafe_link_hrefs(string $href): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p><a href="'.$href.'">Click</a></p>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringNotContainsString('href', $stored);
+        $this->assertStringNotContainsString('alert', $stored);
+        $this->assertStringContainsString('Click', $stored);
+    }
+
+    public static function unsafeHrefProvider(): array
+    {
+        return [
+            'javascript' => ['javascript:alert(1)'],
+            'mixed case javascript' => ['JaVaScRiPt:alert(1)'],
+            'entity encoded javascript' => ['java&#115;cript:alert(1)'],
+            'leading whitespace' => [' javascript:alert(1)'],
+            'vbscript' => ['vbscript:alert(1)'],
+            'data uri' => ['data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=='],
+        ];
+    }
+
+    public function test_it_keeps_safe_link_hrefs(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p><a href="https://example.com" target="_blank">Link</a></p>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringContainsString('href="https://example.com"', $stored);
+        $this->assertStringNotContainsString('target', $stored);
+    }
+
+    public function test_it_strips_headings_below_h4(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<h4>Kept</h4><h5>Five</h5><h6>Six</h6>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringContainsString('<h4>Kept</h4>', $stored);
+        $this->assertStringNotContainsString('<h5', $stored);
+        $this->assertStringNotContainsString('<h6', $stored);
+        $this->assertStringContainsString('Five', $stored);
+    }
+
+    public function test_it_strips_inline_styles_and_disallowed_elements(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p style="color:red">Red</p>'
+                .'<img src="https://example.com/a.png" />'
+                .'<iframe src="https://evil.test"></iframe>'
+                .'<div><span>Nested</span></div>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringNotContainsString('style=', $stored);
+        $this->assertStringNotContainsString('<img', $stored);
+        $this->assertStringNotContainsString('<iframe', $stored);
+        $this->assertStringNotContainsString('<div', $stored);
+        $this->assertStringNotContainsString('<span', $stored);
+        $this->assertStringContainsString('Red', $stored);
+        $this->assertStringContainsString('Nested', $stored);
+    }
+
+    public function test_show_returns_html_alongside_markdown(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user, ['content_html' => '<p>Rich</p>']);
+
+        $this->actingAs($user)
+            ->getJson("/api/v1/summaries/{$summary->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_markdown', '# Notes')
+            ->assertJsonPath('summary.content_html', '<p>Rich</p>');
+    }
+
+    public function test_show_returns_null_html_when_not_set(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->getJson("/api/v1/summaries/{$summary->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_markdown', '# Notes')
+            ->assertJsonPath('summary.content_html', null);
+    }
+
+    public function test_index_returns_html_alongside_markdown(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $this->makeSummary($user, ['content_html' => '<p>Rich</p>']);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/summaries')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.content_markdown', '# Notes')
+            ->assertJsonPath('data.0.content_html', '<p>Rich</p>');
+    }
+
+    public function test_index_returns_null_html_when_not_set(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $this->makeSummary($user);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/summaries')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.content_html', null);
+    }
+
+    public function test_model_reports_whether_rich_content_exists(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+
+        $this->assertFalse($this->makeSummary($user)->hasRichContent());
+        $this->assertTrue($this->makeSummary(
+            $this->makeUser('other@example.com'),
+            ['content_html' => '<p>Rich</p>']
+        )->hasRichContent());
+    }
+
+    public function test_the_ai_pipeline_populates_markdown_and_leaves_html_null(): void
+    {
+        $lecture = $this->makeLecture($this->makeUser('owner@example.com'));
+
+        $ai = Mockery::mock(AiService::class);
+        $ai->shouldReceive('transcribe')->once()->andReturn('Transcript text');
+        $ai->shouldReceive('summarize')->once()->andReturn([
+            'content' => '# Generated notes',
+            'tokens_used' => 42,
+            'model' => 'gemini-test',
+        ]);
+        $ai->shouldReceive('generateFlashcards')->once()->andReturn([]);
+
+        $notifications = Mockery::mock(NotificationService::class);
+        $notifications->shouldReceive('lectureReady')->once();
+
+        (new ProcessLectureJob($lecture))->handle($ai, $notifications);
+
+        $summary = Summary::where('lecture_id', $lecture->id)->sole();
+
+        $this->assertSame('# Generated notes', $summary->content_markdown);
+        $this->assertNull($summary->content_html);
+    }
+
+    public function test_pdf_export_renders_the_html_body_when_present(): void
+    {
+        Storage::fake('private');
+
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user, [
+            'content_html' => '<p><mark>Highlighted</mark></p>',
+        ]);
+
+        $path = app(PdfService::class)->generateSummaryPdf($summary->fresh());
+
+        Storage::disk('private')->assertExists($path);
+    }
+
+    public function test_pdf_export_falls_back_to_markdown(): void
+    {
+        Storage::fake('private');
+
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $path = app(PdfService::class)->generateSummaryPdf($summary);
+
+        Storage::disk('private')->assertExists($path);
+    }
+
+    public function test_pdf_view_prefers_html_over_markdown(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user, ['content_html' => '<p><mark>Rich</mark></p>']);
+
+        $rendered = $this->renderPdfView($summary->fresh());
+
+        $this->assertStringContainsString('<mark>Rich</mark>', $rendered);
+        $this->assertStringNotContainsString('# Notes', $rendered);
+    }
+
+    public function test_pdf_view_falls_back_to_markdown(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $rendered = $this->renderPdfView($summary);
+
+        $this->assertStringContainsString('# Notes', $rendered);
+    }
+
+    private function renderPdfView(Summary $summary): string
+    {
+        return view('pdf.summary', app(PdfService::class)->summaryViewData($summary))->render();
+    }
+}

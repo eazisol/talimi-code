@@ -1,0 +1,232 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Talimi design system.
+ * Purple-led brand with orange accent, light premium SaaS theme.
+ * All colors use oklch. Never hardcode colors in components.
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-glow: var(--primary-glow);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --shadow-soft: 0 1px 2px oklch(0.4 0.08 290 / 0.04), 0 4px 16px oklch(0.4 0.08 290 / 0.06);
+  --shadow-card: 0 2px 8px oklch(0.4 0.08 290 / 0.05), 0 12px 32px -8px oklch(0.4 0.08 290 / 0.10);
+  --shadow-glow: 0 12px 40px -8px oklch(0.55 0.22 292 / 0.35);
+}
+
+:root {
+  --radius: 0.875rem;
+
+  --background: oklch(0.995 0.002 290);
+  --foreground: oklch(0.21 0.03 285);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.03 285);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.03 285);
+
+  --primary: oklch(0.53 0.24 291);
+  --primary-foreground: oklch(0.99 0.005 290);
+  --primary-glow: oklch(0.66 0.22 300);
+
+  --secondary: oklch(0.965 0.012 290);
+  --secondary-foreground: oklch(0.3 0.05 288);
+
+  --accent: oklch(0.72 0.17 52);
+  --accent-foreground: oklch(0.99 0.005 60);
+
+  --muted: oklch(0.968 0.008 285);
+  --muted-foreground: oklch(0.52 0.03 285);
+
+  --destructive: oklch(0.58 0.22 20);
+  --destructive-foreground: oklch(0.99 0.005 20);
+
+  --success: oklch(0.65 0.16 155);
+  --success-foreground: oklch(0.99 0.005 155);
+
+  --border: oklch(0.92 0.01 285);
+  --input: oklch(0.92 0.01 285);
+  --ring: oklch(0.53 0.24 291);
+
+  --chart-1: oklch(0.53 0.24 291);
+  --chart-2: oklch(0.72 0.17 52);
+  --chart-3: oklch(0.66 0.22 300);
+  --chart-4: oklch(0.65 0.16 155);
+  --chart-5: oklch(0.6 0.12 230);
+
+  --sidebar: oklch(0.99 0.004 290);
+  --sidebar-foreground: oklch(0.35 0.03 285);
+  --sidebar-primary: oklch(0.53 0.24 291);
+  --sidebar-primary-foreground: oklch(0.99 0.005 290);
+  --sidebar-accent: oklch(0.965 0.014 292);
+  --sidebar-accent-foreground: oklch(0.53 0.24 291);
+  --sidebar-border: oklch(0.93 0.008 285);
+  --sidebar-ring: oklch(0.53 0.24 291);
+
+  --gradient-brand: linear-gradient(135deg, oklch(0.53 0.24 291), oklch(0.66 0.22 300));
+  --gradient-hero: linear-gradient(160deg, oklch(0.985 0.01 292) 0%, oklch(0.97 0.02 295) 55%, oklch(0.985 0.015 60) 100%);
+  --gradient-cta: linear-gradient(120deg, oklch(0.53 0.24 291), oklch(0.62 0.2 320) 55%, oklch(0.72 0.17 52));
+}
+
+.dark {
+  --background: oklch(0.17 0.02 285);
+  --foreground: oklch(0.97 0.005 290);
+  --card: oklch(0.21 0.025 285);
+  --card-foreground: oklch(0.97 0.005 290);
+  --popover: oklch(0.21 0.025 285);
+  --popover-foreground: oklch(0.97 0.005 290);
+  --primary: oklch(0.66 0.22 296);
+  --primary-foreground: oklch(0.15 0.02 285);
+  --primary-glow: oklch(0.7 0.2 302);
+  --secondary: oklch(0.27 0.03 285);
+  --secondary-foreground: oklch(0.97 0.005 290);
+  --accent: oklch(0.74 0.16 55);
+  --accent-foreground: oklch(0.18 0.02 60);
+  --muted: oklch(0.27 0.025 285);
+  --muted-foreground: oklch(0.7 0.02 285);
+  --destructive: oklch(0.62 0.2 20);
+  --destructive-foreground: oklch(0.98 0.005 20);
+  --success: oklch(0.68 0.15 155);
+  --success-foreground: oklch(0.15 0.02 155);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.66 0.22 296);
+  --sidebar: oklch(0.19 0.022 285);
+  --sidebar-foreground: oklch(0.92 0.005 290);
+  --sidebar-primary: oklch(0.66 0.22 296);
+  --sidebar-primary-foreground: oklch(0.15 0.02 285);
+  --sidebar-accent: oklch(0.27 0.03 285);
+  --sidebar-accent-foreground: oklch(0.92 0.005 290);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.66 0.22 296);
+  --gradient-brand: linear-gradient(135deg, oklch(0.6 0.22 293), oklch(0.7 0.2 302));
+  --gradient-hero: linear-gradient(160deg, oklch(0.2 0.03 290) 0%, oklch(0.19 0.03 295) 100%);
+  --gradient-cta: linear-gradient(120deg, oklch(0.6 0.22 293), oklch(0.66 0.2 320) 55%, oklch(0.72 0.17 52));
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+}
+
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
+}
+@utility bg-gradient-hero {
+  background-image: var(--gradient-hero);
+}
+@utility bg-gradient-cta {
+  background-image: var(--gradient-cta);
+}
+@utility text-gradient-brand {
+  background-image: var(--gradient-brand);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+@utility shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+@utility shadow-glow {
+  box-shadow: var(--shadow-glow);
+}
+
+@layer utilities {
+  html.talimi-mobile-app,
+  body.talimi-mobile-app {
+    overscroll-behavior: none;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+    touch-action: pan-y;
+  }
+
+  body.talimi-mobile-app {
+    -webkit-touch-callout: none;
+  }
+
+  body.talimi-mobile-app input,
+  body.talimi-mobile-app textarea,
+  body.talimi-mobile-app select,
+  body.talimi-mobile-app [contenteditable='true'] {
+    touch-action: manipulation;
+  }
+
+  .talimi-summary-native-menu-suppressed {
+    -webkit-touch-callout: none;
+    -webkit-user-select: text;
+    font-size: 16px;
+    touch-action: pan-y;
+    user-select: text;
+    caret-color: transparent;
+  }
+
+  .talimi-summary-native-menu-suppressed * {
+    -webkit-touch-callout: none;
+  }
+}

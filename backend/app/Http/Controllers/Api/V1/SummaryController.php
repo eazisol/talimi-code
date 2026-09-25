@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\MoveSummaryRequest;
+use App\Http\Requests\UpdateSummaryRequest;
+use App\Http\Resources\PublicSummaryResource;
+use App\Http\Resources\SummaryResource;
+use App\Models\FolderItem;
+use App\Models\Summary;
+use App\Models\SummaryShare;
+use App\Services\PdfService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+class SummaryController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $query = $request->user()
+            ->lectures()
+            ->whereHas('summary')
+            ->with('summary');
+
+        if ($request->has('course_id')) {
+            $query->where('course_id', $request->course_id);
+        }
+
+        if ($request->has('folder_id')) {
+            $query->whereHas('summary.folderItems', function ($q) use ($request) {
+                $q->where('folder_id', $request->folder_id);
+            });
+        }
+
+        $lectures = $query->get();
+
+        return response()->json([
+            'data' => SummaryResource::collection($lectures->pluck('summary')),
+        ]);
+    }
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        return response()->json([
+            'summary' => new SummaryResource($summary->load('lecture')),
+        ]);
+    }
+
+    public function update(UpdateSummaryRequest $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        $summary->update($request->validated());
+
+        return response()->json([
+            'message' => 'Summary updated',
+            'summary' => new SummaryResource($summary),
+        ]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        // Delete folder items
+        FolderItem::where('summary_id', $summary->id)->delete();
+
+        $summary->delete();
+
+        return response()->json([
+            'message' => 'Summary deleted',
+        ]);
+    }
+
+    public function move(MoveSummaryRequest $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        FolderItem::updateOrCreate(
+            ['summary_id' => $summary->id],
+            [
+                'folder_id' => $request->folder_id,
+                'text' => $summary->title,
+                'source' => 'course',
+            ]
+        );
+
+        return response()->json([
+            'message' => 'Summary moved',
+        ]);
+    }
+
+    public function share(Request $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        $shareToken = $this->uniqueShareToken();
+        $summary->shares()->create(['token' => $shareToken]);
+
+        $shareUrl = url("/api/v1/public/summaries/{$summary->id}?token={$shareToken}");
+
+        return response()->json([
+            'share_token' => $shareToken,
+            'share_url' => $shareUrl,
+        ]);
+    }
+
+    public function publicShow(Request $request, int $id): JsonResponse
+    {
+        $token = $request->query('token');
+
+        if (! is_string($token) || $token === '') {
+            abort(404);
+        }
+
+        $share = SummaryShare::where('summary_id', $id)
+            ->where('token', $token)
+            ->where(function ($q) {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->with('summary')
+            ->firstOrFail();
+
+        return response()->json(
+            (new PublicSummaryResource($share->summary))->resolve($request)
+        );
+    }
+
+    public function pdf(Request $request, int $id, PdfService $pdfService): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        $pdfPath = $pdfService->generateSummaryPdf($summary);
+        $url = $pdfService->getDownloadUrl($pdfPath);
+
+        return response()->json([
+            'pdf_url' => $url,
+        ]);
+    }
+
+    private function uniqueShareToken(): string
+    {
+        do {
+            $token = Str::random(64);
+        } while (SummaryShare::where('token', $token)->exists());
+
+        return $token;
+    }
+}

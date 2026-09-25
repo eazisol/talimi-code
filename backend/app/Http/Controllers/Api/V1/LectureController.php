@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\LectureStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreLectureRequest;
+use App\Http\Resources\LectureResource;
+use App\Jobs\ProcessLectureJob;
+use App\Models\Lecture;
+use App\Services\LectureIntake;
+use App\Services\LectureRetry;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+
+class LectureController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $query = $request->user()
+            ->lectures()
+            ->with(['course', 'summary'])
+            ->orderBy('created_at', 'desc');
+
+        if ($request->has('course_id')) {
+            $query->where('course_id', $request->course_id);
+        }
+
+        $lectures = $query->get();
+
+        return response()->json([
+            'data' => LectureResource::collection($lectures),
+        ]);
+    }
+
+    public function store(StoreLectureRequest $request, LectureIntake $intake): JsonResponse
+    {
+        $lecture = $intake->create($request->user(), $request->file('audio'), [
+            'course_id' => $request->course_id,
+            'course_name' => $request->course_name,
+            'book_id' => $request->book_id,
+            'title' => $request->title,
+            'lecture_no' => $request->lecture_no,
+            'language' => $request->language,
+            'use_course_context' => $request->boolean('use_course_context', true),
+            'duration_seconds' => $request->input('duration_seconds'),
+        ]);
+
+        return response()->json($intake->createdResponse($lecture), 201);
+    }
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $lecture = $request->user()
+            ->lectures()
+            ->with(['course', 'book', 'summary'])
+            ->findOrFail($id);
+
+        $this->rescueFailedProviderOutage($lecture);
+        $this->rescueStaleProviderRetry($lecture);
+        $this->rescueQueuedLectureIfStalled($lecture);
+
+        return response()->json([
+            'lecture' => new LectureResource($lecture),
+            'status' => $lecture->status->value,
+            'progress_hint' => $lecture->getProgressHint(),
+            'summary_id' => $lecture->summary?->id,
+        ]);
+    }
+
+    /**
+     * Archives the recording rather than destroying it.
+     *
+     * The row and its audio stay in place — a support request can still recover
+     * the file, and the upload history behind billing stays intact — while the
+     * lecture and any summary hanging off it drop out of every student-facing
+     * query through the soft-delete scope.
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $lecture = $request->user()->lectures()->findOrFail($id);
+
+        $lecture->delete();
+
+        return response()->json([
+            'message' => 'Recording removed',
+            'archived_at' => $lecture->fresh()?->archived_at?->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Continue processing a lecture that never produced a summary. Available to
+     * the owner, and to an admin for any lecture.
+     */
+    public function retry(Request $request, int $id, LectureRetry $retry): JsonResponse
+    {
+        $user = $request->user();
+
+        $lecture = $user->role === 'admin'
+            ? Lecture::with('summary')->findOrFail($id)
+            : $user->lectures()->with('summary')->findOrFail($id);
+
+        $lecture = $retry->retry($lecture, $user->id);
+
+        return response()->json([
+            'message' => 'Processing restarted',
+            'lecture' => new LectureResource($lecture),
+            'status' => $lecture->status->value,
+            'progress_hint' => $lecture->getProgressHint(),
+        ]);
+    }
+
+    private function rescueQueuedLectureIfStalled(Lecture $lecture): void
+    {
+        if (
+            $lecture->status !== LectureStatus::Queued ||
+            $lecture->summary ||
+            $lecture->isWaitingForProviderRetry()
+        ) {
+            return;
+        }
+
+        $rescueAfter = (int) config('services.lectures.rescue_queued_after', 45);
+        if ($rescueAfter <= 0 || $lecture->updated_at->gt(now()->subSeconds($rescueAfter))) {
+            return;
+        }
+
+        Log::warning('Rescuing stalled queued lecture processing job', [
+            'lecture_id' => $lecture->id,
+            'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+        ]);
+
+        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+    }
+
+    private function rescueStaleProviderRetry(Lecture $lecture): void
+    {
+        if (
+            ! $lecture->isWaitingForProviderRetry() ||
+            $lecture->summary ||
+            ! $lecture->audio_path
+        ) {
+            return;
+        }
+
+        $rescueAfter = ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS
+            + (int) config('services.lectures.rescue_queued_after', 45);
+
+        if ($lecture->updated_at->gt(now()->subSeconds($rescueAfter))) {
+            return;
+        }
+
+        Log::warning('Rescuing stale queued lecture after provider outage retry was missed', [
+            'lecture_id' => $lecture->id,
+            'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+        ]);
+
+        $lecture->touch();
+        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+
+        $lecture->refresh();
+    }
+
+    private function rescueFailedProviderOutage(Lecture $lecture): void
+    {
+        if (
+            $lecture->summary ||
+            ! $lecture->audio_path ||
+            ! $lecture->failedBecauseRetryableProviderOutage()
+        ) {
+            return;
+        }
+
+        Log::warning('Rescheduling failed lecture after retryable AI provider outage', [
+            'lecture_id' => $lecture->id,
+            'failure_reason' => $lecture->failure_reason,
+            'delay_seconds' => ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS,
+        ]);
+
+        $lecture->update([
+            'status' => LectureStatus::Queued,
+            'failure_reason' => Lecture::RETRYING_AFTER_PROVIDER_OUTAGE,
+            'progress' => Lecture::STAGE_PROGRESS['queued'],
+            'progress_stage' => 'queued',
+            'processing_started_at' => null,
+            'heartbeat_at' => null,
+        ]);
+
+        ProcessLectureJob::dispatch($lecture->fresh()->withoutRelations())
+            ->delay(ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS);
+
+        $lecture->refresh();
+    }
+}

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\CheckoutRequest;
+use App\Models\Order;
+use App\Models\Plan;
+use App\Services\PaymentService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class CheckoutController extends Controller
+{
+    public function __construct(private PaymentService $paymentService) {}
+
+    public function store(CheckoutRequest $request): JsonResponse
+    {
+        $plan = Plan::findOrFail($request->plan_id);
+        $order = $this->paymentService->createCheckoutSession($request->user(), $plan);
+
+        return response()->json([
+            'message' => 'Checkout session created',
+            'order' => [
+                'id' => $order->id,
+                'amount_cents' => $order->amount_cents,
+                'currency' => $order->currency,
+                'status' => $order->status,
+                'provider' => $order->provider,
+                'checkout_url' => $this->getCheckoutUrl($order),
+            ],
+        ]);
+    }
+
+    public function confirm(Request $request, int $id): JsonResponse
+    {
+        $order = Order::where('user_id', $request->user()->id)->findOrFail($id);
+
+        if ($order->status !== 'pending') {
+            return response()->json([
+                'message' => 'Order already processed',
+                'code' => 'ORDER_NOT_PENDING'
+            ], 400);
+        }
+
+        $success = $this->paymentService->confirmPayment($order);
+
+        if ($success) {
+            return response()->json([
+                'message' => 'Payment confirmed',
+                'order' => [
+                    'id' => $order->id,
+                    'status' => $order->fresh()->status,
+                ],
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Payment confirmation failed',
+            'code' => 'CONFIRMATION_FAILED'
+        ], 400);
+    }
+
+    private function getCheckoutUrl(Order $order): string
+    {
+        if ($order->provider === 'fake') {
+            return url("/api/v1/checkout/{$order->id}/confirm");
+        }
+
+        // In production, return actual payment provider URL
+        return url("/api/v1/checkout/{$order->id}/confirm");
+    }
+}

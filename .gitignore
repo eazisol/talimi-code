@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+backend/vendor/
+backend/node_modules/
+
+# Environment / secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Frontend build / cache
+dist/
+dist-ssr/
+.output/
+.vinxi/
+.tanstack/
+.nitro/
+.wrangler/
+.dev.vars/
+
+# Backend local runtime (also covered under backend/.gitignore)
+backend/.env
+backend/.env.backup
+backend/.env.production
+backend/database/*.sqlite
+backend/database/*.sqlite-*
+backend/storage/logs/*
+!backend/storage/logs/.gitignore
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/storage/pail/
+backend/storage/*.key
+backend/public/hot
+backend/public/storage
+backend/public/build
+.phpunit.result.cache
+backend/.phpunit.result.cache
+backend/.phpunit.cache/
+
+# Local audit dumps / archives (keep audit/ markdown if you want reports in the repo)
+audit.zip
+*.zip
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.cursor/
+.codex/
+/audit

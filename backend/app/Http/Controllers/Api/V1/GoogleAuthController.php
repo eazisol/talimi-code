@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\UserResource;
+use App\Jobs\SyncGoogleCalendarJob;
+use App\Models\User;
+use App\Services\GoogleService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
+
+class GoogleAuthController extends Controller
+{
+    public function __construct(private readonly GoogleService $google) {}
+
+    /**
+     * Step 1 (login) — send the browser to Google's consent screen.
+     */
+    public function redirect(Request $request)
+    {
+        $url = $this->authorizationUrl('login', null, $request->boolean('mobile'));
+
+        if ($request->wantsJson() && ! $request->query('follow')) {
+            return response()->json(['authorization_url' => $url]);
+        }
+
+        return redirect()->away($url);
+    }
+
+    /**
+     * Step 1 (Drive) — authenticated: returns the consent URL that adds Drive scopes
+     * to the signed-in user's Google grant.
+     */
+    public function driveUrl(Request $request): JsonResponse
+    {
+        return response()->json([
+            'authorization_url' => $this->authorizationUrl('drive', $request->user()->id, $request->boolean('mobile')),
+        ]);
+    }
+
+    /**
+     * Step 1 (Calendar) — authenticated: consent URL that adds Calendar scopes
+     * to the signed-in user's Google grant.
+     */
+    public function calendarUrl(Request $request): JsonResponse
+    {
+        return response()->json([
+            'authorization_url' => $this->authorizationUrl('calendar', $request->user()->id, $request->boolean('mobile')),
+        ]);
+    }
+
+    private function authorizationUrl(string $intent, ?int $userId, bool $mobile = false): string
+    {
+        $state = Str::random(40);
+        Cache::put("google:state:{$state}", ['intent' => $intent, 'user_id' => $userId, 'mobile' => $mobile], now()->addMinutes(10));
+
+        $scopes = GoogleService::LOGIN_SCOPES;
+        if ($intent === 'drive') {
+            $scopes = array_merge($scopes, GoogleService::DRIVE_SCOPES);
+        }
+        if ($intent === 'calendar') {
+            $scopes = array_merge($scopes, GoogleService::CALENDAR_SCOPES);
+        }
+
+        return Socialite::driver('google')
+            ->stateless()
+            ->scopes($scopes)
+            ->with([
+                'access_type' => 'offline',
+                'prompt' => 'consent',
+                'include_granted_scopes' => 'true',
+                'state' => $state,
+            ])
+            ->redirect()
+            ->getTargetUrl();
+    }
+
+    /**
+     * Step 2 — Google redirects here. We never hand the tokens to the browser:
+     * a short-lived one-time code is passed to the SPA instead.
+     */
+    public function callback(Request $request)
+    {
+        $frontend = rtrim(config('app.frontend_url'), '/');
+        $state = Cache::pull('google:state:'.$request->query('state', ''));
+
+        if (! $state) {
+            return redirect()->away($frontend.'/auth/callback?error='.urlencode('Expired or invalid OAuth state. Please try again.'));
+        }
+
+        $callback = $this->callbackUrl((bool) ($state['mobile'] ?? false));
+
+        try {
+            $googleUser = Socialite::driver('google')->stateless()->user();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->away($callback.'?error='.urlencode('Google sign-in failed. Please try again.'));
+        }
+
+        $grantedScopes = array_filter(explode(' ', (string) $request->query('scope', '')));
+
+        if (in_array($state['intent'], ['drive', 'calendar'], true)) {
+            $user = User::find($state['user_id']);
+            if (! $user) {
+                return redirect()->away($callback.'?error='.urlencode('Session expired. Please log in again.'));
+            }
+
+            $this->google->storeTokens(
+                $user,
+                $googleUser->token,
+                $googleUser->refreshToken,
+                $googleUser->expiresIn,
+                $grantedScopes,
+            );
+
+            // Seed the calendar straight away so the user sees their bookings
+            // without waiting for the hourly job.
+            if ($state['intent'] === 'calendar' && $this->google->hasCalendarAccess($user)) {
+                SyncGoogleCalendarJob::dispatch($user);
+            }
+
+            return redirect()->away($callback.'?connected='.$state['intent']);
+        }
+
+        $user = User::where('google_id', $googleUser->getId())
+            ->orWhere('email', $googleUser->getEmail())
+            ->first();
+
+        // No account yet: never create one silently. Park the Google identity and
+        // send the person through registration with their name and email filled in.
+        if (! $user) {
+            $signup = Str::random(48);
+            Cache::put("google:signup:{$signup}", [
+                'google_id' => $googleUser->getId(),
+                'email' => $googleUser->getEmail(),
+                'name' => $googleUser->getName() ?: Str::before((string) $googleUser->getEmail(), '@'),
+                'avatar' => $googleUser->getAvatar(),
+                'token' => $googleUser->token,
+                'refresh_token' => $googleUser->refreshToken,
+                'expires_in' => $googleUser->expiresIn,
+                'scopes' => $grantedScopes,
+            ], now()->addMinutes(30));
+
+            return redirect()->away($callback.'?signup='.$signup);
+        }
+
+        if ($user->status === 'suspended') {
+            return redirect()->away($callback.'?error='.urlencode('Account suspended.'));
+        }
+
+        $user->forceFill([
+            'google_id' => $googleUser->getId(),
+            'google_avatar_url' => $googleUser->getAvatar(),
+            'email_verified_at' => $user->email_verified_at ?? now(),
+        ])->save();
+
+        $this->google->storeTokens($user, $googleUser->token, $googleUser->refreshToken, $googleUser->expiresIn, $grantedScopes);
+
+        $code = Str::random(48);
+        Cache::put("google:code:{$code}", [
+            'user_id' => $user->id,
+            'is_new' => false,
+        ], now()->addMinutes(5));
+
+        return redirect()->away($callback.'?code='.$code);
+    }
+
+    /**
+     * Registration prefill — what Google told us about someone who has no account yet.
+     * Reading it does not consume the code; completing the signup does.
+     */
+    public function signupPrefill(Request $request): JsonResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:128']]);
+        $pending = Cache::get('google:signup:'.$data['code']);
+
+        if (! $pending) {
+            return response()->json(['message' => 'This Google sign-in has expired. Please start again.', 'code' => 'INVALID_CODE'], 400);
+        }
+
+        return response()->json([
+            'email' => $pending['email'],
+            'name' => $pending['name'],
+            'avatar' => $pending['avatar'] ?? null,
+        ]);
+    }
+
+    /**
+     * Completes registration for a Google identity parked by the callback. The email
+     * always comes from Google (already verified); the name may be edited.
+     */
+    public function completeSignup(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:128'],
+            'name' => ['required', 'string', 'max:255'],
+            'role' => ['nullable', 'in:student,mentor'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'locale' => ['nullable', 'in:en,he,ar'],
+        ]);
+
+        $pending = Cache::get('google:signup:'.$data['code']);
+
+        if (! $pending) {
+            return response()->json(['message' => 'This Google sign-in has expired. Please start again.', 'code' => 'INVALID_CODE'], 400);
+        }
+
+        // Someone may have registered this address in the meantime: hand them to login.
+        if (User::where('email', $pending['email'])->orWhere('google_id', $pending['google_id'])->exists()) {
+            Cache::forget('google:signup:'.$data['code']);
+
+            return response()->json([
+                'message' => 'An account with this email already exists. Please log in with Google instead.',
+                'code' => 'ALREADY_REGISTERED',
+            ], 409);
+        }
+
+        $user = User::create([
+            'name' => trim($data['name']),
+            'email' => $pending['email'],
+            // The column is NOT NULL; an unguessable value keeps password login off
+            // until the person sets one through "forgot password".
+            'password' => Str::random(64),
+            'phone' => $data['phone'] ?? null,
+            'role' => ($data['role'] ?? 'student') === 'mentor' ? 'mentor' : 'student',
+            'locale' => $data['locale'] ?? 'en',
+            'email_verified_at' => now(),
+        ]);
+
+        $user->forceFill([
+            'google_id' => $pending['google_id'],
+            'google_avatar_url' => $pending['avatar'] ?? null,
+        ])->save();
+
+        $this->google->storeTokens(
+            $user,
+            $pending['token'] ?? null,
+            $pending['refresh_token'] ?? null,
+            $pending['expires_in'] ?? null,
+            (array) ($pending['scopes'] ?? []),
+        );
+
+        Cache::forget('google:signup:'.$data['code']);
+
+        return response()->json([
+            'message' => 'Registration successful',
+            'token' => $user->createToken('auth_token')->plainTextToken,
+            'user' => new UserResource($user),
+            'is_new' => true,
+            'needs_onboarding' => $user->role === UserRole::Student->value,
+        ], 201);
+    }
+
+    private function callbackUrl(bool $mobile): string
+    {
+        if ($mobile) {
+            return 'co.talimi.mobile://auth/callback';
+        }
+
+        return rtrim(config('app.frontend_url'), '/').'/auth/callback';
+    }
+
+    /**
+     * Step 3 — the SPA swaps the one-time code for a Sanctum token.
+     */
+    public function exchange(Request $request): JsonResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:128']]);
+
+        $payload = Cache::pull('google:code:'.$data['code']);
+        if (! $payload) {
+            return response()->json(['message' => 'Invalid or expired code', 'code' => 'INVALID_CODE'], 400);
+        }
+
+        $user = User::find($payload['user_id']);
+        if (! $user) {
+            return response()->json(['message' => 'User not found', 'code' => 'NOT_FOUND'], 404);
+        }
+
+        return response()->json([
+            'message' => 'Login successful',
+            'token' => $user->createToken('auth_token')->plainTextToken,
+            'user' => new UserResource($user),
+            'is_new' => (bool) $payload['is_new'],
+            'needs_onboarding' => $user->role === UserRole::Student->value && (! $user->college_id || ! $user->major_id),
+        ]);
+    }
+}

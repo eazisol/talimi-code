@@ -1,0 +1,123 @@
+/**
+ * Talimi runs on Israel time. The calendar is read and written in Jerusalem
+ * wall-clock time whatever the device is set to, so a student travelling — or
+ * on a laptop stuck in the wrong zone — still sees the schedule everyone else
+ * sees. Instants themselves are always stored and sent as UTC.
+ */
+export const APP_TIME_ZONE = "Asia/Jerusalem";
+
+const partsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: APP_TIME_ZONE,
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+type ZonedParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+/** The wall-clock reading an instant has in Jerusalem. */
+export function zonedParts(date: Date): ZonedParts {
+  const parts: Record<string, string> = {};
+  for (const part of partsFormatter.formatToParts(date)) {
+    if (part.type !== "literal") parts[part.type] = part.value;
+  }
+
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    // A midnight reading comes back as "24" from some engines.
+    hour: Number(parts.hour) % 24,
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+  };
+}
+
+/** `YYYY-MM-DD` for an instant, in Jerusalem. */
+export function zonedDateString(date: Date) {
+  const { year, month, day } = zonedParts(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** `HH:mm` for an instant, in Jerusalem. */
+export function zonedTimeString(date: Date) {
+  const { hour, minute } = zonedParts(date);
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** Hours past midnight in Jerusalem, with minutes as a fraction — for grid rows. */
+export function zonedHourFraction(date: Date) {
+  const { hour, minute } = zonedParts(date);
+  return hour + minute / 60;
+}
+
+/** How far Jerusalem is from UTC at a given instant, in milliseconds. */
+function offsetMs(date: Date) {
+  const { year, month, day, hour, minute, second } = zonedParts(date);
+  return Date.UTC(year, month - 1, day, hour, minute, second) - date.getTime();
+}
+
+/**
+ * Turns a Jerusalem wall-clock reading into the instant it refers to.
+ *
+ * The offset depends on the instant we are still solving for, so the first
+ * guess is refined once. That second pass is what keeps the hour correct on the
+ * two days a year the clocks move.
+ */
+export function zonedToInstant(dateString: string, timeString = "00:00") {
+  const naive = new Date(`${dateString}T${timeString.length === 5 ? `${timeString}:00` : timeString}Z`);
+  if (Number.isNaN(naive.getTime())) return null;
+
+  let instant = new Date(naive.getTime() - offsetMs(naive));
+  instant = new Date(naive.getTime() - offsetMs(instant));
+
+  return instant;
+}
+
+/** Midnight in Jerusalem on the day an instant falls. */
+export function zonedStartOfDay(date: Date) {
+  return zonedToInstant(zonedDateString(date), "00:00") ?? date;
+}
+
+/** Monday of the Jerusalem week an instant falls in. */
+export function zonedStartOfWeek(date: Date) {
+  const midnight = zonedStartOfDay(date);
+  const { year, month, day } = zonedParts(midnight);
+  // getUTCDay on a UTC-noon anchor avoids any edge from the offset itself.
+  const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
+  const back = weekday === 0 ? 6 : weekday - 1;
+
+  return zonedToInstant(
+    zonedDateString(new Date(midnight.getTime() + 12 * 3_600_000 - back * 86_400_000)),
+    "00:00",
+  ) ?? midnight;
+}
+
+/** Same instant, `days` later, keeping the Jerusalem wall-clock time of day. */
+export function addZonedDays(date: Date, days: number) {
+  const { hour, minute } = zonedParts(date);
+  const shifted = new Date(date.getTime() + days * 86_400_000);
+
+  return (
+    zonedToInstant(
+      zonedDateString(shifted),
+      `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    ) ?? shifted
+  );
+}
+
+/** Formats an instant for display, always in Jerusalem. */
+export function formatZoned(date: Date, options: Intl.DateTimeFormatOptions, locale?: string) {
+  return date.toLocaleString(locale, { ...options, timeZone: APP_TIME_ZONE });
+}
