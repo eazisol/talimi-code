@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCheck, Loader2, Wifi, WifiOff } from "lucide-react";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/notifications")({
 
 function timeLabel(iso?: string) {
   if (!iso) return "";
-  return new Date(iso).toLocaleString(undefined, {
+  return new Date(iso).toLocaleString(dateLocale(), {
     month: "short",
     day: "numeric",
     hour: "numeric",

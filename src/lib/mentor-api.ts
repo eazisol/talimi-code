@@ -1,4 +1,12 @@
-import { apiRequest, toItem, toList, type Paginated } from "@/lib/api";
+import {
+  API_BASE_URL,
+  ApiError,
+  apiRequest,
+  getAuthToken,
+  toItem,
+  toList,
+  type Paginated,
+} from "@/lib/api";
 import { type Mentor } from "@/lib/mentors";
 
 export type MentorDto = {
@@ -22,6 +30,15 @@ export type MentorDto = {
   reviews?: number;
   verification_status?: "pending" | "approved" | "rejected";
   is_listed?: boolean;
+  chat_price_cents?: number;
+  zoom_price_cents?: number;
+  timezone?: string | null;
+  /** Only sent to the applicant and to admins. */
+  rejection_reason?: string | null;
+  has_certificate?: boolean;
+  /** Admin-only. */
+  email?: string;
+  provider_plan_active?: boolean;
   availability?: {
     id: number;
     weekday: number;
@@ -33,7 +50,14 @@ export type MentorDto = {
 
 export type MentorSlotDay = { date: string; weekday: number; slots: string[] };
 
-export type MentorFilterOptions = { fields: string[]; universities: string[]; degrees: string[] };
+export type MentorFilterOptions = {
+  fields: string[];
+  universities: string[];
+  degrees: string[];
+  languages?: string[];
+};
+
+export type MentorPage = { mentors: MentorDto[]; page: number; lastPage: number; total: number };
 
 export type MentorQuery = {
   q?: string;
@@ -42,6 +66,11 @@ export type MentorQuery = {
   degree?: string;
   max_price?: number;
   min_rating?: number;
+  language?: string;
+  /** Only mentors with published weekly availability. */
+  available?: boolean;
+  page?: number;
+  per_page?: number;
   sort?: "rating" | "price" | "newest";
 };
 
@@ -113,6 +142,20 @@ export const mentorApi = {
     });
     return toList<MentorDto>(payload as never);
   },
+  /** One page of the public directory with its pagination meta. */
+  listPage: async (query: MentorQuery = {}): Promise<MentorPage> => {
+    const response = await fetch(`${API_BASE_URL}/mentors${qs(query)}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new ApiError("Could not load providers.", response.status);
+    const body = (await response.json()) as Paginated<MentorDto>;
+    return {
+      mentors: body.data ?? [],
+      page: body.current_page ?? 1,
+      lastPage: body.last_page ?? 1,
+      total: body.total ?? (body.data ?? []).length,
+    };
+  },
   filters: () => apiRequest<MentorFilterOptions>("/mentors/filters", { auth: false }),
   get: async (slug: string) =>
     toItem<MentorDto>(await apiRequest<unknown>(`/mentors/${slug}`, { auth: false }), "mentor"),
@@ -158,9 +201,18 @@ export const mentorApi = {
   // Admin verification queue
   adminMentors: async (status?: string) => {
     const payload = await apiRequest<MentorDto[] | Paginated<MentorDto>>(
-      `/admin/mentors${status ? `?status=${status}` : ""}`,
+      `/admin/mentors?per_page=100${status ? `&status=${status}` : ""}`,
     );
     return toList<MentorDto>(payload as never);
+  },
+  /** The certificate sits on a private disk: fetch it with the bearer token and return an object URL. */
+  adminCertificateUrl: async (profileId: number) => {
+    const token = getAuthToken();
+    const response = await fetch(`${API_BASE_URL}/admin/mentors/${profileId}/certificate`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!response.ok) throw new ApiError("Could not load the certificate.", response.status);
+    return URL.createObjectURL(await response.blob());
   },
   approveMentor: (id: number) => apiRequest(`/admin/mentors/${id}/approve`, { method: "POST" }),
   rejectMentor: (id: number, reason: string) =>

@@ -50,7 +50,9 @@ return [
         ],
 
         // Rich-text summary bodies written by the summary editor. Only layout
-        // styles (alignment / direction) are allowed through.
+        // styles (alignment / direction) are allowed through. div and span are
+        // kept because contentEditable emits a <div> per line and the editor
+        // sets per-block RTL/LTR direction. Contract: backend/SPEC.md (summaries).
         'summary' => [
             'Core.Encoding' => 'utf-8',
             'HTML.Doctype' => 'HTML 4.01 Transitional',

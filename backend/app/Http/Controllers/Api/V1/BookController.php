@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBookRequest;
+use App\Http\Requests\UpdateBookRequest;
 use App\Http\Resources\BookResource;
 use App\Http\Resources\SummaryResource;
 use App\Models\Book;
@@ -39,6 +40,7 @@ class BookController extends Controller
         $book = $request->user()->books()->create([
             'title' => $request->title,
             'author' => $request->author,
+            'language' => Book::normalizeLanguage($request->input('language')),
             'pages' => $request->pages,
             'course_id' => $request->course_id,
             'file_path' => $fileData['path'],
@@ -66,6 +68,30 @@ class BookController extends Controller
 
         return response()->json([
             'book' => new BookResource($book),
+        ]);
+    }
+
+    /**
+     * Edit a book's title, author, language or course. The file is not replaceable.
+     */
+    public function update(UpdateBookRequest $request, int $id): JsonResponse
+    {
+        $book = $request->user()->books()->findOrFail($id);
+
+        $data = $request->safe()->only(['title', 'author', 'language', 'course_id']);
+        if (array_key_exists('language', $data)) {
+            $data['language'] = Book::normalizeLanguage($data['language']);
+        }
+
+        $book->update($data);
+
+        return response()->json([
+            'message' => 'Book updated',
+            'book' => new BookResource(
+                $book->load('course')->loadCount([
+                    'lectures as summaries_count' => fn ($query) => $query->whereHas('summary'),
+                ])
+            ),
         ]);
     }
 

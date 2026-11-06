@@ -95,7 +95,7 @@ export function groupById(id: string) {
   return GROUPS.find((g) => g.id === id);
 }
 
-// ---- Reports moderation store (in-memory demo store) ----
+// ---- Report reasons (reports themselves are persisted through POST /forum/reports) ----
 
 export type ReportReason =
   "spam" | "harassment" | "hate" | "misinformation" | "inappropriate" | "other";
@@ -108,73 +108,3 @@ export const REPORT_REASONS: { id: ReportReason; label: string }[] = [
   { id: "inappropriate", label: "Inappropriate content" },
   { id: "other", label: "Other" },
 ];
-
-export type Report = {
-  id: string;
-  targetType: "thread" | "reply" | "post";
-  targetId: string;
-  targetTitle: string;
-  reason: ReportReason;
-  note?: string;
-  reportedBy: string;
-  createdAt: string;
-  status: "Open" | "Reviewed" | "Dismissed";
-};
-
-const seedReports: Report[] = [
-  {
-    id: "rep-1",
-    targetType: "thread",
-    targetId: "f-3",
-    targetTitle: "Spam link in this thread",
-    reason: "spam",
-    note: "Contains an external link to a suspicious site.",
-    reportedBy: "Yusuf Karim",
-    createdAt: "2026-07-08T09:14:00Z",
-    status: "Open",
-  },
-  {
-    id: "rep-2",
-    targetType: "reply",
-    targetId: "r-42",
-    targetTitle: 'Reply on "Best resources for organic chemistry?"',
-    reason: "harassment",
-    reportedBy: "Hana Suzuki",
-    createdAt: "2026-07-07T18:02:00Z",
-    status: "Open",
-  },
-];
-
-let reports: Report[] = [...seedReports];
-type Listener = () => void;
-const listeners = new Set<Listener>();
-
-export function getReports(): Report[] {
-  return reports;
-}
-
-export function subscribeReports(fn: Listener) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
-export function addReport(r: Omit<Report, "id" | "createdAt" | "status">) {
-  const report: Report = {
-    ...r,
-    id: `rep-${Date.now()}`,
-    createdAt: new Date().toISOString(),
-    status: "Open",
-  };
-  reports = [report, ...reports];
-  listeners.forEach((l) => l());
-  return report;
-}
-
-export function setReportStatus(id: string, status: Report["status"]) {
-  reports = reports.map((r) => (r.id === id ? { ...r, status } : r));
-  listeners.forEach((l) => l());
-}
-
-export function reasonLabel(id: ReportReason) {
-  return REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
-}

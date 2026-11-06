@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
@@ -67,7 +68,7 @@ import { cn } from "@/lib/utils";
 import { setChromeHidden } from "@/lib/ui-chrome";
 import { toast } from "sonner";
 import { announceStudentDataChange } from "@/lib/student-refresh";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/summaries/$id")({
   head: () => ({ meta: [{ title: "Summary — Talimi" }] }),
@@ -351,7 +352,7 @@ function SummaryDetail() {
         setCreatedAt(summary.created_at ?? null);
         setFolders(summary.folders ?? []);
       })
-      .catch((cause) => setLoadError(cause instanceof ApiError ? cause.message : "load-error"))
+      .catch((cause) => setLoadError(cause instanceof ApiError ? tx(cause.message) : "load-error"))
       .finally(() => setLoading(false));
     Promise.all([studentApi.folders(), studentApi.courses()])
       .then(([folderData, courseData]) => {
@@ -395,7 +396,7 @@ function SummaryDetail() {
         setQuizError(t.summaryEditor.quizPending);
       }
     } catch (cause) {
-      setQuizError(cause instanceof ApiError ? cause.message : t.summaryEditor.quizFailed);
+      setQuizError(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.quizFailed);
     } finally {
       setQuizLoading(false);
     }
@@ -407,7 +408,7 @@ function SummaryDetail() {
       await navigator.clipboard?.writeText(result.share_url);
       toast.success(t.summaryEditor.shareCopied);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.shareFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.shareFailed);
     }
   }
   async function deleteSummary() {
@@ -416,7 +417,7 @@ function SummaryDetail() {
       await studentApi.deleteSummary(id);
       navigate({ to: "/summaries" });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.deleteFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.deleteFailed);
     }
   }
 
@@ -431,7 +432,7 @@ function SummaryDetail() {
       setEditing(false);
       toast.success(t.summaryEditor.saved);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.saveFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -452,7 +453,7 @@ function SummaryDetail() {
       setDirty(false);
       toast.success(t.summaryEditor.formattingSaved);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.changesFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.changesFailed);
     } finally {
       setSaving(false);
     }
@@ -486,7 +487,7 @@ function SummaryDetail() {
       setRenameOpen(false);
       toast.success(t.summaryEditor.renamed);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.renameFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.renameFailed);
     }
   }
 
@@ -699,7 +700,7 @@ function SummaryDetail() {
     } catch (cause) {
       setAiHistory([]);
       setAiHistoryError(
-        cause instanceof ApiError ? cause.message : t.summaryEditor.aiHistoryLoadFailed,
+        cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.aiHistoryLoadFailed,
       );
     }
   }
@@ -710,7 +711,9 @@ function SummaryDetail() {
       setAiHistory((current) => (current ?? []).filter((row) => row.id !== entry.id));
       toast.success(t.summaryEditor.historyRemoved);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.historyRemoveFailed);
+      toast.error(
+        cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.historyRemoveFailed,
+      );
     }
   }
 
@@ -742,7 +745,7 @@ function SummaryDetail() {
         ]);
       }
     } catch (cause) {
-      setAskError(cause instanceof ApiError ? cause.message : t.summaryEditor.askFailed);
+      setAskError(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.askFailed);
     } finally {
       setAsking(false);
     }
@@ -773,7 +776,7 @@ function SummaryDetail() {
           t.summaryEditor.folderFallback,
       );
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.highlightFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.highlightFailed);
     }
   }
   async function addFolder() {
@@ -784,7 +787,7 @@ function SummaryDetail() {
       setNewFolder("");
       announceStudentDataChange("folders");
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaryEditor.folderFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.folderFailed);
     }
   }
 
@@ -902,7 +905,9 @@ function SummaryDetail() {
               </Badge>
             )}
             {createdAt && (
-              <Badge variant="secondary">{new Date(createdAt).toLocaleDateString()}</Badge>
+              <Badge variant="secondary">
+                {new Date(createdAt).toLocaleDateString(dateLocale())}
+              </Badge>
             )}
           </div>
           <h1 className="mt-3 font-display text-3xl font-extrabold">{title}</h1>
@@ -1320,7 +1325,7 @@ function SummaryDetail() {
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground">
                         {entry.created_at
-                          ? new Date(entry.created_at).toLocaleString(undefined, {
+                          ? new Date(entry.created_at).toLocaleString(dateLocale(), {
                               dateStyle: "medium",
                               timeStyle: "short",
                             })
@@ -1599,7 +1604,7 @@ function SummaryDetail() {
                     announceStudentDataChange("summaries", "courses");
                   } catch (cause) {
                     toast.error(
-                      cause instanceof ApiError ? cause.message : t.summaryEditor.moveFailed,
+                      cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.moveFailed,
                     );
                   }
                 })()

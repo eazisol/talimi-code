@@ -39,7 +39,7 @@ import {
 } from "@/lib/google-api";
 import { postLoginRoute } from "@/lib/auth-routes";
 import { useI18n } from "@/lib/i18n";
-import { useAppT } from "@/lib/i18n-app";
+import { useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({ meta: [{ title: "Sign up — Talimi" }] }),
@@ -67,7 +67,7 @@ function GoogleButton({ onSignup }: { onSignup: (prefill: GoogleSignupPrefill) =
       if (!me) throw new Error(t.signupPage.googleSessionError);
       navigate({ to: postLoginRoute(me.user, result.needs_onboarding), replace: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t.signupPage.googleFailed);
+      setError(cause instanceof Error ? tx(cause.message) : t.signupPage.googleFailed);
     } finally {
       setBusy(false);
     }
@@ -206,7 +206,7 @@ function Signup() {
     fetchGoogleSignupPrefill(code)
       .then(adoptGooglePrefill)
       .catch((cause) =>
-        setGoogleError(cause instanceof Error ? cause.message : t.signupPage.googleExpired),
+        setGoogleError(cause instanceof Error ? tx(cause.message) : t.signupPage.googleExpired),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -315,7 +315,7 @@ function Signup() {
       if (!me) throw new ApiError(t.signupPage.accountSessionFailed, 401, "INVALID_SESSION");
       navigate({ to: "/dashboard", replace: true });
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError ? cause.message : t.signupPage.accountFailed);
+      setSubmitError(cause instanceof ApiError ? tx(cause.message) : t.signupPage.accountFailed);
     } finally {
       setSubmitting(false);
     }
@@ -364,7 +364,9 @@ function Signup() {
       if (!me) throw new ApiError(t.signupPage.applicationSessionFailed, 401, "INVALID_SESSION");
       next();
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError ? cause.message : t.signupPage.applicationFailed);
+      setSubmitError(
+        cause instanceof ApiError ? tx(cause.message) : t.signupPage.applicationFailed,
+      );
     } finally {
       setSubmitting(false);
     }

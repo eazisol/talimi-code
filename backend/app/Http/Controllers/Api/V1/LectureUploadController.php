@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Services\FileService;
 use App\Services\LectureIntake;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Chunked lecture uploads.
@@ -91,6 +93,21 @@ class LectureUploadController extends Controller
             ], 422);
         }
 
+        // Every part but the last is exactly chunk_size; the last carries the remainder.
+        // Anything else is a corrupted or tampered slice, and accepting it would let a
+        // client exceed the size it declared (and was checked against) when opening.
+        $expected = $index === $manifest['total_chunks'] - 1
+            ? $manifest['size'] - ($manifest['chunk_size'] * $index)
+            : $manifest['chunk_size'];
+
+        if ((int) $request->file('chunk')->getSize() !== (int) $expected) {
+            return response()->json([
+                'message' => 'This part is not the expected size. Please re-send it.',
+                'code' => 'INVALID_CHUNK',
+                'expected_bytes' => (int) $expected,
+            ], 422);
+        }
+
         $directory = $this->directory($manifest['user_id'], $uploadId);
         $handle = fopen($request->file('chunk')->getRealPath(), 'rb');
 
@@ -126,14 +143,24 @@ class LectureUploadController extends Controller
         $directory = $this->directory($manifest['user_id'], $uploadId);
 
         $request->validate([
-            'course_id' => 'nullable|exists:courses,id',
+            // Only the uploader's own courses and books; foreign and missing ids
+            // fail identically.
+            'course_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('courses', 'id')->where('user_id', $request->user()->id),
+            ],
             'course_name' => 'nullable|string|max:255',
             'lecture_no' => 'required|integer|min:1',
             'title' => 'nullable|string|max:255',
             'language' => LectureIntake::LANGUAGE_RULE,
             'duration_seconds' => 'nullable|integer|min:0',
             'use_course_context' => 'nullable|boolean',
-            'book_id' => 'nullable|exists:books,id',
+            'book_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('books', 'id')->where('user_id', $request->user()->id),
+            ],
         ]);
 
         $received = $this->receivedChunks($directory);
@@ -147,9 +174,39 @@ class LectureUploadController extends Controller
             ], 409);
         }
 
+        // A double-click or a client retry must not assemble the same upload twice
+        // (two lectures, one charged upload each). The loser is told to wait.
+        $lock = Cache::lock("lecture-upload-complete:{$uploadId}", 600);
+
+        if (! $lock->get()) {
+            return response()->json([
+                'message' => 'This upload is already being finalized.',
+                'code' => 'UPLOAD_IN_PROGRESS',
+            ], 409);
+        }
+
+        try {
+            return $this->finalize($request, $manifest, $directory, $intake);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function finalize(Request $request, array $manifest, string $directory, LectureIntake $intake): JsonResponse
+    {
+        // The first request may have finished between our manifest read and the lock.
+        abort_unless(Storage::disk('private')->exists($directory . '/' . self::MANIFEST), 404, 'Upload not found.');
+
         $assembled = $this->assemble($directory, $manifest);
 
         try {
+            if ((int) filesize($assembled) !== (int) $manifest['size']) {
+                return response()->json([
+                    'message' => 'The assembled upload does not match the size it was opened with. Please upload it again.',
+                    'code' => 'INCOMPLETE_UPLOAD',
+                ], 422);
+            }
+
             $file = new UploadedFile(
                 $assembled,
                 $manifest['file_name'],

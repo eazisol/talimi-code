@@ -58,7 +58,7 @@ import {
   useUploadJobs,
 } from "@/lib/upload-manager";
 import { toast } from "sonner";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, useAppT, type AppDict, tx } from "@/lib/i18n-app";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
 import { isVideoFile, readMediaDurationSeconds } from "@/lib/media-duration";
 import {
@@ -238,7 +238,7 @@ function RecordPage() {
           );
         })
         .catch((cause) =>
-          toast.error(cause instanceof ApiError ? cause.message : t.record.loadFailed),
+          toast.error(cause instanceof ApiError ? tx(cause.message) : t.record.loadFailed),
         ),
     [t],
   );
@@ -250,6 +250,18 @@ function RecordPage() {
   useStudentDataRefresh(["courses", "books"], loadCoursesAndBooks);
 
   useEffect(() => () => conversionAbort.current?.abort(), []);
+
+  // A running video conversion lives only in this tab, so a reload would discard it.
+  const converting = conversion !== null;
+  useEffect(() => {
+    if (!converting) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [converting]);
 
   useEffect(() => {
     setLectureNo((activeCourse?.lectures ?? 0) + 1);
@@ -340,10 +352,10 @@ function RecordPage() {
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (cause instanceof ConvertedAudioTooLargeError) {
-          toast.error(cause.message);
+          toast.error(tx(cause.message));
         } else {
           toast.error(
-            cause instanceof Error && cause.message ? cause.message : t.record.extractFailed,
+            cause instanceof Error && cause.message ? tx(cause.message) : t.record.extractFailed,
           );
         }
       } finally {
@@ -530,7 +542,7 @@ function RecordPage() {
         cause instanceof DOMException && cause.name === "NotAllowedError"
           ? t.record.micBlocked
           : cause instanceof Error
-            ? cause.message
+            ? tx(cause.message)
             : t.record.startFailed;
       toast.error(message);
     }
@@ -618,7 +630,7 @@ function RecordPage() {
       setNewCourseOpen(false);
       announceStudentDataChange("courses");
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.record.createCourseFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.record.createCourseFailed);
     }
   }
 
@@ -654,12 +666,12 @@ function RecordPage() {
                           ? t.record.hintWithContextOne
                           : t.record.hintWithContextMany,
                         {
-                          hint: activeJob.hint,
+                          hint: tx(activeJob.hint),
                           count: activeCourse.lectures,
                           course: activeCourse.name,
                         },
                       )
-                    : fill(t.record.hintPlain, { hint: activeJob.hint })}
+                    : fill(t.record.hintPlain, { hint: tx(activeJob.hint) })}
             </p>
             <Progress value={percent} className="mt-6" />
             <p className="mt-2 text-xs text-muted-foreground">

@@ -13,6 +13,7 @@ use App\Models\SummaryShare;
 use App\Services\PdfService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class SummaryController extends Controller
@@ -88,14 +89,25 @@ class SummaryController extends Controller
             $q->where('user_id', $request->user()->id);
         })->findOrFail($id);
 
-        FolderItem::updateOrCreate(
-            ['summary_id' => $summary->id],
-            [
-                'folder_id' => $request->folder_id,
-                'text' => $summary->title,
-                'source' => 'course',
-            ]
-        );
+        // course_id re-files the summary's lecture under another course (the
+        // summary has no course column); folder_id files it into a folder.
+        // Both ids are already owner-validated by MoveSummaryRequest.
+        DB::transaction(function () use ($request, $summary) {
+            if ($request->filled('course_id')) {
+                $summary->lecture()->update(['course_id' => (int) $request->course_id]);
+            }
+
+            if ($request->filled('folder_id')) {
+                FolderItem::updateOrCreate(
+                    ['summary_id' => $summary->id],
+                    [
+                        'folder_id' => (int) $request->folder_id,
+                        'text' => $summary->title,
+                        'source' => 'course',
+                    ]
+                );
+            }
+        });
 
         return response()->json([
             'message' => 'Summary moved',

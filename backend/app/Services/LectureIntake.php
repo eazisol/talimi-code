@@ -44,10 +44,22 @@ class LectureIntake
         return ($plan?->code ?? 'free') === 'free' ? self::FREE_PLAN_MAX_MINUTES : -1;
     }
 
-    /** Rejects a lecture longer than the plan allows. Unknown lengths are let through. */
+    /**
+     * Rejects a lecture longer than the plan allows. Unknown lengths are let through
+     * unless `services.lectures.reject_unknown_duration` is on (default off), in which
+     * case a capped plan refuses a lecture whose length cannot be established.
+     */
     public function assertDurationAllowed(User $user, ?int $durationSeconds): void
     {
         $maxMinutes = $this->maxLectureMinutes($user);
+
+        if ($maxMinutes >= 0 && $durationSeconds === null && config('services.lectures.reject_unknown_duration')) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'We could not read the length of this recording, and your plan limits lecture length. Please upload a standard audio file (for example MP3 or M4A).',
+                'code' => 'LECTURE_DURATION_UNKNOWN',
+                'max_minutes' => $maxMinutes,
+            ], 422));
+        }
 
         if ($maxMinutes < 0 || $durationSeconds === null || $durationSeconds <= $maxMinutes * 60) {
             return;
@@ -63,6 +75,55 @@ class LectureIntake
             'code' => 'LECTURE_TOO_LONG',
             'duration_seconds' => $durationSeconds,
             'max_minutes' => $maxMinutes,
+        ], 422));
+    }
+
+    /**
+     * Monthly minutes allowance. OFF unless `services.lectures.monthly_minutes_enabled`
+     * is set: the sheet asks for 120 minutes per month on the free plan while the
+     * approved rule is a per-lecture cap plus uploads per month, so this stays a
+     * client decision. Sums the durations of the month's lectures, archived ones
+     * included (archiving must not hand the allowance back).
+     */
+    public function assertMonthlyMinutesAllowed(User $user, ?int $durationSeconds): void
+    {
+        if (! config('services.lectures.monthly_minutes_enabled')) {
+            return;
+        }
+
+        $plan = $user->currentPlan();
+        $allowance = $plan?->features['monthly_minutes'] ?? null;
+
+        if (! is_numeric($allowance)) {
+            $allowance = ($plan?->code ?? 'free') === 'free'
+                ? (int) config('services.lectures.monthly_minutes_free', 120)
+                : -1;
+        }
+
+        $allowance = (int) $allowance;
+
+        if ($allowance < 0) {
+            return;
+        }
+
+        $usedSeconds = (int) Lecture::withTrashed()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->sum('duration_seconds');
+
+        if ($usedSeconds + (int) $durationSeconds <= $allowance * 60) {
+            return;
+        }
+
+        throw new HttpResponseException(response()->json([
+            'message' => sprintf(
+                'This recording would exceed your monthly allowance of %d minutes (%d used). Upgrade your plan or wait until next month.',
+                $allowance,
+                (int) ceil($usedSeconds / 60),
+            ),
+            'code' => 'MONTHLY_MINUTES_EXCEEDED',
+            'allowance_minutes' => $allowance,
+            'used_minutes' => (int) ceil($usedSeconds / 60),
         ], 422));
     }
 
@@ -159,6 +220,7 @@ class LectureIntake
         $declared = is_numeric($attributes['duration_seconds'] ?? null) ? (int) $attributes['duration_seconds'] : null;
         $durationSeconds = $this->durationProbe->seconds($file) ?? ($declared > 0 ? $declared : null);
         $this->assertDurationAllowed($user, $durationSeconds);
+        $this->assertMonthlyMinutesAllowed($user, $durationSeconds);
 
         return DB::transaction(function () use ($user, $file, $attributes, $durationSeconds) {
             $courseId = $attributes['course_id'] ?? null;

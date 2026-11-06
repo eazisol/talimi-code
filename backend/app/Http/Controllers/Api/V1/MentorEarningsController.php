@@ -13,6 +13,9 @@ class MentorEarningsController extends Controller
     /** Platform commission applied to every paid session. */
     private const FEE_RATE = 0.15;
 
+    /** Session statuses that count towards earnings. */
+    private const EARNING_STATUSES = ['completed', 'upcoming'];
+
     public function __construct(private readonly ProviderAccess $access) {}
 
     public function index(Request $request): JsonResponse
@@ -21,7 +24,7 @@ class MentorEarningsController extends Controller
 
         $sessions = MentorSession::query()
             ->where('mentor_id', $mentorId)
-            ->whereIn('status', ['completed', 'upcoming', 'confirmed'])
+            ->whereIn('status', self::EARNING_STATUSES)
             ->with('student')
             ->latest('scheduled_at')
             ->limit(200)
@@ -36,41 +39,55 @@ class MentorEarningsController extends Controller
     {
         $mentorId = $this->mentorId($request);
 
-        $sessions = MentorSession::where('mentor_id', $mentorId)->get();
+        // Only sessions that were accepted (upcoming) or delivered (completed) can earn;
+        // pending requests, declined and cancelled sessions never count.
+        $sessions = MentorSession::where('mentor_id', $mentorId)
+            ->whereIn('status', self::EARNING_STATUSES)
+            ->get();
 
-        $net = fn ($collection) => round($collection->sum(fn ($s) => ($s->price_cents ?? 0) * (1 - self::FEE_RATE)) / 100, 2);
+        $net = fn ($collection) => $collection->sum(fn ($s) => $this->netCents($s)) / 100;
 
         $paid = $sessions->where('payment_status', 'paid');
-        $pending = $sessions->whereIn('payment_status', ['pending', null]);
+        $pending = $sessions->where('payment_status', '!=', 'paid');
         $monthStart = now()->startOfMonth();
+        $monthEnd = now()->endOfMonth();
 
-        $monthly = collect(range(5, 0))->map(function (int $back) use ($sessions) {
+        $monthly = collect(range(5, 0))->map(function (int $back) use ($sessions, $net) {
             $start = now()->startOfMonth()->subMonths($back);
             $end = (clone $start)->endOfMonth();
             $slice = $sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($start, $end));
 
             return [
                 'month' => $start->format('M'),
-                'value' => round($slice->sum(fn ($s) => ($s->price_cents ?? 0) * (1 - self::FEE_RATE)) / 100, 2),
+                'value' => round($net($slice), 2),
             ];
         })->values();
 
         return response()->json([
             'data' => [
-                'available' => $net($paid),
-                'pending' => $net($pending),
-                'this_month' => $net($sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at >= $monthStart)),
-                'lifetime' => $net($paid),
+                'available' => round($net($paid), 2),
+                'pending' => round($net($pending), 2),
+                'this_month' => round($net($sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
+                'lifetime' => round($net($paid), 2),
                 'fee_rate' => self::FEE_RATE,
                 'monthly' => $monthly,
             ],
         ]);
     }
 
+    /** Fee is rounded per session (to the cent) so summary totals always equal the sum of the listed rows. */
+    private function netCents(MentorSession $s): int
+    {
+        $gross = (int) ($s->price_cents ?? 0);
+
+        return $gross - (int) round($gross * self::FEE_RATE);
+    }
+
     private function row(MentorSession $s): array
     {
-        $gross = ($s->price_cents ?? 0) / 100;
-        $fee = round($gross * self::FEE_RATE, 2);
+        $grossCents = (int) ($s->price_cents ?? 0);
+        $gross = $grossCents / 100;
+        $fee = (int) round($grossCents * self::FEE_RATE) / 100;
 
         return [
             'id' => $s->id,

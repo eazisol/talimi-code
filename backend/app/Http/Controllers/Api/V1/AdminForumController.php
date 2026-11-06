@@ -109,22 +109,29 @@ class AdminForumController extends Controller
         return response()->json(['data' => ['deleted' => true]]);
     }
 
-    /** Moderation queue. */
+    /** Moderation queue: filter by status and target type, paginated (newest first). */
     public function reports(Request $request): JsonResponse
     {
         $this->authorizeAdmin($request);
 
         $status = (string) $request->query('status', 'all');
+        $type = (string) $request->query('type', 'all');
+        $perPage = min(100, max(1, (int) $request->query('per_page', 50)));
 
         $reports = ForumReport::query()
             ->with('user')
             ->when($status !== 'all' && $status !== '', fn ($q) => $q->where('status', $status))
+            ->when($type !== 'all' && $type !== '', fn ($q) => $q->where('target_type', $type))
             ->latest()
-            ->limit(200)
-            ->get();
+            ->orderByDesc('id')
+            ->paginate($perPage);
 
         return response()->json([
-            'data' => $reports->map(fn (ForumReport $r) => $this->reportPayload($r))->values(),
+            'data' => collect($reports->items())->map(fn (ForumReport $r) => $this->reportPayload($r))->values(),
+            'current_page' => $reports->currentPage(),
+            'last_page' => $reports->lastPage(),
+            'per_page' => $reports->perPage(),
+            'total' => $reports->total(),
         ]);
     }
 
@@ -134,6 +141,7 @@ class AdminForumController extends Controller
             'id' => $r->id,
             'target_type' => $r->target_type,
             'target_id' => (int) $r->target_id,
+            'target_ref' => $r->target_ref,
             'target_title' => $r->target_title,
             'reason' => $r->reason,
             'note' => $r->note,
@@ -163,13 +171,17 @@ class AdminForumController extends Controller
         ]);
 
         $report = ForumReport::findOrFail($id);
+        // Double-handling guard: a resolved report can only be re-opened, not resolved again.
+        abort_if($report->status !== 'open' && $data['status'] !== 'open', 409, 'This report was already handled.');
         $action = $data['action'] ?? 'none';
         $taken = 'none';
 
         if ($action !== 'none') {
-            $target = $report->target_type === 'thread'
-                ? ForumThread::with('user')->find($report->target_id)
-                : ForumReply::with(['user', 'thread'])->find($report->target_id);
+            $target = match ($report->target_type) {
+                'thread' => ForumThread::with('user')->find($report->target_id),
+                'reply' => ForumReply::with(['user', 'thread'])->find($report->target_id),
+                default => null, // group pages have no backend content to hide
+            };
 
             if ($target) {
                 $author = $target->user;
@@ -195,6 +207,15 @@ class AdminForumController extends Controller
         }
 
         $report->update(['status' => $data['status'], 'action' => $taken]);
+
+        // Content that was removed closes every other open report about it.
+        if ($taken !== 'none') {
+            ForumReport::where('status', 'open')
+                ->where('id', '!=', $report->id)
+                ->where('target_type', $report->target_type)
+                ->where('target_id', $report->target_id)
+                ->update(['status' => $data['status'], 'action' => $taken]);
+        }
 
         return response()->json(['data' => $this->reportPayload($report->fresh('user'))]);
     }

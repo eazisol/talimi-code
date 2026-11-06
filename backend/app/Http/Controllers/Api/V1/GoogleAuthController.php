@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Jobs\SyncGoogleCalendarJob;
 use App\Models\User;
+use App\Services\ConfigurableGoogleProvider;
 use App\Services\GoogleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,19 @@ class GoogleAuthController extends Controller
         ]);
     }
 
+    /** Socialite's Google driver, with endpoints taken from config (stub-friendly). */
+    private function driver()
+    {
+        $customised = config('services.google.oauth_auth_url', GoogleService::DEFAULT_AUTH_URL) !== GoogleService::DEFAULT_AUTH_URL
+            || config('services.google.oauth_token_url', GoogleService::DEFAULT_TOKEN_URL) !== GoogleService::DEFAULT_TOKEN_URL
+            || GoogleService::apiBase() !== GoogleService::DEFAULT_API_BASE;
+
+        // Production keeps Socialite's stock driver; only a configured stub swaps it.
+        return $customised
+            ? Socialite::buildProvider(ConfigurableGoogleProvider::class, config('services.google'))
+            : Socialite::driver('google');
+    }
+
     private function authorizationUrl(string $intent, ?int $userId, bool $mobile = false): string
     {
         $state = Str::random(40);
@@ -67,7 +81,7 @@ class GoogleAuthController extends Controller
             $scopes = array_merge($scopes, GoogleService::CALENDAR_SCOPES);
         }
 
-        return Socialite::driver('google')
+        return $this->driver()
             ->stateless()
             ->scopes($scopes)
             ->with([
@@ -95,8 +109,18 @@ class GoogleAuthController extends Controller
 
         $callback = $this->callbackUrl((bool) ($state['mobile'] ?? false));
 
+        // The person pressed "Cancel"/"Deny" on Google's consent screen (or Google
+        // refused the request). Nothing was granted, so nothing is stored.
+        if ($request->query('error')) {
+            $message = $request->query('error') === 'access_denied'
+                ? 'Google access was not granted. You can try again whenever you are ready.'
+                : 'Google sign-in failed. Please try again.';
+
+            return redirect()->away($callback.'?error='.urlencode($message));
+        }
+
         try {
-            $googleUser = Socialite::driver('google')->stateless()->user();
+            $googleUser = $this->driver()->stateless()->user();
         } catch (\Throwable $e) {
             report($e);
 
@@ -117,7 +141,23 @@ class GoogleAuthController extends Controller
                 $googleUser->refreshToken,
                 $googleUser->expiresIn,
                 $grantedScopes,
+                $googleUser->getEmail(),
             );
+
+            // Google's consent screen lets people untick individual permissions.
+            // Reporting "connected" when the permission was withheld would leave
+            // the UI claiming a link that cannot work.
+            $granted = $state['intent'] === 'calendar'
+                ? $this->google->hasCalendarAccess($user)
+                : $this->google->hasDriveAccess($user);
+
+            if (! $granted) {
+                return redirect()->away($callback.'?error='.urlencode(
+                    $state['intent'] === 'calendar'
+                        ? 'Google Calendar permission was not granted. Please tick the calendar permission and try again.'
+                        : 'Google Drive permission was not granted. Please tick the Drive permission and try again.'
+                ));
+            }
 
             // Seed the calendar straight away so the user sees their bookings
             // without waiting for the hourly job.
@@ -160,7 +200,7 @@ class GoogleAuthController extends Controller
             'email_verified_at' => $user->email_verified_at ?? now(),
         ])->save();
 
-        $this->google->storeTokens($user, $googleUser->token, $googleUser->refreshToken, $googleUser->expiresIn, $grantedScopes);
+        $this->google->storeTokens($user, $googleUser->token, $googleUser->refreshToken, $googleUser->expiresIn, $grantedScopes, $googleUser->getEmail());
 
         $code = Str::random(48);
         Cache::put("google:code:{$code}", [
@@ -244,6 +284,7 @@ class GoogleAuthController extends Controller
             $pending['refresh_token'] ?? null,
             $pending['expires_in'] ?? null,
             (array) ($pending['scopes'] ?? []),
+            $pending['email'] ?? null,
         );
 
         Cache::forget('google:signup:'.$data['code']);

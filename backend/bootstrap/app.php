@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Middleware\BlockDuringImpersonation;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,7 +22,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->alias([
             'not-impersonating' => BlockDuringImpersonation::class,
+            'admin' => EnsureUserIsAdmin::class,
         ]);
+
+        // Refuse non-admins before any route-model binding can 404 on them.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsAdmin::class);
+
+        // There is no web login route: the default route('login') made every
+        // API guest without "Accept: application/json" a 500. API guests get no
+        // redirect (so the handler answers JSON 401); anything else is sent to
+        // the SPA's login page.
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => $request->is('api/*')
+                ? null
+                : rtrim((string) config('app.frontend_url'), '/').'/login',
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

@@ -179,7 +179,7 @@ function FeedbackPage() {
       <div className="mx-auto max-w-2xl">
         <Button variant="ghost" size="sm" asChild className="mb-3">
           <Link to="/sessions">
-            <ArrowLeft className="me-1 h-4 w-4" /> {t.feedback.backToSessions}
+            <ArrowLeft className="me-1 h-4 w-4 rtl:rotate-180" /> {t.feedback.backToSessions}
           </Link>
         </Button>
 

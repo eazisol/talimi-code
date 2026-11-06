@@ -9,6 +9,7 @@ use App\Http\Resources\ConversationResource;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
 use App\Models\MentorProfile;
+use App\Models\MentorSession;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,7 @@ class MessageController extends Controller
         $user = $request->user();
 
         $conversations = Conversation::query()
-            ->with(['student', 'mentor', 'mentorProfile', 'messages' => fn ($q) => $q->latest()->limit(1)])
+            ->with(['student', 'mentor', 'mentorProfile', 'messages' => fn ($q) => $q->latest('id')->limit(1)])
             ->where(fn ($q) => $q->where('student_id', $user->id)->orWhere('mentor_id', $user->id))
             ->orderByDesc('last_message_at')
             ->orderByDesc('id')
@@ -73,6 +74,9 @@ class MessageController extends Controller
 
         abort_if($mentorId === $studentId, 422, 'Cannot message yourself.');
 
+        if (config('services.messaging.restrict_new_conversations')) {
+            $this->assertMayStartConversation($user, $studentId, $mentorId, $profile);
+        }
         $conversation = Conversation::firstOrCreate(
             ['student_id' => $studentId, 'mentor_id' => $mentorId],
             ['mentor_profile_id' => $profile?->id, 'subject' => $data['subject'] ?? null]
@@ -96,13 +100,28 @@ class MessageController extends Controller
             ->where('sender_id', '!=', $request->user()->id)
             ->update(['read_at' => now()]);
 
-        $messages = $conversation->messages()->with('sender')->orderBy('created_at')->get();
+        // Optional ?limit=N returns only the newest N messages (still oldest-first);
+        // ?before_id=X pages further back. Without ?limit the whole thread is returned.
+        $limit = $request->query('limit') !== null ? min(200, max(1, (int) $request->query('limit'))) : null;
+        $query = $conversation->messages()->with('sender');
+        if ($before = (int) $request->query('before_id', 0)) {
+            $query->where('id', '<', $before);
+        }
+        $hasMore = false;
+        if ($limit) {
+            $messages = $query->orderByDesc('id')->limit($limit + 1)->get();
+            $hasMore = $messages->count() > $limit;
+            $messages = $messages->take($limit)->reverse()->values();
+        } else {
+            $messages = $query->orderBy('id')->get();
+        }
 
         return response()->json([
             'data' => [
                 'me' => $request->user()->id,
                 'conversation' => new ConversationResource($conversation->load(['student', 'mentor', 'mentorProfile'])),
                 'messages' => ConversationMessageResource::collection($messages),
+                'has_more' => $hasMore,
             ],
         ]);
     }
@@ -116,7 +135,8 @@ class MessageController extends Controller
         $conversation = $this->find($request, $id);
         $afterId = (int) $request->query('after_id', 0);
         $userId = $request->user()->id;
-        $deadline = microtime(true) + 20;
+        // ?timeout=N seconds (0-20, default 20) lets callers and tests poll without waiting.
+        $deadline = microtime(true) + min(20, max(0, (int) $request->query('timeout', 20)));
 
         do {
             $messages = $conversation->messages()
@@ -159,6 +179,28 @@ class MessageController extends Controller
         $this->broadcastMessage($message);
 
         return response()->json(['data' => new ConversationMessageResource($message->load('sender'))], 201);
+    }
+
+    /**
+     * Who may open a NEW conversation (audit AUD-P2-012): a student may write to
+     * a mentor who is publicly bookable; a mentor may write only to a student
+     * they already share a session or conversation with. Existing threads and
+     * booking participants are always allowed.
+     */
+    private function assertMayStartConversation(User $actor, int $studentId, int $mentorId, ?MentorProfile $profile): void
+    {
+        $known = Conversation::where('student_id', $studentId)->where('mentor_id', $mentorId)->exists()
+            || MentorSession::where('student_id', $studentId)->where('mentor_id', $mentorId)->exists();
+        if ($known) {
+            return;
+        }
+
+        $actorIsStudentSide = $actor->id === $studentId;
+        $mentorBookable = $profile && $profile->user_id === $mentorId && $profile->isPubliclyVisible();
+
+        if (! $actorIsStudentSide || ! $mentorBookable) {
+            abort(403, 'You cannot start a conversation with this user.');
+        }
     }
 
     private function append(Conversation $conversation, int $senderId, string $body): ConversationMessage

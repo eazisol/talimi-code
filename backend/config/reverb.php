@@ -49,7 +49,14 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => ['*'],
+                // Hostnames (not full URLs) allowed to open a socket, comma-separated.
+                // Wildcards are matched with Str::is, e.g. "*.talimi.co". Defaults to
+                // '*' for local development; set REVERB_ALLOWED_ORIGINS in production.
+                // A blank value falls back to '*' rather than rejecting every client.
+                'allowed_origins' => array_values(array_filter(
+                    array_map('trim', explode(',', (string) env('REVERB_ALLOWED_ORIGINS', '*'))),
+                    fn (string $origin) => $origin !== '',
+                )) ?: ['*'],
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

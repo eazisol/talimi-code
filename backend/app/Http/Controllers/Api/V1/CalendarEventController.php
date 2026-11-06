@@ -89,8 +89,10 @@ class CalendarEventController extends Controller
         ]);
 
         $data['is_all_day'] = (bool) ($data['is_all_day'] ?? false);
-        $data['starts_at'] = CarbonImmutable::parse($data['starts_at']);
-        $data['ends_at'] = CarbonImmutable::parse($data['ends_at']);
+        // Store the instant as UTC. Assigning a Carbon that carries a +03:00 offset
+        // would otherwise save its wall-clock digits as if they were UTC.
+        $data['starts_at'] = CarbonImmutable::parse($data['starts_at'])->utc();
+        $data['ends_at'] = CarbonImmutable::parse($data['ends_at'])->utc();
 
         return $data;
     }

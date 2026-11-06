@@ -17,9 +17,11 @@ class GoogleDriveController extends Controller
     {
         $user = $request->user();
 
+        $connected = $this->google->hasDriveAccess($user);
+
         return response()->json([
-            'connected' => $this->google->hasDriveAccess($user),
-            'email' => $user->google_id ? $user->email : null,
+            'connected' => $connected,
+            'email' => $connected ? $user->google_email : null,
         ]);
     }
 

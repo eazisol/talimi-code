@@ -17,6 +17,13 @@ class CheckoutController extends Controller
     public function store(CheckoutRequest $request): JsonResponse
     {
         $plan = Plan::findOrFail($request->plan_id);
+
+        // No real PSP is integrated; without fake mode nothing can take payment,
+        // so refuse instead of creating an order that can never be paid.
+        if (! $this->paymentService->paymentsAvailable()) {
+            return $this->paymentsUnavailable();
+        }
+
         $order = $this->paymentService->createCheckoutSession($request->user(), $plan);
 
         return response()->json([
@@ -43,6 +50,10 @@ class CheckoutController extends Controller
             ], 400);
         }
 
+        if (! $this->paymentService->paymentsAvailable()) {
+            return $this->paymentsUnavailable();
+        }
+
         $success = $this->paymentService->confirmPayment($order);
 
         if ($success) {
@@ -59,6 +70,14 @@ class CheckoutController extends Controller
             'message' => 'Payment confirmation failed',
             'code' => 'CONFIRMATION_FAILED'
         ], 400);
+    }
+
+    private function paymentsUnavailable(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Payments are currently unavailable',
+            'code' => 'PAYMENTS_UNAVAILABLE',
+        ], 503);
     }
 
     private function getCheckoutUrl(Order $order): string

@@ -158,6 +158,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/books', [BookController::class, 'index']);
     Route::post('/books', [BookController::class, 'store']);
     Route::get('/books/{id}', [BookController::class, 'show']);
+    Route::patch('/books/{id}', [BookController::class, 'update']);
     Route::get('/books/{id}/summaries', [BookController::class, 'summaries']);
     Route::get('/books/{id}/download', [BookController::class, 'download']);
     Route::delete('/books/{id}', [BookController::class, 'destroy']);
@@ -217,7 +218,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/cards/{id}', [FlashcardController::class, 'destroy']);
 
     // Quizzes - generation is an AI call, so it gets the stricter upload limit
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:ai-interactive')->group(function () {
         Route::post('/quizzes', [QuizController::class, 'store']);
     });
     Route::get('/quizzes', [QuizController::class, 'index']);
@@ -229,7 +230,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/glossary', [GlossaryController::class, 'store']);
     Route::put('/glossary/{id}', [GlossaryController::class, 'update']);
     Route::delete('/glossary/{id}', [GlossaryController::class, 'destroy']);
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:ai-interactive')->group(function () {
         Route::post('/glossary/generate', [GlossaryController::class, 'generate']);
         Route::post('/ask', [AskAiController::class, 'ask']);
         Route::post('/assistant/chat', [AssistantController::class, 'chat']);
@@ -248,16 +249,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/forum/threads/{id}/replies', [ForumController::class, 'storeReply']);
     Route::delete('/forum/replies/{id}', [ForumController::class, 'destroyReply']);
     Route::post('/forum/threads/{id}/reactions', [ForumController::class, 'react']);
-    Route::post('/forum/reports', [ForumController::class, 'report']);
+    // --- batch4 e begin ---
+    Route::put('/forum/threads/{id}', [ForumController::class, 'update']);
+    Route::post('/forum/reports', [ForumController::class, 'report'])->middleware('throttle:10,1,forum_reports');
+    // --- batch4 e end ---
 
     // Admin — forum moderation
-    Route::get('/admin/forum/stats', [AdminForumController::class, 'stats']);
-    Route::get('/admin/forum/threads', [AdminForumController::class, 'threads']);
-    Route::put('/admin/forum/threads/{id}', [AdminForumController::class, 'updateThread']);
-    Route::delete('/admin/forum/threads/{id}', [AdminForumController::class, 'destroyThread']);
-    Route::delete('/admin/forum/replies/{id}', [AdminForumController::class, 'destroyReply']);
-    Route::get('/admin/forum/reports', [AdminForumController::class, 'reports']);
-    Route::put('/admin/forum/reports/{id}', [AdminForumController::class, 'updateReport']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/forum/stats', [AdminForumController::class, 'stats']);
+        Route::get('/admin/forum/threads', [AdminForumController::class, 'threads']);
+        Route::put('/admin/forum/threads/{id}', [AdminForumController::class, 'updateThread']);
+        Route::delete('/admin/forum/threads/{id}', [AdminForumController::class, 'destroyThread']);
+        Route::delete('/admin/forum/replies/{id}', [AdminForumController::class, 'destroyReply']);
+        Route::get('/admin/forum/reports', [AdminForumController::class, 'reports']);
+        Route::put('/admin/forum/reports/{id}', [AdminForumController::class, 'updateReport']);
+    });
 
     // Mentor's own profile & availability
     Route::get('/mentor/profile', [MentorProfileController::class, 'show']);
@@ -269,68 +275,84 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/mentor/availability/exceptions/{id}', [MentorProfileController::class, 'destroyException']);
 
     // Admin — mentor verification
-    Route::get('/admin/mentors', [AdminMentorController::class, 'index']);
-    Route::post('/admin/mentors/{id}/approve', [AdminMentorController::class, 'approve']);
-    Route::post('/admin/mentors/{id}/reject', [AdminMentorController::class, 'reject']);
-    Route::get('/admin/mentors/{id}/certificate', [AdminMentorController::class, 'certificate']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/mentors', [AdminMentorController::class, 'index']);
+        Route::post('/admin/mentors/{id}/approve', [AdminMentorController::class, 'approve']);
+        Route::post('/admin/mentors/{id}/reject', [AdminMentorController::class, 'reject']);
+        Route::get('/admin/mentors/{id}/certificate', [AdminMentorController::class, 'certificate']);
+    });
 
     // Admin — student verification (proof of enrolment)
-    Route::get('/admin/student-verifications', [AdminStudentVerificationController::class, 'index']);
-    Route::post('/admin/student-verifications/{id}/approve', [AdminStudentVerificationController::class, 'approve']);
-    Route::post('/admin/student-verifications/{id}/reject', [AdminStudentVerificationController::class, 'reject']);
-    Route::get('/admin/student-verifications/{id}/proof', [AdminStudentVerificationController::class, 'proof']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/student-verifications', [AdminStudentVerificationController::class, 'index']);
+        Route::post('/admin/student-verifications/{id}/approve', [AdminStudentVerificationController::class, 'approve']);
+        Route::post('/admin/student-verifications/{id}/reject', [AdminStudentVerificationController::class, 'reject']);
+        Route::get('/admin/student-verifications/{id}/proof', [AdminStudentVerificationController::class, 'proof']);
+    });
 
     // Admin — platform management
-    Route::get('/admin/stats', [AdminController::class, 'stats']);
-    Route::get('/admin/users', [AdminController::class, 'users']);
-    Route::post('/admin/users', [AdminController::class, 'storeUser']);
-    Route::put('/admin/users/{id}', [AdminController::class, 'updateUser']);
-    Route::delete('/admin/users/{id}', [AdminController::class, 'destroyUser']);
-    Route::post('/admin/users/{id}/reset-usage', [AdminController::class, 'resetUserUsage']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/stats', [AdminController::class, 'stats']);
+        Route::get('/admin/users', [AdminController::class, 'users']);
+        Route::post('/admin/users', [AdminController::class, 'storeUser']);
+        Route::put('/admin/users/{id}', [AdminController::class, 'updateUser']);
+        Route::delete('/admin/users/{id}', [AdminController::class, 'destroyUser']);
+        Route::post('/admin/users/{id}/reset-usage', [AdminController::class, 'resetUserUsage']);
+    });
 
     // Impersonation: start is admin-only; stop runs with the impersonated token.
-    Route::post('/admin/users/{id}/impersonate', [ImpersonationController::class, 'start']);
-    Route::get('/admin/impersonation-logs', [ImpersonationController::class, 'index']);
+    Route::middleware('admin')->group(function () {
+        Route::post('/admin/users/{id}/impersonate', [ImpersonationController::class, 'start']);
+        Route::get('/admin/impersonation-logs', [ImpersonationController::class, 'index']);
+    });
     Route::post('/auth/stop-impersonating', [ImpersonationController::class, 'stop']);
-    Route::get('/admin/orders', [AdminController::class, 'orders']);
-    Route::get('/admin/lectures/unprocessed', [AdminController::class, 'unprocessedLectures']);
-    Route::get('/admin/summaries', [AdminController::class, 'summaries']);
-    Route::get('/admin/summaries/{id}', [AdminController::class, 'summary']);
-    Route::delete('/admin/summaries/{id}', [AdminController::class, 'destroySummary']);
-    Route::get('/admin/feedbacks', [AdminController::class, 'feedbacks']);
-    Route::get('/admin/support-reports', [AdminSupportReportController::class, 'index']);
-    Route::put('/admin/support-reports/{id}', [AdminSupportReportController::class, 'update']);
-    Route::get('/admin/support-reports/{id}/screenshot', [AdminSupportReportController::class, 'screenshot']);
-    Route::get('/admin/reviews', [AdminController::class, 'reviews']);
-    Route::put('/admin/reviews/{id}', [AdminController::class, 'updateReview']);
-    Route::delete('/admin/reviews/{id}', [AdminController::class, 'destroyReview']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/orders', [AdminController::class, 'orders']);
+        Route::get('/admin/lectures/unprocessed', [AdminController::class, 'unprocessedLectures']);
+        Route::get('/admin/summaries', [AdminController::class, 'summaries']);
+        Route::get('/admin/summaries/{id}', [AdminController::class, 'summary']);
+        Route::delete('/admin/summaries/{id}', [AdminController::class, 'destroySummary']);
+        Route::get('/admin/feedbacks', [AdminController::class, 'feedbacks']);
+        Route::get('/admin/support-reports', [AdminSupportReportController::class, 'index']);
+        Route::put('/admin/support-reports/{id}', [AdminSupportReportController::class, 'update']);
+        Route::get('/admin/support-reports/{id}/screenshot', [AdminSupportReportController::class, 'screenshot']);
+        Route::get('/admin/reviews', [AdminController::class, 'reviews']);
+        Route::put('/admin/reviews/{id}', [AdminController::class, 'updateReview']);
+        Route::delete('/admin/reviews/{id}', [AdminController::class, 'destroyReview']);
+    });
 
     // Admin — education reference data
-    Route::get('/admin/colleges', [AdminEducationController::class, 'colleges']);
-    Route::post('/admin/colleges', [AdminEducationController::class, 'storeCollege']);
-    Route::put('/admin/colleges/{id}', [AdminEducationController::class, 'updateCollege']);
-    Route::delete('/admin/colleges/{id}', [AdminEducationController::class, 'destroyCollege']);
-    Route::get('/admin/majors', [AdminEducationController::class, 'majors']);
-    Route::post('/admin/majors', [AdminEducationController::class, 'storeMajor']);
-    Route::put('/admin/majors/{id}', [AdminEducationController::class, 'updateMajor']);
-    Route::delete('/admin/majors/{id}', [AdminEducationController::class, 'destroyMajor']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/colleges', [AdminEducationController::class, 'colleges']);
+        Route::post('/admin/colleges', [AdminEducationController::class, 'storeCollege']);
+        Route::put('/admin/colleges/{id}', [AdminEducationController::class, 'updateCollege']);
+        Route::delete('/admin/colleges/{id}', [AdminEducationController::class, 'destroyCollege']);
+        Route::get('/admin/majors', [AdminEducationController::class, 'majors']);
+        Route::post('/admin/majors', [AdminEducationController::class, 'storeMajor']);
+        Route::put('/admin/majors/{id}', [AdminEducationController::class, 'updateMajor']);
+        Route::delete('/admin/majors/{id}', [AdminEducationController::class, 'destroyMajor']);
+    });
 
     // Assistant bot option tree (role + locale aware)
     Route::get('/chatbot/options', [ChatbotController::class, 'index']);
 
     // Admin — assistant bot option tree
-    Route::get('/admin/chatbot/options', [AdminChatbotController::class, 'index']);
-    Route::post('/admin/chatbot/options', [AdminChatbotController::class, 'store']);
-    Route::put('/admin/chatbot/options/{id}', [AdminChatbotController::class, 'update']);
-    Route::delete('/admin/chatbot/options/{id}', [AdminChatbotController::class, 'destroy']);
-    Route::post('/admin/chatbot/options/reorder', [AdminChatbotController::class, 'reorder']);
-    Route::put('/admin/chatbot/greetings/{role}', [AdminChatbotController::class, 'updateGreeting']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/chatbot/options', [AdminChatbotController::class, 'index']);
+        Route::post('/admin/chatbot/options', [AdminChatbotController::class, 'store']);
+        Route::put('/admin/chatbot/options/{id}', [AdminChatbotController::class, 'update']);
+        Route::delete('/admin/chatbot/options/{id}', [AdminChatbotController::class, 'destroy']);
+        Route::post('/admin/chatbot/options/reorder', [AdminChatbotController::class, 'reorder']);
+        Route::put('/admin/chatbot/greetings/{role}', [AdminChatbotController::class, 'updateGreeting']);
+    });
 
     // Admin — blog
-    Route::get('/admin/blog', [BlogController::class, 'adminIndex']);
-    Route::post('/admin/blog', [BlogController::class, 'store']);
-    Route::put('/admin/blog/{id}', [BlogController::class, 'update']);
-    Route::delete('/admin/blog/{id}', [BlogController::class, 'destroy']);
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/blog', [BlogController::class, 'adminIndex']);
+        Route::post('/admin/blog', [BlogController::class, 'store']);
+        Route::put('/admin/blog/{id}', [BlogController::class, 'update']);
+        Route::delete('/admin/blog/{id}', [BlogController::class, 'destroy']);
+    });
 
     // Mentor earnings
     Route::get('/mentor/earnings', [MentorEarningsController::class, 'index']);

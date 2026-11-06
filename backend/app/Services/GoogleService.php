@@ -10,6 +10,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class GoogleService
@@ -24,7 +25,24 @@ class GoogleService
         'https://www.googleapis.com/auth/calendar.events',
     ];
 
-    private const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
+    /** Google's real endpoints; each can be pointed elsewhere through config (local stubs). */
+    public const DEFAULT_API_BASE = 'https://www.googleapis.com';
+
+    public const DEFAULT_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+    public const DEFAULT_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+
+    public const DEFAULT_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+
+    public static function apiBase(): string
+    {
+        return rtrim((string) config('services.google.api_base', self::DEFAULT_API_BASE), '/');
+    }
+
+    private static function calendarApi(): string
+    {
+        return self::apiBase().'/calendar/v3';
+    }
 
     /**
      * Every Google call is bounded. A sync makes many calls in a row, so an
@@ -39,9 +57,15 @@ class GoogleService
      * Persist the OAuth tokens returned by Google on the user record.
      * Tokens are stored encrypted — never as plaintext columns.
      */
-    public function storeTokens(User $user, ?string $accessToken, ?string $refreshToken, ?int $expiresIn, array $scopes = []): void
+    public function storeTokens(User $user, ?string $accessToken, ?string $refreshToken, ?int $expiresIn, array $scopes = [], ?string $googleEmail = null): void
     {
         $payload = [];
+
+        // The address of the Google account that granted access. It can differ
+        // from the Talimi login email, so the UI must not assume they match.
+        if ($googleEmail) {
+            $payload['google_email'] = mb_strtolower(trim($googleEmail));
+        }
 
         if ($accessToken) {
             $payload['google_access_token'] = Crypt::encryptString($accessToken);
@@ -84,9 +108,9 @@ class GoogleService
     /**
      * Returns a usable access token, refreshing it through Google when expired.
      */
-    public function accessTokenFor(User $user): string
+    public function accessTokenFor(User $user, bool $forceRefresh = false): string
     {
-        if ($user->google_access_token && $user->google_token_expires_at && $user->google_token_expires_at->isFuture()) {
+        if (! $forceRefresh && $user->google_access_token && $user->google_token_expires_at && $user->google_token_expires_at->isFuture()) {
             return Crypt::decryptString($user->google_access_token);
         }
 
@@ -98,7 +122,7 @@ class GoogleService
             $response = Http::asForm()
                 ->connectTimeout(self::CONNECT_TIMEOUT)
                 ->timeout(self::REQUEST_TIMEOUT)
-                ->post('https://oauth2.googleapis.com/token', [
+                ->post((string) config('services.google.oauth_token_url', self::DEFAULT_TOKEN_URL), [
                     'client_id' => config('services.google.client_id'),
                     'client_secret' => config('services.google.client_secret'),
                     'refresh_token' => Crypt::decryptString($user->google_refresh_token),
@@ -113,7 +137,7 @@ class GoogleService
             // or the token aged out. Keeping the dead credentials would leave the
             // UI claiming "connected" while every sync fails, so clear them.
             if ((string) $response->json('error') === 'invalid_grant') {
-                $this->forgetCredentials($user);
+                $this->forgetCredentials($user, notify: true);
 
                 throw GoogleApiException::reconnectRequired();
             }
@@ -141,11 +165,23 @@ class GoogleService
 
         if (! $stillConnected && $user->google_refresh_token) {
             try {
-                Http::asForm()->post('https://oauth2.googleapis.com/revoke', [
-                    'token' => Crypt::decryptString($user->google_refresh_token),
-                ]);
-            } catch (\Throwable) {
-                // Revocation is best-effort; local credentials are cleared regardless.
+                $response = Http::asForm()
+                    ->connectTimeout(self::CONNECT_TIMEOUT)
+                    ->timeout(self::REQUEST_TIMEOUT)
+                    ->post((string) config('services.google.oauth_revoke_url', self::DEFAULT_REVOKE_URL), [
+                        'token' => Crypt::decryptString($user->google_refresh_token),
+                    ]);
+
+                if (! $response->successful()) {
+                    Log::warning('Google token revocation was not accepted', [
+                        'user_id' => $user->id,
+                        'status' => $response->status(),
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                // Revocation is best-effort; local credentials are cleared regardless,
+                // so the state shown to the user is never ambiguous.
+                Log::warning('Google token revocation failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
             }
         }
 
@@ -155,6 +191,7 @@ class GoogleService
             $payload['google_refresh_token'] = null;
             $payload['google_access_token'] = null;
             $payload['google_token_expires_at'] = null;
+            $payload['google_email'] = null;
         }
 
         $user->forceFill($payload)->save();
@@ -178,7 +215,7 @@ class GoogleService
         $response = Http::withToken($this->accessTokenFor($user))
             ->connectTimeout(self::CONNECT_TIMEOUT)
             ->timeout(self::REQUEST_TIMEOUT)
-            ->get('https://www.googleapis.com/drive/v3/files', [
+            ->get(self::apiBase().'/drive/v3/files', [
                 'q' => implode(' and ', $clauses),
                 'pageSize' => max(1, min($pageSize, 100)),
                 'orderBy' => 'folder,modifiedTime desc',
@@ -193,28 +230,60 @@ class GoogleService
     }
 
     /** Drops the shared Google grant. The account keeps its google_id for login. */
-    private function forgetCredentials(User $user): void
+    private function forgetCredentials(User $user, bool $notify = false): void
     {
+        $hadGrant = (bool) $user->google_refresh_token;
+
         $user->forceFill([
             'google_refresh_token' => null,
             'google_access_token' => null,
             'google_token_expires_at' => null,
             'google_scopes' => [],
+            'google_email' => null,
         ])->save();
+
+        // Tell the person once, in the app, that the link is gone, instead of
+        // leaving them to find a silently stale calendar.
+        if ($hadGrant) {
+            try {
+                app(NotificationService::class)->create(
+                    $user,
+                    'google_disconnected',
+                    'Google account disconnected',
+                    'Talimi lost access to your Google account, so calendar sync has stopped. Reconnect it from your calendar or settings.',
+                    '/calendar',
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Could not notify about a lost Google grant', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
+        }
     }
 
     /** A Calendar request with bounded time and a classified failure. */
     private function calendarCall(User $user, callable $send, array $allow = []): Response
     {
-        $request = Http::withToken($this->accessTokenFor($user))
-            ->connectTimeout(self::CONNECT_TIMEOUT)
-            ->timeout(self::REQUEST_TIMEOUT);
+        $attempt = function (bool $forceRefresh) use ($user, $send): Response {
+            $request = Http::withToken($this->accessTokenFor($user, $forceRefresh))
+                ->connectTimeout(self::CONNECT_TIMEOUT)
+                ->timeout(self::REQUEST_TIMEOUT);
 
-        try {
-            /** @var Response $response */
-            $response = $send($request);
-        } catch (ConnectionException $e) {
-            throw GoogleApiException::unavailable($e);
+            try {
+                /** @var Response $response */
+                $response = $send($request);
+            } catch (ConnectionException $e) {
+                throw GoogleApiException::unavailable($e);
+            }
+
+            return $response;
+        };
+
+        $response = $attempt(false);
+
+        // An access token can die before its expiry (revoked session, clock
+        // skew). Refresh once and retry; a second 401 means the grant itself
+        // is gone and is handled below. This cannot loop: one retry only.
+        if ($response->status() === 401) {
+            $response = $attempt(true);
         }
 
         if ($response->successful() || in_array($response->status(), $allow, true)) {
@@ -267,7 +336,7 @@ class GoogleService
 
         do {
             $response = $this->calendarCall($user, fn (PendingRequest $http) => $http
-                ->get(self::CALENDAR_API.'/calendars/primary/events', array_filter([
+                ->get(self::calendarApi().'/calendars/primary/events', array_filter([
                     'timeMin' => $from->toRfc3339String(),
                     'timeMax' => $to->toRfc3339String(),
                     'singleEvents' => 'true',
@@ -299,7 +368,7 @@ class GoogleService
     public function createCalendarEvent(User $user, array $event): string
     {
         $response = $this->calendarCall($user, fn (PendingRequest $http) => $http
-            ->post(self::CALENDAR_API.'/calendars/primary/events', $event));
+            ->post(self::calendarApi().'/calendars/primary/events', $event));
 
         return (string) $response->json('id');
     }
@@ -310,7 +379,7 @@ class GoogleService
         $response = $this->calendarCall(
             $user,
             fn (PendingRequest $http) => $http
-                ->patch(self::CALENDAR_API.'/calendars/primary/events/'.rawurlencode($eventId), $event),
+                ->patch(self::calendarApi().'/calendars/primary/events/'.rawurlencode($eventId), $event),
             allow: [404, 410],
         );
 
@@ -323,7 +392,7 @@ class GoogleService
         $this->calendarCall(
             $user,
             fn (PendingRequest $http) => $http
-                ->delete(self::CALENDAR_API.'/calendars/primary/events/'.rawurlencode($eventId)),
+                ->delete(self::calendarApi().'/calendars/primary/events/'.rawurlencode($eventId)),
             allow: [404, 410],
         );
     }

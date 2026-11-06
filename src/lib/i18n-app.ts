@@ -1,4 +1,6 @@
+import { ApiError } from "@/lib/api";
 import { useI18n, type Lang } from "@/lib/i18n";
+import { currentLang } from "@/lib/i18n-lang";
 import { recordSections } from "@/lib/i18n/record";
 import { studySections } from "@/lib/i18n/study";
 import { socialSections } from "@/lib/i18n/social";
@@ -6,6 +8,10 @@ import { accountSections } from "@/lib/i18n/account";
 import { mentorPagesSections } from "@/lib/i18n/mentor-pages";
 import { adminPeopleSections } from "@/lib/i18n/admin-people";
 import { adminContentSections } from "@/lib/i18n/admin-content";
+import { appExtraSections } from "@/lib/i18n/app-extra";
+import { mergeAiKnown } from "@/lib/i18n/ai-b4";
+import { communityB4Sections } from "@/lib/i18n/community-b4";
+import { calendarB4Sections } from "@/lib/i18n/calendar-b4";
 
 /**
  * Translations for the signed-in app shell and the three dashboards.
@@ -745,6 +751,9 @@ const en = {
   ...mentorPagesSections.en,
   ...adminPeopleSections.en,
   ...adminContentSections.en,
+  ...appExtraSections.en,
+  ...communityB4Sections.en,
+  ...calendarB4Sections.en,
 };
 
 export type AppDict = typeof en;
@@ -758,6 +767,9 @@ const ar: AppDict = {
   ...mentorPagesSections.ar,
   ...adminPeopleSections.ar,
   ...adminContentSections.ar,
+  ...appExtraSections.ar,
+  ...communityB4Sections.ar,
+  ...calendarB4Sections.ar,
 };
 
 const he: AppDict = {
@@ -769,9 +781,16 @@ const he: AppDict = {
   ...mentorPagesSections.he,
   ...adminPeopleSections.he,
   ...adminContentSections.he,
+  ...appExtraSections.he,
+  ...communityB4Sections.he,
+  ...calendarB4Sections.he,
 };
 
 const dictionaries: Record<Lang, AppDict> = { en, ar, he };
+mergeAiKnown(dictionaries);
+
+/** The merged app dictionaries, exposed so the i18n parity spec can inspect them. */
+export const appDictionaries = dictionaries;
 
 /** Fills `{name}` style placeholders. */
 export function fill(template: string, values: Record<string, string | number>) {
@@ -794,6 +813,41 @@ const WEEKDAY_INDEX: Record<string, number> = {
 export function weekdayLabel(t: AppDict, english: string) {
   const index = WEEKDAY_INDEX[english];
   return index === undefined ? english : t.mentor.weekdays[index];
+}
+
+/**
+ * Translates an English phrase the API or the upload queue produced, when it is one we know.
+ * Anything unknown (validation messages, user content) is returned untouched.
+ */
+export function tx(text: string | null | undefined, lang: Lang = currentLang()): string {
+  if (!text) return text ?? "";
+  const dict = dictionaries[lang];
+  const direct = dict.known[text];
+  if (direct !== undefined) return direct;
+
+  const cooling = /^The question generator is cooling down\. Try again in (\d+) seconds\.$/.exec(
+    text,
+  );
+  if (cooling) return fill(dict.patterns.rateLimited, { seconds: cooling[1] });
+
+  const en = dictionaries.en.patterns;
+  if (text.startsWith(en.failedPrefix)) {
+    return dict.patterns.failedPrefix + tx(text.slice(en.failedPrefix.length), lang);
+  }
+  if (text.startsWith(en.bookFailedPrefix)) {
+    return dict.patterns.bookFailedPrefix + tx(text.slice(en.bookFailedPrefix.length), lang);
+  }
+  return text;
+}
+
+/** Same contract as `errorMessage` in `@/lib/api`, but known API phrases are translated. */
+export function errorMessage(cause: unknown, fallback: string) {
+  return cause instanceof ApiError && cause.message ? tx(cause.message) : fallback;
+}
+
+/** The dictionary for a language, for code that runs outside the language provider. */
+export function appText(lang: Lang = currentLang()): AppDict {
+  return dictionaries[lang];
 }
 
 /** App-shell and dashboard strings for the current UI language. */

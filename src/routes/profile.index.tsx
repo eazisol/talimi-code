@@ -25,7 +25,8 @@ import {
 import { LEVELS, levelById } from "@/lib/student";
 import { useAuth } from "@/lib/auth";
 import { studentApi, type DashboardDto } from "@/lib/student-api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { dateLocale } from "@/lib/i18n-lang";
+import { fill, tx, useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/profile/")({
   head: () => ({ meta: [{ title: "My Profile — Talimi" }] }),
@@ -76,9 +77,9 @@ function ProfilePage() {
       .map((part) => part[0]?.toUpperCase())
       .join("") || "ST";
   const joined = user.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })
+    ? new Date(user.created_at).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })
     : t.profile.notAvailable;
-  const planName = auth.me?.plan?.name ?? t.profile.free;
+  const planName = auth.me?.plan?.name ? tx(auth.me.plan.name) : t.profile.free;
   const subscriptionStatus = auth.me?.subscription?.status ?? "inactive";
 
   return (
@@ -98,7 +99,7 @@ function ProfilePage() {
                 <div className="flex items-center gap-2">
                   <h2 className="font-display text-2xl font-bold">{user.name}</h2>
                   <Badge className="gap-1 bg-gradient-brand text-primary-foreground">
-                    <level.icon className="h-3 w-3" /> {level.name}
+                    <level.icon className="h-3 w-3" /> {t.levels[levelId - 1].name}
                   </Badge>
                 </div>
                 <p className="text-muted-foreground">
@@ -190,12 +191,14 @@ function ProfilePage() {
                     <l.icon className="h-4 w-4" />
                   </div>
                   <div className="mt-3 flex items-center gap-1.5">
-                    <p className="font-semibold">{l.name}</p>
+                    <p className="font-semibold">{t.levels[l.id - 1].name}</p>
                     {reached && <CheckCircle2 className="h-4 w-4 text-success" />}
                   </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{l.tagline}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t.levels[l.id - 1].tagline}
+                  </p>
                   <ul className="mt-3 space-y-1.5">
-                    {l.perks.map((p) => (
+                    {t.levels[l.id - 1].perks.map((p) => (
                       <li
                         key={p}
                         className="flex items-start gap-1.5 text-xs text-muted-foreground"
@@ -258,7 +261,7 @@ function ProfilePage() {
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold">{fill(t.profile.planTitle, { plan: planName })}</h3>
                   <Badge variant="secondary" className="gap-1">
-                    <CheckCircle2 className="h-3 w-3 text-success" /> {subscriptionStatus}
+                    <CheckCircle2 className="h-3 w-3 text-success" /> {tx(subscriptionStatus)}
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">

@@ -33,5 +33,20 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Pin the CRM email settings so a developer's .env cannot change test
+             outcomes. The key is a dummy; Http::preventStrayRequests() in
+             Tests\TestCase guarantees nothing is ever sent for real. -->
+        <env name="TALIMI_EMAIL_ENABLED" value="true"/>
+        <env name="TALIMI_EMAIL_ENDPOINT" value="https://crm.webxceed.com/api/send-email"/>
+        <env name="TALIMI_EMAIL_API_KEY" value="test-dummy-webxceed-key"/>
+        <env name="TALIMI_EMAIL_QUEUE" value="false"/>
+        <!-- Never let real provider credentials from .env reach the test run. -->
+        <env name="GEMINI_API_KEY" value=""/>
+        <env name="OPENAI_API_KEY" value=""/>
+        <!-- A local stub URL in .env (GEMINI_BASE_URL / OPENAI_BASE_URL) must not change what tests assert. -->
+        <env name="GEMINI_BASE_URL" value="https://generativelanguage.googleapis.com"/>
+        <env name="OPENAI_BASE_URL" value="https://api.openai.com/v1"/>
+        <env name="GOOGLE_CLIENT_ID" value=""/>
+        <env name="GOOGLE_CLIENT_SECRET" value=""/>
     </php>
 </phpunit>

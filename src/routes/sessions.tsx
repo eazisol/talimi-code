@@ -8,8 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Video, MessageSquare, CalendarDays, Star, RotateCcw, Loader2, X } from "lucide-react";
-import { errorMessage } from "@/lib/api";
-import { useAppT } from "@/lib/i18n-app";
+import { useAppT, errorMessage } from "@/lib/i18n-app";
 import {
   AVATAR_TINTS,
   formatSession,

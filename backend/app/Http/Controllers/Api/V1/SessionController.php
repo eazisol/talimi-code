@@ -15,7 +15,9 @@ use App\Services\ProviderAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SessionController extends Controller
@@ -88,33 +90,43 @@ class SessionController extends Controller
             throw ValidationException::withMessages(['mentor' => 'You cannot book yourself.']);
         }
 
-        $tz = $profile->timezone ?: GoogleCalendarService::timeZone();
+        $tz = $this->slots->zoneFor($profile);
         $scheduled = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$data['date']} {$data['time']}", $tz);
 
         if ($scheduled->isPast()) {
             throw ValidationException::withMessages(['time' => 'That slot is in the past.']);
         }
 
-        if (! $this->slots->isBookable($profile, $scheduled)) {
-            throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
-        }
-
         $price = $data['type'] === 'chat' ? $profile->chat_price_cents : $profile->zoom_price_cents;
 
-        $session = MentorSession::create([
-            'mentor_profile_id' => $profile->id,
-            'mentor_id' => $profile->user_id,
-            'student_id' => $user->id,
-            'type' => $data['type'],
-            'status' => 'pending',
-            'scheduled_at' => $scheduled->utc(),
-            'duration_minutes' => $data['duration_minutes'] ?? 30,
-            'timezone' => $tz,
-            'topic' => $data['topic'] ?? null,
-            'note' => $data['note'] ?? null,
-            'price_cents' => $price,
-        ]);
+        // The availability check and the insert run in one transaction, and the
+        // unique (mentor_profile_id, slot_lock) index is the final guard: when two
+        // students race for the same slot the loser gets a clean 422, never a 500.
+        try {
+            $session = DB::transaction(function () use ($profile, $scheduled, $data, $user, $tz, $price) {
+                MentorProfile::query()->whereKey($profile->id)->lockForUpdate()->first();
 
+                if (! $this->slots->isBookable($profile, $scheduled)) {
+                    throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
+                }
+
+                return MentorSession::create([
+                    'mentor_profile_id' => $profile->id,
+                    'mentor_id' => $profile->user_id,
+                    'student_id' => $user->id,
+                    'type' => $data['type'],
+                    'status' => 'pending',
+                    'scheduled_at' => $scheduled->utc(),
+                    'duration_minutes' => $data['duration_minutes'] ?? 30,
+                    'timezone' => $tz,
+                    'topic' => $data['topic'] ?? null,
+                    'note' => $data['note'] ?? null,
+                    'price_cents' => (int) $price,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
+        }
         // Make sure a conversation exists so both sides can chat about the booking.
         Conversation::firstOrCreate(
             ['student_id' => $user->id, 'mentor_id' => $profile->user_id],
@@ -146,6 +158,14 @@ class SessionController extends Controller
         if ($isMentor && $data['action'] !== 'cancel') {
             $this->access->assertActive($user);
         }
+
+        // Authorization first: a student asking for provider-only work is refused with 403 whatever
+        // state the session is in, so the response never depends on (or hints at) that state.
+        if ($data['action'] !== 'cancel') {
+            $this->guard($isMentor);
+        }
+
+        $this->assertTransition($session, $data['action']);
 
         match ($data['action']) {
             'accept' => $this->guard($isMentor) && $session->update([
@@ -208,6 +228,23 @@ class SessionController extends Controller
         })->values();
 
         return response()->json(['data' => $students]);
+    }
+
+    /** Allowed moves: pending -> upcoming | declined | cancelled; upcoming -> completed | cancelled. */
+    private function assertTransition(MentorSession $session, string $action): void
+    {
+        $allowed = match ($action) {
+            'accept', 'decline' => ['pending'],
+            'complete' => ['upcoming'],
+            default => ['pending', 'upcoming'],
+        };
+
+        if (! in_array($session->status, $allowed, true)) {
+            throw new HttpResponseException(response()->json([
+                'message' => "A {$session->status} session cannot be changed with '{$action}'.",
+                'code' => 'INVALID_SESSION_TRANSITION',
+            ], 422));
+        }
     }
 
     private function guard(bool $allowed): bool

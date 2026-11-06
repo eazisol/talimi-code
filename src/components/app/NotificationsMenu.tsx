@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useMemo } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
@@ -27,7 +28,7 @@ function relativeTime(t: AppDict, iso?: string) {
     return fill(t.notifications.minutesAgo, { count: Math.floor(diff / minute) });
   if (diff < 24 * 60 * minute)
     return fill(t.notifications.hoursAgo, { count: Math.floor(diff / (60 * minute)) });
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(dateLocale(), { month: "short", day: "numeric" });
 }
 
 export function NotificationsMenu() {

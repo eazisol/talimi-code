@@ -10,6 +10,7 @@ use App\Http\Resources\GlossaryTermResource;
 use App\Models\GlossaryTerm;
 use App\Models\Summary;
 use App\Services\AiService;
+use App\Services\AiUsageGuard;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,6 +101,10 @@ class GlossaryController extends Controller
                 'message' => 'There is no study material to build a glossary from yet.',
                 'code' => 'EMPTY_SOURCE',
             ], 422);
+        }
+
+        if (! AiUsageGuard::allow($request->user())) {
+            return AiUsageGuard::limitedResponse();
         }
 
         try {

@@ -172,6 +172,27 @@ async function uploadInChunks(
     body: { file_name: file.name, size: file.size, mime: file.type || "audio/webm" },
   });
 
+  try {
+    return await sendParts(file, metadata, signal, onBytes, session);
+  } catch (cause) {
+    // A cancelled transfer should not leave its staged parts on the server until the
+    // hourly sweeper reaches them. Best effort: the sweeper remains the safety net.
+    if (signal.aborted) {
+      void apiRequest(`/lectures/uploads/${session.upload_id}`, { method: "DELETE" }).catch(
+        () => undefined,
+      );
+    }
+    throw cause;
+  }
+}
+
+async function sendParts(
+  file: File,
+  metadata: OfflineLectureMetadata,
+  signal: AbortSignal,
+  onBytes: (bytes: number) => void,
+  session: ChunkedSession,
+): Promise<LectureDto> {
   const chunkSize = session.chunk_size > 0 ? session.chunk_size : DEFAULT_CHUNK_SIZE;
   const totalChunks = session.total_chunks || Math.ceil(file.size / chunkSize);
 

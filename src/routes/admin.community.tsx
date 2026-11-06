@@ -55,7 +55,7 @@ import {
   Ban,
 } from "lucide-react";
 import { toast } from "sonner";
-import { reasonLabel, type ReportReason } from "@/lib/community-data";
+import { ApiError } from "@/lib/api";
 import {
   adminForumApi,
   timeAgo,
@@ -98,7 +98,18 @@ const reportStatusLabel = (t: AppDict, status: string) =>
         ? t.adminCommunity.dismissed
         : status;
 const targetTypeLabel = (t: AppDict, type: string) =>
-  type === "thread" ? t.adminCommunity.thread : type === "reply" ? t.adminCommunity.reply : type;
+  type === "thread"
+    ? t.adminCommunity.thread
+    : type === "reply"
+      ? t.adminCommunity.reply
+      : type === "post"
+        ? t.communityB4.admin.typePost
+        : type === "group"
+          ? t.communityB4.admin.typeGroup
+          : type;
+const hasStoredContent = (type: string) => type === "thread" || type === "reply";
+const reasonText = (t: AppDict, reason: string) =>
+  (t.communityB4.reportReasons as Record<string, string>)[reason] ?? reason;
 const actionLabel = (t: AppDict, action?: AdminForumReportAction | null) =>
   action === "hide"
     ? t.adminCommunity.actionHide
@@ -109,8 +120,10 @@ const actionLabel = (t: AppDict, action?: AdminForumReportAction | null) =>
         : null;
 
 function CommunityAdmin() {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const qc = useQueryClient();
+  const [reportTypeFilter, setReportTypeFilter] = useState("all");
+  const [reportPage, setReportPage] = useState(1);
   const [search, setSearch] = useState("");
   const [threadStatus, setThreadStatus] = useState("all");
   const [reportStatusFilter, setReportStatusFilter] = useState("all");
@@ -122,8 +135,13 @@ function CommunityAdmin() {
     queryFn: () => adminForumApi.threads({ q: search, status: threadStatus }),
   });
   const reports = useQuery({
-    queryKey: ["admin-forum-reports", reportStatusFilter],
-    queryFn: () => adminForumApi.reports(reportStatusFilter),
+    queryKey: ["admin-forum-reports", reportStatusFilter, reportTypeFilter, reportPage],
+    queryFn: () =>
+      adminForumApi.reports({
+        status: reportStatusFilter,
+        type: reportTypeFilter,
+        page: reportPage,
+      }),
   });
 
   const refresh = () => {
@@ -161,8 +179,17 @@ function CommunityAdmin() {
       setBanTarget(null);
       refresh();
     },
-    onError: (e: unknown) =>
-      toast.error(e instanceof Error ? e.message : t.adminCommunity.reportResolveError),
+    onError: (e: unknown) => {
+      toast.error(
+        e instanceof ApiError && e.status === 409
+          ? t.communityB4.admin.alreadyHandled
+          : e instanceof Error
+            ? e.message
+            : t.adminCommunity.reportResolveError,
+      );
+      setBanTarget(null);
+      refresh();
+    },
   });
 
   const openReports = stats.data?.open_reports ?? 0;
@@ -213,24 +240,50 @@ function CommunityAdmin() {
           <Card className="mb-4 border-border/70 p-4 shadow-soft">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted-foreground">{t.adminCommunity.queueBody}</p>
-              <Select value={reportStatusFilter} onValueChange={setReportStatusFilter}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder={t.adminCommunity.status} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t.adminCommunity.allStatuses}</SelectItem>
-                  <SelectItem value="open">{t.adminCommunity.open}</SelectItem>
-                  <SelectItem value="reviewed">{t.adminCommunity.reviewed}</SelectItem>
-                  <SelectItem value="dismissed">{t.adminCommunity.dismissed}</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="flex flex-wrap gap-2">
+                <Select
+                  value={reportTypeFilter}
+                  onValueChange={(v) => {
+                    setReportTypeFilter(v);
+                    setReportPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-44" aria-label={t.communityB4.admin.typeFilter}>
+                    <SelectValue placeholder={t.communityB4.admin.typeFilter} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t.communityB4.admin.allTypes}</SelectItem>
+                    <SelectItem value="thread">{t.adminCommunity.thread}</SelectItem>
+                    <SelectItem value="reply">{t.adminCommunity.reply}</SelectItem>
+                    <SelectItem value="post">{t.communityB4.admin.typePost}</SelectItem>
+                    <SelectItem value="group">{t.communityB4.admin.typeGroup}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={reportStatusFilter}
+                  onValueChange={(v) => {
+                    setReportStatusFilter(v);
+                    setReportPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-48" aria-label={t.adminCommunity.status}>
+                    <SelectValue placeholder={t.adminCommunity.status} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t.adminCommunity.allStatuses}</SelectItem>
+                    <SelectItem value="open">{t.adminCommunity.open}</SelectItem>
+                    <SelectItem value="reviewed">{t.adminCommunity.reviewed}</SelectItem>
+                    <SelectItem value="dismissed">{t.adminCommunity.dismissed}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </Card>
 
           <Card className="border-border/70 shadow-soft">
             <div className="border-b border-border/70 px-5 py-3">
               <h3 className="font-bold">
-                {fill(t.adminCommunity.reportsCount, { count: reports.data?.length ?? 0 })}
+                {fill(t.adminCommunity.reportsCount, { count: reports.data?.total ?? 0 })}
               </h3>
             </div>
             {reports.isError ? (
@@ -261,12 +314,20 @@ function CommunityAdmin() {
                       </TableCell>
                     </TableRow>
                   )}
-                  {reports.data?.map((r) => (
-                    <TableRow key={r.id}>
+                  {reports.data?.data.map((r) => (
+                    <TableRow key={r.id} data-testid={`report-row-${r.id}`}>
                       <TableCell className="max-w-xs">
                         <p className="truncate font-medium">
-                          {r.target_title ?? `${targetTypeLabel(t, r.target_type)} #${r.target_id}`}
+                          {r.target_title ??
+                            (r.target_ref
+                              ? fill(t.communityB4.admin.groupRef, { ref: r.target_ref })
+                              : `${targetTypeLabel(t, r.target_type)} #${r.target_id}`)}
                         </p>
+                        {r.target_ref && r.target_title && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground" dir="ltr">
+                            {r.target_ref}
+                          </p>
+                        )}
                         {r.note && (
                           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
                             {r.note}
@@ -279,13 +340,13 @@ function CommunityAdmin() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">{reasonLabel(r.reason as ReportReason)}</Badge>
+                        <Badge variant="outline">{reasonText(t, r.reason)}</Badge>
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                         {r.reported_by}
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                        {timeAgo(r.created_at)}
+                        {timeAgo(r.created_at, t.communityB4.time, lang)}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1">
@@ -311,64 +372,79 @@ function CommunityAdmin() {
                         </div>
                       </TableCell>
                       <TableCell className="text-end">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                reportMutation.mutate({ id: r.id, status: "reviewed" })
-                              }
-                            >
-                              <Check className="h-4 w-4" /> {t.adminCommunity.markReviewed}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                reportMutation.mutate({ id: r.id, status: "dismissed" })
-                              }
-                            >
-                              <X className="h-4 w-4" /> {t.adminCommunity.dismiss}
-                            </DropdownMenuItem>
-                            {r.target_type === "thread" && (
+                        {r.status !== "open" ? (
+                          <span className="text-muted-foreground">-</span>
+                        ) : (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                data-testid={`report-actions-${r.id}`}
+                                aria-label={t.adminCommunity.actions}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
                               <DropdownMenuItem
                                 onClick={() =>
-                                  reportMutation.mutate({
-                                    id: r.id,
-                                    status: "reviewed",
-                                    action: "hide",
-                                  })
+                                  reportMutation.mutate({ id: r.id, status: "reviewed" })
                                 }
                               >
-                                <EyeOff className="h-4 w-4" /> {t.adminCommunity.hideContent}
+                                <Check className="h-4 w-4" /> {t.adminCommunity.markReviewed}
                               </DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={() =>
-                                reportMutation.mutate({
-                                  id: r.id,
-                                  status: "reviewed",
-                                  action: "delete",
-                                })
-                              }
-                            >
-                              <Trash2 className="h-4 w-4" /> {t.adminCommunity.deleteContent}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={() => setBanTarget(r)}
-                            >
-                              <Ban className="h-4 w-4" /> {t.adminCommunity.banAuthor}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  reportMutation.mutate({ id: r.id, status: "dismissed" })
+                                }
+                              >
+                                <X className="h-4 w-4" /> {t.adminCommunity.dismiss}
+                              </DropdownMenuItem>
+                              {r.target_type === "thread" && (
+                                <DropdownMenuItem
+                                  data-testid="report-action-hide"
+                                  onClick={() =>
+                                    reportMutation.mutate({
+                                      id: r.id,
+                                      status: "reviewed",
+                                      action: "hide",
+                                    })
+                                  }
+                                >
+                                  <EyeOff className="h-4 w-4" /> {t.adminCommunity.hideContent}
+                                </DropdownMenuItem>
+                              )}
+                              {hasStoredContent(r.target_type) && (
+                                <DropdownMenuItem
+                                  data-testid="report-action-delete"
+                                  className="text-destructive"
+                                  onClick={() =>
+                                    reportMutation.mutate({
+                                      id: r.id,
+                                      status: "reviewed",
+                                      action: "delete",
+                                    })
+                                  }
+                                >
+                                  <Trash2 className="h-4 w-4" /> {t.adminCommunity.deleteContent}
+                                </DropdownMenuItem>
+                              )}
+                              {hasStoredContent(r.target_type) && (
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  onClick={() => setBanTarget(r)}
+                                >
+                                  <Ban className="h-4 w-4" /> {t.adminCommunity.banAuthor}
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
-                  {!reports.isLoading && (reports.data?.length ?? 0) === 0 && (
+                  {!reports.isLoading && (reports.data?.data.length ?? 0) === 0 && (
                     <TableRow>
                       <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                         {t.adminCommunity.noReports}
@@ -377,6 +453,32 @@ function CommunityAdmin() {
                   )}
                 </TableBody>
               </Table>
+            )}
+            {(reports.data?.last_page ?? 1) > 1 && (
+              <div className="flex items-center justify-between gap-3 border-t border-border/70 px-5 py-3 text-sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={reportPage <= 1}
+                  onClick={() => setReportPage((p) => Math.max(1, p - 1))}
+                >
+                  {t.communityB4.admin.previous}
+                </Button>
+                <span className="text-muted-foreground">
+                  {fill(t.communityB4.admin.pageOf, {
+                    page: reports.data?.current_page ?? reportPage,
+                    last: reports.data?.last_page ?? 1,
+                  })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={reportPage >= (reports.data?.last_page ?? 1)}
+                  onClick={() => setReportPage((p) => p + 1)}
+                >
+                  {t.communityB4.admin.next}
+                </Button>
+              </div>
             )}
           </Card>
 

@@ -48,7 +48,9 @@ return [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),
             'queue' => env('BEANSTALKD_QUEUE', 'default'),
-            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 90),
+            // Must exceed the longest job $timeout (ProcessLectureJob: 1800s) or a
+            // running job is handed to a second worker. See QueueAndRealtimeConfigTest.
+            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 2000),
             'block_for' => 0,
             'after_commit' => false,
         ],
@@ -61,6 +63,8 @@ return [
             'queue' => env('SQS_QUEUE', 'default'),
             'suffix' => env('SQS_SUFFIX'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+            // SQS has no retry_after: set the queue's VisibilityTimeout above the
+            // longest job $timeout (ProcessLectureJob: 1800s) in AWS if SQS is used.
             'after_commit' => false,
         ],
 
@@ -68,7 +72,9 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
+            // Must exceed the longest job $timeout (ProcessLectureJob: 1800s) or a
+            // running job is handed to a second worker. See QueueAndRealtimeConfigTest.
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 2000),
             'block_for' => null,
             'after_commit' => false,
         ],

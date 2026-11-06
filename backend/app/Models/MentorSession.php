@@ -17,6 +17,17 @@ class MentorSession extends Model
         'completed_at', 'cancelled_at',
     ];
 
+    protected static function booted(): void
+    {
+        // A slot is only held while the booking is live; see the slot_lock migration.
+        static::saving(function (MentorSession $session) {
+            $live = in_array($session->status, ['pending', 'upcoming'], true) && $session->scheduled_at;
+            $session->slot_lock = $live
+                ? $session->scheduled_at->copy()->utc()->format('Y-m-d H:i:s')
+                : null;
+        });
+    }
+
     protected function casts(): array
     {
         return [

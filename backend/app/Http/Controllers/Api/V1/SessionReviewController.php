@@ -49,22 +49,24 @@ class SessionReviewController extends Controller
             throw ValidationException::withMessages(['session' => 'You can only review a completed session.']);
         }
 
-        $review = SessionReview::updateOrCreate(
-            ['mentor_session_id' => $session->id],
-            [
-                'mentor_profile_id' => $session->mentor_profile_id,
-                'student_id' => $session->student_id,
-                'rating' => $data['rating'],
-                'recommend' => $data['recommend'] ?? ($data['rating'] >= 4),
-                'comment' => $data['comment'] ?? null,
-                'tags' => $data['tags'] ?? [],
-                'status' => 'published',
-            ]
-        );
+        // One review per session. Re-submitting edits it, but never undoes moderation:
+        // a review the mentor/admin archived or flagged keeps that status.
+        $review = SessionReview::firstOrNew(['mentor_session_id' => $session->id]);
+        $review->fill([
+            'mentor_profile_id' => $session->mentor_profile_id,
+            'student_id' => $session->student_id,
+            'rating' => $data['rating'],
+            'recommend' => $data['recommend'] ?? ($data['rating'] >= 4),
+            'comment' => $data['comment'] ?? null,
+            'tags' => $data['tags'] ?? [],
+        ]);
+        $review->status = $review->exists ? $review->status : 'published';
+        $created = ! $review->exists;
+        $review->save();
 
         $this->recalculate($session->mentor_profile_id);
 
-        return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], 201);
+        return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], $created ? 201 : 200);
     }
 
     /** Mentor or admin archives / republishes a review. */

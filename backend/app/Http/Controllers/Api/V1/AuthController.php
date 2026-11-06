@@ -116,6 +116,9 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
+        // The broker status (sent / unknown user / throttled) is ignored on purpose:
+        // every outcome gets the same response, so this endpoint cannot reveal which
+        // emails have accounts.
         Password::sendResetLink($request->only('email'));
 
         return response()->json([
@@ -132,11 +135,21 @@ class AuthController extends Controller
                     'password' => Hash::make($password),
                 ])->setRememberToken(Str::random(60));
                 $user->save();
+
+                // A reset usually means the old password was lost or compromised,
+                // so sign out every existing API session.
+                $user->tokens()->delete();
             }
         );
 
         if ($status === Password::PASSWORD_RESET) {
             return response()->json(['message' => 'Password reset successful']);
+        }
+
+        // Report an unknown email the same way as a bad token, so this endpoint
+        // does not reveal which emails have accounts.
+        if ($status === Password::INVALID_USER) {
+            $status = Password::INVALID_TOKEN;
         }
 
         return response()->json([

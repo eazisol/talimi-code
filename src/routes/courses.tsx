@@ -18,7 +18,7 @@ import { studentApi, type CourseDto } from "@/lib/student-api";
 import { ApiError, toList } from "@/lib/api";
 import { toast } from "sonner";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/courses")({
   head: () => ({ meta: [{ title: "Courses — Talimi" }] }),
@@ -43,7 +43,7 @@ function CoursesPage() {
         .courses()
         .then((result) => setCourses(toList(result)))
         .catch((cause) =>
-          setError(cause instanceof ApiError ? cause.message : t.courses.loadFailed),
+          setError(cause instanceof ApiError ? tx(cause.message) : t.courses.loadFailed),
         )
         .finally(() => setLoading(false)),
     [t],
@@ -80,7 +80,12 @@ function CoursesPage() {
       } else {
         const created = await studentApi.createCourse(name.trim());
         await studentApi.updateCourse(created.id, { color }).catch(() => undefined);
-        setCourses((list) => [...list, { ...created, color }]);
+        // A background refresh can already have returned the new course; never list it twice.
+        setCourses((list) =>
+          list.some((c) => String(c.id) === String(created.id))
+            ? list.map((c) => (String(c.id) === String(created.id) ? { ...c, color } : c))
+            : [...list, { ...created, color }],
+        );
       }
       announceStudentDataChange("courses");
       setName("");
@@ -103,7 +108,7 @@ function CoursesPage() {
       setCourses((list) => list.filter((c) => String(c.id) !== String(course.id)));
       announceStudentDataChange("courses");
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.courses.deleteFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.courses.deleteFailed);
     }
   }
 

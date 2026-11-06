@@ -10,11 +10,27 @@ use Illuminate\Support\Str;
 
 class PaymentService
 {
-    private bool $fakePayments;
-
-    public function __construct()
+    /**
+     * Fake payments grant plans without charging, so they are opt-in
+     * (services.payments.fake, default false) and refused outright in
+     * production even if the flag is set.
+     */
+    public function fakePaymentsEnabled(): bool
     {
-        $this->fakePayments = config('services.payments.fake', env('PAYMENTS_FAKE', true));
+        if (app()->environment('production')) {
+            return false;
+        }
+
+        return (bool) config('services.payments.fake', false);
+    }
+
+    /**
+     * Whether any payment method can currently complete a checkout.
+     * No real PSP is integrated yet, so this is fake mode only.
+     */
+    public function paymentsAvailable(): bool
+    {
+        return $this->fakePaymentsEnabled();
     }
 
     public function createCheckoutSession(User $user, Plan $plan): Order
@@ -27,7 +43,7 @@ class PaymentService
             'status' => 'pending',
         ]);
 
-        if ($this->fakePayments) {
+        if ($this->fakePaymentsEnabled()) {
             $order->update([
                 'provider' => 'fake',
                 'provider_ref' => 'fake_' . Str::uuid(),
@@ -39,7 +55,7 @@ class PaymentService
 
     public function confirmPayment(Order $order): bool
     {
-        if ($this->fakePayments) {
+        if ($this->fakePaymentsEnabled()) {
             $order->update(['status' => 'paid']);
 
             // Create subscription

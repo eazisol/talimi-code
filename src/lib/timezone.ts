@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 /**
  * Talimi runs on Israel time. The calendar is read and written in Jerusalem
  * wall-clock time whatever the device is set to, so a student travelling — or
@@ -92,13 +93,13 @@ export function zonedStartOfDay(date: Date) {
   return zonedToInstant(zonedDateString(date), "00:00") ?? date;
 }
 
-/** Monday of the Jerusalem week an instant falls in. */
+/** Sunday of the Jerusalem week an instant falls in (weeks run Sunday to Saturday). */
 export function zonedStartOfWeek(date: Date) {
   const midnight = zonedStartOfDay(date);
   const { year, month, day } = zonedParts(midnight);
   // getUTCDay on a UTC-noon anchor avoids any edge from the offset itself.
   const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
-  const back = weekday === 0 ? 6 : weekday - 1;
+  const back = weekday;
 
   return (
     zonedToInstant(
@@ -108,20 +109,27 @@ export function zonedStartOfWeek(date: Date) {
   );
 }
 
-/** Same instant, `days` later, keeping the Jerusalem wall-clock time of day. */
+/**
+ * Same Jerusalem wall-clock time of day, `days` calendar days later.
+ *
+ * The date is moved on the calendar (not by 24-hour blocks): on the 25-hour day
+ * the clocks go back, midnight + 24h is still that same date at 23:00, which
+ * used to make the week grid show the Sunday twice.
+ */
 export function addZonedDays(date: Date, days: number) {
-  const { hour, minute } = zonedParts(date);
-  const shifted = new Date(date.getTime() + days * 86_400_000);
+  const { year, month, day, hour, minute } = zonedParts(date);
+  const moved = new Date(Date.UTC(year, month - 1, day + days, 12));
+  const dateString = moved.toISOString().slice(0, 10);
 
   return (
     zonedToInstant(
-      zonedDateString(shifted),
+      dateString,
       `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-    ) ?? shifted
+    ) ?? new Date(date.getTime() + days * 86_400_000)
   );
 }
 
 /** Formats an instant for display, always in Jerusalem. */
 export function formatZoned(date: Date, options: Intl.DateTimeFormatOptions, locale?: string) {
-  return date.toLocaleString(locale, { ...options, timeZone: APP_TIME_ZONE });
+  return date.toLocaleString(locale ?? dateLocale(), { ...options, timeZone: APP_TIME_ZONE });
 }

@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { SessionCalendar } from "@/components/app/SessionCalendar";
 import { GoogleCalendarCard } from "@/components/app/GoogleCalendarCard";
 import { ChevronLeft, ChevronRight, CalendarDays, Loader2, Plus, RefreshCw, X } from "lucide-react";
-import { ApiError, errorMessage } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import {
   calendarApi,
   connectGoogleCalendar,
@@ -16,7 +16,7 @@ import {
   type CalendarItem,
 } from "@/lib/google-api";
 import { CalendarEventDetails, CalendarEventDialog } from "@/components/app/CalendarEventDialog";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, errorMessage, tx } from "@/lib/i18n-app";
 import {
   APP_TIME_ZONE,
   addZonedDays,
@@ -231,7 +231,7 @@ function CalendarPage() {
           <p className="mt-1 text-muted-foreground">{t.calendar.itemsBodyWithEvents}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {fill(t.calendar.shownInTimeZone, {
-              zone: APP_TIME_ZONE.split("/")[1].replace("_", " "),
+              zone: tx(APP_TIME_ZONE.split("/")[1].replace("_", " ")),
             })}
           </p>
         </div>
@@ -240,6 +240,7 @@ function CalendarPage() {
             variant="brand"
             size="sm"
             className="h-8 gap-1.5"
+            data-testid="calendar-add-event"
             onClick={() => {
               setEditing(null);
               setSlotStart(null);
@@ -298,11 +299,24 @@ function CalendarPage() {
             onClick={() => setOffset((o) => o - 1)}
             aria-label={t.calendar.prevWeek}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
           </Button>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5" data-testid="calendar-range-label">
             <CalendarDays className="h-4 w-4 text-primary" /> {label}
           </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8"
+            data-testid="calendar-today"
+            onClick={() => {
+              setRangeFrom(null);
+              setRangeTo(null);
+              setOffset(0);
+            }}
+          >
+            {t.calendarB4.today}
+          </Button>
           <Button
             variant="outline"
             size="icon"
@@ -310,22 +324,28 @@ function CalendarPage() {
             onClick={() => setOffset((o) => o + 1)}
             aria-label={t.calendar.nextWeek}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
           </Button>
         </div>
       </div>
 
-      {needsSync ? (
-        // Nothing is shown until the calendar is actually in sync — otherwise the
-        // grid quietly hides events that only exist on Google.
-        <Card className="grid place-items-center gap-3 border-border/70 p-10 text-center shadow-soft">
-          <CalendarDays className="h-8 w-8 text-primary" />
-          <h3 className="font-display text-lg font-bold">{t.calendar.gateTitle}</h3>
-          <p className="max-w-md text-sm text-muted-foreground">
-            {connected ? t.calendar.gateBodyStale : t.calendar.gateBodyDisconnected}
-          </p>
+      {needsSync && (
+        // The week grid always shows Talimi's own events and bookings. Google
+        // events only appear after a sync, so say so without hiding the grid.
+        <Card
+          data-testid="calendar-sync-banner"
+          className="mb-4 flex flex-col gap-3 border-border/70 p-4 shadow-soft sm:flex-row sm:items-center"
+        >
+          <CalendarDays className="h-6 w-6 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold">{t.calendar.gateTitle}</h3>
+            <p className="text-sm text-muted-foreground">
+              {connected ? t.calendar.gateBodyStale : t.calendar.gateBodyDisconnected}
+            </p>
+          </div>
           <Button
             variant="brand"
+            size="sm"
             className="gap-1.5"
             disabled={syncCalendar.isPending || connecting}
             onClick={() => void handleSyncClick()}
@@ -338,31 +358,30 @@ function CalendarPage() {
             {connected ? t.calendar.gateSync : t.calendar.gateConnect}
           </Button>
         </Card>
-      ) : (
-        <>
-          {loading && (
-            <div className="grid place-items-center py-16 text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-          )}
-          {!loading && error && (
-            <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>
-          )}
-          {!loading && !error && (
-            <SessionCalendar
-              weekStart={weekStart}
-              dayCount={span}
-              items={calendarItems}
-              onSelectItem={setSelected}
-              onSelectSlot={(start) => {
-                setEditing(null);
-                setSlotStart(start.toISOString());
-                setEventFormOpen(true);
-              }}
-            />
-          )}
-        </>
       )}
+      <div data-testid="calendar-grid-area">
+        {loading && (
+          <div className="grid place-items-center py-16 text-muted-foreground">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        )}
+        {!loading && error && (
+          <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>
+        )}
+        {!loading && !error && (
+          <SessionCalendar
+            weekStart={weekStart}
+            dayCount={span}
+            items={calendarItems}
+            onSelectItem={setSelected}
+            onSelectSlot={(start) => {
+              setEditing(null);
+              setSlotStart(start.toISOString());
+              setEventFormOpen(true);
+            }}
+          />
+        )}
+      </div>
 
       <div className="mt-4 flex justify-end">
         <Button asChild variant="soft" size="sm">

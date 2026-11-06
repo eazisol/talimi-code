@@ -41,6 +41,8 @@ GEMINI_SUMMARY_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flas
 PAYMENTS_FAKE=true
 ```
 
+CORS is env-configurable (`CORS_ALLOWED_ORIGINS`, `CORS_ALLOWED_ORIGIN_PATTERNS`; see `.env.example`). Outside production any `http://localhost:<port>` / `http://127.0.0.1:<port>` is allowed; in production only the configured hosts.
+
 Set `SUMMARY_MODEL=openai` instead only if you want to use OpenAI for the whole AI pipeline.
 
 4. **Generate keys and run migrations:**

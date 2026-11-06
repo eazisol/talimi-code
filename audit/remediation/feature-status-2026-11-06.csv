@@ -1,0 +1,71 @@
+id,area,feature,audit_status_2026-09,status_2026-11-06,evidence_and_remaining
+1,Auth & Accounts,Register / login / logout,VERIFIED COMPLETE,Complete,Login/logout/guest gates browser-verified; token revoked server-side.
+2,Auth & Accounts,Onboarding flow,PARTIAL,Partial,Not re-examined in batches 1-4.
+3,Auth & Accounts,Forgot / reset password,NONFUNCTIONAL,Complete,"Reset link, expiry, single use, enumeration safety: PHPUnit + browser (log mailer). Real mail transport UNVERIFIED."
+4,Auth & Accounts,Google OAuth sign-in,NOT TESTABLE,Needs Live Test,Mocked/unchanged; needs real Google OAuth client.
+5,Auth & Accounts,"Profile edit, password change, avatar, delete account",PARTIAL,Partial,Not re-examined; account deletion still only suspends (client decision).
+6,Auth & Accounts,Student verification (proof upload + admin review),PARTIAL,Partial,Not re-examined.
+7,Recordings & Summaries,Audio/video upload + processing pipeline,PARTIAL,Needs Live Test,"Upload, chunking, limits, cancel, recovery, states, cross-user: tested. Real transcription/processing and ffmpeg need live providers."
+8,Recordings & Summaries,AI summary generation,NOT TESTABLE,Needs Live Test,Pipeline and parsing verified with mocked Gemini/OpenAI + local stub; no live provider call.
+9,Recordings & Summaries,"Summary page (HTML, RTL, per-block direction)",PARTIAL,Complete,"HTML/Markdown, RTL and per-block direction browser-verified EN/AR/HE (seeded). Tables are flattened (open decision)."
+10,Recordings & Summaries,Beautify / clean markdown,PARTIAL,Partial,Client-side only (verified no AI call); whether a server/AI path is expected is a client decision.
+11,Recordings & Summaries,Mobile-friendly summary layout,NOT TESTABLE,Partial,No overflow at 390px EN/AR; tables flattened by the sanitizer (open client decision).
+12,Recordings & Summaries,Ask AI on summary,PARTIAL,Needs Live Test,"Ownership, own rate limit, caps verified with mocks; cost cap and 'require summary' built but OFF (decisions)."
+13,Recordings & Summaries,Question generation from summary,PARTIAL,Needs Live Test,Quiz generation/parsing verified with mocks; live provider UNVERIFIED.
+14,Recordings & Summaries,New course/folder appears in Summaries filter,PARTIAL,Complete,New course/folder appears in Summaries filter: browser-verified.
+15,Recordings & Summaries,Free plan 120-minute monthly cap,PARTIAL,Partial,Per-lecture 120-min cap + 3 uploads/month exist. Monthly-minutes ledger built behind a flag (OFF): client decision.
+16,Recordings & Summaries,Video to MP3 client conversion (65MB),PARTIAL,Needs Live Test,65 MB cap/cancel/errors exist; tab-close guard added. Real ffmpeg.wasm conversion (CDN) not run.
+17,Recordings & Summaries,Warn on logout / tab close during upload,PARTIAL,Complete,beforeunload + logout confirm only while uploading: browser-verified.
+18,Courses & Books,"Dedicated Courses page (CRUD, colors, links)",VERIFIED COMPLETE,Complete,Courses CRUD verified (API + browser create).
+19,Courses & Books,"Book upload (title + PDF/EPUB), signed download",PARTIAL,Partial,Upload + ownership verified (API + browser); signed download not re-tested.
+20,Courses & Books,Book drag & drop upload,PARTIAL,Partial,Not browser-tested.
+21,Courses & Books,'Other' language free-text on books,MISSING,Complete,"books.language + Other free text + PATCH edit: PHPUnit, API probes, browser EN/AR/HE."
+22,Courses & Books,New book appears in My Books immediately,PARTIAL,Complete,New book card appears after upload: browser-verified.
+23,Study Tools,Flashcards CRUD + folder/book indexing,PARTIAL,Partial,PUT contract fixed/tested; study UI not fully browser-tested.
+24,Study Tools,Spaced repetition (SRS),VERIFIED COMPLETE,Complete,Verified complete in the audit.
+25,Study Tools,Glossary CRUD + AI generation,PARTIAL,Partial,CRUD exists; AI generation only mocked.
+26,Study Tools,Public sharing tokens,PARTIAL,Partial,"Share URL points at the API path, not a frontend page."
+27,Community,"Forum threads, replies, reactions",PARTIAL,Complete,"Create/edit/delete, replies, reactions, pagination, XSS safety: PHPUnit + 3-context browser journey."
+28,Community,Reporting + admin moderation queue,PARTIAL,Complete,"Reports persist (incl. group reports), validation, dedupe, rate limit, admin queue, 409 on re-resolve: PHPUnit + browser. Real groups backend and reporter notification not built (decisions)."
+29,Community,Mentor badge on forum posts,PARTIAL,Complete,Badge only for approved mentors; EN/AR/HE; browser-verified.
+30,Mentors & Sessions,Mentor profiles & availability,PARTIAL,Partial,"Directory, search, filters, pagination, profile edit verified; availability-management UI not browser-tested."
+31,Mentors & Sessions,Timezone-aware slots + exceptions,PARTIAL,Complete,"Per-mentor timezone, DST 2026 transitions, exceptions: PHPUnit. Repeated 01:00 hour offered once; MySQL concurrency UNVERIFIED."
+32,Mentors & Sessions,Booking & live sessions,PARTIAL,Partial,"Booking, lifecycle, double-booking, transitions verified (API + UI journeys); booking-widget click-through not browser-tested."
+33,Mentors & Sessions,Reviews,PARTIAL,Partial,Rules and moderation verified via API; review UI not browser-tested.
+34,Mentors & Sessions,Real-time messaging (long polling),PARTIAL,Partial,Authorization/order/paging/unread/long-poll verified; who may start a chat is an open client decision (flag OFF); Reverb untested.
+35,Mentors & Sessions,Mentor earnings screens,PARTIAL,Partial,"Arithmetic verified; payouts/pricing out of scope, payment_status never 'paid'."
+36,Mentors & Sessions,Mentor/provider onboarding submission,PARTIAL,Partial,Apply/approve/reject/resubmit verified (API + browser admin); wizard UI itself not browser-run.
+37,Mentors & Sessions,Provider plan entitlement gating,VERIFIED COMPLETE,Complete,Provider-plan gating verified and never bypassed (PHPUnit + browser).
+38,Calendar,Calendar page + weeks (Sun-Sat),PARTIAL,Complete,"Sun-Sat week grid, today/prev/next, multi-day, DST week, RTL/phone: browser-verified. No month view (spec says weeks)."
+39,Calendar,Google Calendar 2-way sync,NOT TESTABLE,Needs Live Test,Two-way sync verified against mocked Google + local stub only; real Google UNVERIFIED (staging checklist written).
+40,Calendar,Timezone correctness (Asia/Jerusalem),PARTIAL,Complete,"UTC storage, Asia/Jerusalem display, DST tests, offset bug fixed: PHPUnit + browser."
+41,Calendar,Connect/disconnect in profile settings,PARTIAL,Needs Live Test,Connect/disconnect/revoke UI verified against local stub; real Google UNVERIFIED.
+42,Admin,Admin dashboard on live data,VERIFIED COMPLETE,Complete,Verified complete in the audit.
+43,Admin,Student verification queue,VERIFIED COMPLETE,Complete,Verified complete in the audit.
+44,Admin,Student directory,VERIFIED COMPLETE,Complete,Verified complete in the audit.
+45,Admin,Blog / marketing content,PARTIAL,Partial,Not re-examined.
+46,Admin,Provider application review,PARTIAL,Complete,"Admin approve/reject with reason, certificate view, tabs: PHPUnit + browser."
+47,App Shell & UX,Mobile app-like navigation & safe areas,NOT TESTABLE,Partial,Phone navigation browser-verified (Chromium 390px); native Capacitor not tested.
+48,App Shell & UX,Assistant Bot (option tree),VERIFIED COMPLETE,Complete,Verified complete in the audit.
+49,App Shell & UX,Assistant free-text chat,PARTIAL,Partial,Own throttle added/verified with mocks; live AI UNVERIFIED.
+50,App Shell & UX,Issue reporting,PARTIAL,Partial,Not re-examined.
+51,App Shell & UX,"Branding: logo, favicon, icons page",NOT TESTABLE,Partial,Logo asset is a Lovable-hosted URL that does not load locally.
+52,App Shell & UX,Multi-language EN / AR / HE,PARTIAL,Partial,Student-facing screens translated and parity-tested; admin/mentor leftovers and native-speaker review pending.
+53,App Shell & UX,Language selector polish,PARTIAL,Complete,"Mobile menu switcher added and browser-verified (RTL, persistence)."
+54,App Shell & UX,Global search,VERIFIED COMPLETE,Complete,Verified complete in the audit.
+55,Dashboard,Layout & cards,PARTIAL,Partial,Not re-examined.
+56,Dashboard,Weekly goal (real data),VERIFIED COMPLETE,Complete,Verified complete in the audit.
+57,Dashboard,Study streak (real data),VERIFIED COMPLETE,Complete,Verified complete in the audit.
+58,Dashboard,Recent summaries / courses (real data),VERIFIED COMPLETE,Complete,Verified complete in the audit.
+59,Integrations,"Lovable AI (summaries, questions, glossary, Ask AI)",PARTIAL,Needs Live Test,"Providers documented (Gemini default, OpenAI optional); naming drift only; live UNVERIFIED."
+60,Integrations,Google OAuth,NOT TESTABLE,Needs Live Test,Needs real Google OAuth client.
+61,Integrations,Google Calendar API,NOT TESTABLE,Needs Live Test,Mock/contract verified only.
+62,Integrations,Google Drive,PARTIAL,Partial,Status only; import not verified.
+63,Integrations,WhatsApp summaries,MISSING,Missing,Design-only page; no backend (scope is a client decision).
+64,Integrations,Payments / checkout / webhooks,EXCLUDED FROM SCOPE,Excluded,"Out of scope. Safe by default: webhook off, fake mode off/never in production, checkout 503."
+65,Integrations,Email notifications,PARTIAL,Needs Live Test,CRM email suite green with a dummy key; WebXceed key rotation and live delivery UNVERIFIED.
+66,Infrastructure,"Laravel API on api.talimi.co, nginx/Forge deploy",NOT TESTABLE,Needs Live Test,Production deploy not verifiable from the repo.
+67,Infrastructure,CORS for *.talimi.co + Lovable preview,VERIFIED COMPLETE,Complete,"CORS now env-configurable, localhost excluded in production defaults: PHPUnit."
+68,Infrastructure,Queue worker (timeout 1800),PARTIAL,Needs Live Test,Failure recovery fixed in code; production worker command/timeouts UNVERIFIED.
+69,Infrastructure,Automated tests (PHP/frontend/E2E),PARTIAL,Partial,620 PHPUnit tests + Playwright suites; no frontend unit tests.
+70,Excluded / Later,Student levels & perks,EXCLUDED FROM SCOPE,Excluded,Out of scope.

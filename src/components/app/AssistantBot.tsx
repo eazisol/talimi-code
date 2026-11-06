@@ -36,8 +36,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Lang } from "@/lib/i18n";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
-import { errorMessage } from "@/lib/api";
+import { dateLocale } from "@/lib/i18n-lang";
+import { fill, useAppT, type AppDict, errorMessage } from "@/lib/i18n-app";
 import { chatbotIcon } from "@/lib/chatbot-icons";
 import { fetchChatbotTree, type ChatbotOption, type ChatbotTree } from "@/lib/chatbot-api";
 import {
@@ -689,7 +689,9 @@ function AssistantChat({ page }: { page: string }) {
   }
 
   const relative = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+    iso
+      ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" })
+      : "";
 
   return (
     <div className="flex flex-col">

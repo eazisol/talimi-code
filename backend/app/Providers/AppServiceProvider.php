@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -23,6 +24,27 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerRateLimiters();
+        $this->configurePasswordResetUrl();
+    }
+
+    /**
+     * Point password-reset emails at the SPA instead of a named web route.
+     *
+     * The framework notification otherwise calls route('password.reset'), which this
+     * API-only app does not define (forgot-password returned a 500). The link opens
+     * the frontend /reset-password page, which posts token + email back to
+     * POST /api/v1/auth/reset-password.
+     */
+    private function configurePasswordResetUrl(): void
+    {
+        ResetPassword::createUrlUsing(function ($notifiable, string $token): string {
+            $base = rtrim((string) config('app.frontend_url'), '/');
+
+            return $base.'/reset-password?'.http_build_query([
+                'token' => $token,
+                'email' => $notifiable->getEmailForPasswordReset(),
+            ], '', '&', PHP_QUERY_RFC3986);
+        });
     }
 
     /**
@@ -36,11 +58,18 @@ class AppServiceProvider extends ServiceProvider
     private function registerRateLimiters(): void
     {
         RateLimiter::for('lecture-uploads', function (Request $request) {
-            return Limit::perMinute(10)->by('lecture-uploads:' . ($request->user()?->id ?: $request->ip()));
+            return Limit::perMinute(10)->by('lecture-uploads:'.($request->user()?->id ?: $request->ip()));
+        });
+
+        // Interactive AI calls (ask, quiz, glossary, assistant) get their own bucket: with the default
+        // `throttle:10,1` the counter is shared with every other API request, so a page load alone
+        // used up the budget and the first Ask AI click answered 429.
+        RateLimiter::for('ai-interactive', function (Request $request) {
+            return Limit::perMinute(10)->by('ai-interactive:'.($request->user()?->id ?: $request->ip()));
         });
 
         RateLimiter::for('lecture-chunks', function (Request $request) {
-            return Limit::perMinute(600)->by('lecture-chunks:' . ($request->user()?->id ?: $request->ip()));
+            return Limit::perMinute(600)->by('lecture-chunks:'.($request->user()?->id ?: $request->ip()));
         });
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreForumReplyRequest;
 use App\Http\Requests\StoreForumReportRequest;
 use App\Http\Requests\StoreForumThreadRequest;
+use App\Http\Requests\UpdateForumThreadRequest;
 use App\Http\Resources\ForumReplyResource;
 use App\Http\Resources\ForumThreadResource;
 use App\Models\ForumReaction;
@@ -25,7 +26,7 @@ class ForumController extends Controller
         $userId = $request->user()->id;
 
         return ForumThread::query()
-            ->with('user')
+            ->with('user.mentorProfile')
             ->where('status', 'published')
             ->withCount([
                 'replies',
@@ -102,11 +103,25 @@ class ForumController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $thread = $this->baseQuery($request)
-            ->with(['replies' => fn ($q) => $q->with('user')->oldest()])
+            ->with(['replies' => fn ($q) => $q->with('user.mentorProfile')->oldest()])
             ->findOrFail($id);
 
         return response()->json([
             'thread' => new ForumThreadResource($thread),
+        ]);
+    }
+
+    /** Only the author may edit a discussion (moderators hide or delete instead). */
+    public function update(UpdateForumThreadRequest $request, int $id): JsonResponse
+    {
+        $thread = ForumThread::where('status', 'published')->findOrFail($id);
+        abort_unless($thread->user_id === $request->user()->id, 403, 'Not allowed.');
+
+        $thread->update($request->validated());
+
+        return response()->json([
+            'message' => 'Discussion updated',
+            'thread' => new ForumThreadResource($this->baseQuery($request)->findOrFail($thread->id)),
         ]);
     }
 
@@ -132,7 +147,7 @@ class ForumController extends Controller
 
         return response()->json([
             'message' => 'Reply posted',
-            'reply' => new ForumReplyResource($reply->load('user')),
+            'reply' => new ForumReplyResource($reply->load('user.mentorProfile')),
         ], 201);
     }
 
@@ -184,10 +199,31 @@ class ForumController extends Controller
 
     public function report(StoreForumReportRequest $request): JsonResponse
     {
-        $report = ForumReport::create([
-            'user_id' => $request->user()->id,
-            ...$request->validated(),
-        ]);
+        $data = $request->validated();
+        $type = $data['target_type'];
+        $userId = $request->user()->id;
+
+        if ($type === 'thread') {
+            $thread = ForumThread::where('status', 'published')->findOrFail($data['target_id']);
+            $data['target_title'] = $data['target_title'] ?? $thread->title;
+        } elseif ($type === 'reply') {
+            ForumReply::whereHas('thread', fn ($q) => $q->where('status', 'published'))->findOrFail($data['target_id']);
+        }
+
+        // Group pages have no numeric id: 0 + the string reference identifies the target.
+        $isForum = in_array($type, ['thread', 'reply'], true);
+        $data['target_id'] = $isForum ? (int) $data['target_id'] : 0;
+        $data['target_ref'] = $isForum ? null : $data['target_ref'];
+
+        $duplicate = ForumReport::where('user_id', $userId)
+            ->where('target_type', $type)
+            ->where('target_id', $data['target_id'])
+            ->where('target_ref', $data['target_ref'])
+            ->where('status', 'open')
+            ->exists();
+        abort_if($duplicate, 422, 'You have already reported this.');
+
+        $report = ForumReport::create(['user_id' => $userId, ...$data]);
 
         return response()->json([
             'message' => 'Report submitted',

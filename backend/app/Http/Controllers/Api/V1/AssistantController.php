@@ -7,6 +7,7 @@ use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
 use App\Models\AssistantConversation;
 use App\Services\AiService;
+use App\Services\AiUsageGuard;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,6 +85,10 @@ class AssistantController extends Controller
 
         if ($transcript !== '') {
             $context .= "\n\nConversation so far:\n".$transcript;
+        }
+
+        if (! AiUsageGuard::allow($request->user())) {
+            return AiUsageGuard::limitedResponse();
         }
 
         try {

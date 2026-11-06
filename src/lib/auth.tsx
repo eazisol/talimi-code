@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -120,12 +121,24 @@ function invalidSessionError() {
   );
 }
 
+const MAX_SESSION_RETRIES = 3;
+const SESSION_RETRY_MS = 2000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [me, setMe] = useState<AuthMe | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
+  const meRef = useRef<AuthMe | null>(null);
+  meRef.current = me;
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryCount = useRef(0);
+
+  const refresh = useCallback(async (): Promise<AuthMe | null> => {
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     if (!getAuthToken()) {
       setMe(null);
       setLoading(false);
@@ -137,21 +150,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // The token no longer resolves to a user — drop it instead of staying "signed in".
         setAuthToken(null);
         setMe(null);
+        setLoading(false);
         return null;
       }
+      retryCount.current = 0;
       setMe(next);
-      return next;
-    } catch {
-      setAuthToken(null);
-      setMe(null);
-      return null;
-    } finally {
       setLoading(false);
+      return next;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        // Confirmed invalid or expired session: the only case that signs the user out.
+        setAuthToken(null);
+        setMe(null);
+        setLoading(false);
+        return null;
+      }
+      // Network failure, aborted request, 429, 5xx: the session may still be valid, so keep
+      // the token (and any cached user) and retry shortly instead of signing the user out.
+      if (!meRef.current && retryCount.current < MAX_SESSION_RETRIES) {
+        retryCount.current += 1;
+        // Stay in the loading state while retrying so protected pages don't flash a sign-in gate.
+        retryTimer.current = setTimeout(() => void refresh(), SESSION_RETRY_MS);
+        return null;
+      }
+      setLoading(false);
+      return meRef.current;
     }
   }, []);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, [refresh]);
+
+  // If the session check kept failing, try again when the user returns to the tab.
+  useEffect(() => {
+    const onFocus = () => {
+      if (!meRef.current && getAuthToken()) {
+        retryCount.current = 0;
+        void refresh();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
   // Background uploads live outside React, so hand them a way to refresh the quota

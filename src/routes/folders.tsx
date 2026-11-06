@@ -18,7 +18,7 @@ import { studentApi, type FolderDto } from "@/lib/student-api";
 import { ApiError, toList } from "@/lib/api";
 import { toast } from "sonner";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/folders")({
   head: () => ({ meta: [{ title: "Folders — Talimi" }] }),
@@ -41,7 +41,7 @@ function FoldersPage() {
         .folders()
         .then((result) => setFolders(toList(result)))
         .catch((cause) =>
-          setError(cause instanceof ApiError ? cause.message : t.folders.loadFailed),
+          setError(cause instanceof ApiError ? tx(cause.message) : t.folders.loadFailed),
         )
         .finally(() => setLoading(false)),
     [t],
@@ -88,7 +88,7 @@ function FoldersPage() {
       setName("");
       setDialog(false);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.folders.createFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.folders.createFailed);
     }
   }
 
@@ -106,7 +106,7 @@ function FoldersPage() {
         ),
       );
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.folders.removeFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.folders.removeFailed);
     }
   }
 

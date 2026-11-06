@@ -13,6 +13,7 @@ use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\Summary;
 use App\Services\AiService;
+use App\Services\AiUsageGuard;
 use App\Services\StudyActivityService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -60,6 +61,10 @@ class QuizController extends Controller
                     'message' => 'There is no study material to build questions from yet.',
                     'code' => 'EMPTY_SOURCE',
                 ], 422);
+            }
+
+            if (! AiUsageGuard::allow($request->user())) {
+                return AiUsageGuard::limitedResponse();
             }
 
             try {

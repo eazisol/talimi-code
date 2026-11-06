@@ -35,6 +35,20 @@ class MentorController extends Controller
             }
         }
 
+        // Language is stored in a JSON array; match the exact quoted element.
+        if ($language = trim((string) $request->query('language'))) {
+            $encoded = substr(json_encode($language, JSON_UNESCAPED_UNICODE), 1, -1);
+            $query->where(function ($sub) use ($language, $encoded) {
+                $sub->where('languages', 'like', '%"'.$encoded.'"%')
+                    ->orWhere('languages', 'like', '%"'.trim(json_encode($language), '"').'"%');
+            });
+        }
+
+        // Only mentors that have published weekly availability.
+        if ($request->boolean('available')) {
+            $query->whereHas('availability');
+        }
+
         if ($max = $request->query('max_price')) {
             $cents = (int) round(((float) $max) * 100);
             $query->where(function ($sub) use ($cents) {
@@ -74,6 +88,8 @@ class MentorController extends Controller
                 'fields' => (clone $base)->whereNotNull('field')->distinct()->orderBy('field')->pluck('field'),
                 'universities' => (clone $base)->whereNotNull('university')->distinct()->orderBy('university')->pluck('university'),
                 'degrees' => (clone $base)->whereNotNull('degree')->distinct()->orderBy('degree')->pluck('degree'),
+                'languages' => (clone $base)->whereNotNull('languages')->pluck('languages')
+                    ->flatten()->filter()->unique()->sort()->values(),
             ],
         ]);
     }
@@ -94,7 +110,7 @@ class MentorController extends Controller
 
         return response()->json([
             'data' => $this->slots->upcoming($mentor, $days),
-            'timezone' => $mentor->timezone,
+            'timezone' => $this->slots->zoneFor($mentor),
         ]);
     }
 

@@ -1,3 +1,4 @@
+import { tx } from "@/lib/i18n-app";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -110,7 +111,7 @@ function Login() {
         navigate({ to: postLoginRoute(me.user, result.needs_onboarding), replace: true });
       })
       .catch((cause) => {
-        setError(cause instanceof Error ? cause.message : t.loginPage.googleFailed);
+        setError(cause instanceof Error ? tx(cause.message) : t.loginPage.googleFailed);
       })
       .finally(() => setGoogleBusy(false));
   }, [auth, googleCode, navigate, t]);
@@ -130,7 +131,7 @@ function Login() {
       if (!me) throw new Error(t.loginPage.googleSessionError);
       navigate({ to: postLoginRoute(me.user, result.needs_onboarding), replace: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t.loginPage.googleFailed);
+      setError(cause instanceof Error ? tx(cause.message) : t.loginPage.googleFailed);
     } finally {
       setGoogleBusy(false);
     }
@@ -144,7 +145,7 @@ function Login() {
       const me = await auth.login(email.trim(), password);
       navigate({ to: postLoginRoute(me.user), replace: true });
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : t.loginPage.failed);
+      setError(cause instanceof ApiError ? tx(cause.message) : t.loginPage.failed);
     } finally {
       setSubmitting(false);
     }

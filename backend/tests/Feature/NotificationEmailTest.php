@@ -104,16 +104,25 @@ class NotificationEmailTest extends TestCase
         Http::fake(['*' => Http::response(['ok' => true])]);
         $user = $this->makeUser();
 
-        $notification = app(NotificationService::class)->create($user, $type, $title, 'Something happened.', '/summaries/1');
-        app(SendNotificationEmailJob::class, ['notification' => $notification])->handle(app(EmailService::class));
+        // In a console context create() delivers inline (dispatchSync), so the
+        // notification alone must produce exactly one CRM request.
+        app(NotificationService::class)->create($user, $type, $title, 'Something happened.', '/summaries/1');
 
+        // phpunit.xml pins a dummy key; prove that pin is what reaches the payload
+        // (never a real credential from .env or a config default).
+        $this->assertSame('test-dummy-webxceed-key', config('services.talimi_email.api_key'));
+
+        Http::assertSentCount(1);
         Http::assertSent(function ($request) use ($user, $title) {
-            return $request->url() === 'https://crm.webxceed.com/api/send-email'
+            return $request->method() === 'POST'
+                && $request->url() === 'https://crm.webxceed.com/api/send-email'
                 && $request['subject'] === $title
                 && $request['recipients'] === $user->email
                 && $request['from'] === 'Talimi'
                 && $request['from_name'] === 'Talimi'
-                && $request['api_key'] === 'a7f3b9d2c1e84f6ab0c9d3e8f2b6a1c4';
+                && $request['api_key'] === config('services.talimi_email.api_key')
+                && $request['api_key'] === 'test-dummy-webxceed-key'
+                && str_contains($request['content'], $title);
         });
     }
 

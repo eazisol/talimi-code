@@ -35,7 +35,14 @@ id, user_id FK, course_id FK, book_id nullable FK, title, lecture_no int, langua
 ### summaries
 id, lecture_id FK unique, title, content_markdown longtext, content_html longtext nullable, transcript longtext nullable, language, tokens_used int nullable, model varchar, timestamps
 
-content_html holds the rich-text body saved by the summary editor and is null until the user edits a summary (the AI pipeline only writes content_markdown). It is sanitized on write against the `summary` allowlist in config/purify.php, which permits only p, br, h1-h4, strong, b, em, i, u, mark, ul, ol, li, blockquote, code, pre and a[href]. Reads return it alongside content_markdown so clients can fall back to rendering markdown when it is null.
+content_html holds the rich-text body the summary editor works on. The AI pipeline (ProcessLectureJob) seeds it with the summary's content_markdown rendered to HTML by MarkdownService (CommonMark GFM, raw HTML stripped, unsafe links disabled); the editor then overwrites it on save. Summaries created any other way may leave it null. Every write, from the pipeline or the editor, is sanitized by the Summary model's PurifyHtmlOnSet cast against the `summary` allowlist in config/purify.php:
+- Elements: p, br, h1-h4, strong, b, em, i, u, mark, ul, ol, li, blockquote, code, pre, a, div, span. Anything else (img, iframe, object, script, style, table, font, h5/h6, ...) is removed and its text kept, or for script/style dropped with its contents.
+- div and span are allowed because the browser contentEditable editor emits a `<div>` per line on Enter (removing it would merge lines) and the editor sets per-block direction for Arabic/Urdu (RTL) text.
+- Attributes: `dir` (only `ltr` or `rtl`) and `style` on p, h1-h4, ul, ol, li, blockquote, pre, div and span; `href` on a, limited to http, https and mailto. All other attributes, including on* event handlers, class, id and target, are removed.
+- `style` may only contain `text-align` (left, right, center, justify) and `direction` (ltr, rtl). Every other CSS property is removed.
+Reads return content_html alongside content_markdown so clients can fall back to rendering markdown when it is null.
+
+Flashcards: POST /api/v1/decks/{id}/cards requires both front and back. PUT /api/v1/cards/{id} is a partial update: it must send at least one of front/back, a side that is sent must be a non-blank string of at most 2000 characters, and a side that is left out keeps its stored value.
 
 ### glossary_terms
 id, user_id FK, summary_id nullable FK, term, definition, source enum-ish (manual|ai), timestamps

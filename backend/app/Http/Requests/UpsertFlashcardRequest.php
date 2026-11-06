@@ -13,12 +13,18 @@ class UpsertFlashcardRequest extends FormRequest
 
     public function rules(): array
     {
-        // Updates may send only one side of the card.
-        $required = $this->isMethod('post') ? 'required' : 'sometimes';
+        if ($this->isMethod('post')) {
+            return [
+                'front' => ['required', 'string', 'max:2000'],
+                'back' => ['required', 'string', 'max:2000'],
+            ];
+        }
 
+        // Updates may send only one side of the card, but must send at least
+        // one, and a side that is sent may not be blank.
         return [
-            'front' => [$required, 'string', 'max:2000'],
-            'back' => [$required, 'string', 'max:2000'],
+            'front' => ['required_without:back', 'string', 'max:2000'],
+            'back' => ['required_without:front', 'string', 'max:2000'],
         ];
     }
 }

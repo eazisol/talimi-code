@@ -1,3 +1,4 @@
+import { tx } from "@/lib/i18n-app";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -32,7 +33,7 @@ function ForgotPassword() {
       });
       setSent(true);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : t.forgotPasswordPage.failed);
+      setError(cause instanceof ApiError ? tx(cause.message) : t.forgotPasswordPage.failed);
     } finally {
       setLoading(false);
     }

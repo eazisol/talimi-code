@@ -17,9 +17,7 @@ class ForumThreadResource extends JsonResource
             'pinned' => (bool) $this->pinned,
             'status' => $this->status,
             'author' => [
-                'id' => $this->user?->id,
-                'name' => $this->user?->name ?? 'Unknown',
-                'role' => $this->user?->role,
+                ...ForumAuthor::toArray($this->user),
                 'level' => $this->user?->study_year
                     ? $this->user->study_year.ordinalSuffix($this->user->study_year).' Year'
                     : null,
@@ -33,6 +31,7 @@ class ForumThreadResource extends JsonResource
                 'liked' => (bool) ($this->viewer_liked ?? false),
                 'saved' => (bool) ($this->viewer_saved ?? false),
             ],
+            'can_edit' => (bool) ($request->user() && $request->user()->id === $this->user_id),
             'can_delete' => $request->user() && ($request->user()->id === $this->user_id || $request->user()->role === 'admin'),
             'replies' => ForumReplyResource::collection($this->whenLoaded('replies')),
             'last_activity_at' => $this->replies_max_created_at ?? $this->created_at,

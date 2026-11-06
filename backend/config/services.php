@@ -37,10 +37,20 @@ return [
         // handing the remainder to the queue. Keep it comfortably below the web
         // server's read timeout, or the request dies as a gateway 502.
         'calendar_sync_budget' => (float) env('GOOGLE_CALENDAR_SYNC_BUDGET', 15),
+        // Endpoints are configurable so a local stub can stand in for Google in
+        // tests; the defaults are Google's real URLs.
+        'api_base' => env('GOOGLE_API_BASE', 'https://www.googleapis.com'),
+        'oauth_token_url' => env('GOOGLE_OAUTH_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
+        'oauth_revoke_url' => env('GOOGLE_OAUTH_REVOKE_URL', 'https://oauth2.googleapis.com/revoke'),
+        'oauth_auth_url' => env('GOOGLE_OAUTH_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'),
     ],
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
+        // Overridable so a local stub can stand in for the provider (batch 4 mocked-provider contract).
+        'base_url' => rtrim((string) env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'), '/'),
+        // Seconds an interactive (summary/quiz/glossary/Ask AI) generateContent call may take.
+        'generate_timeout' => (int) env('GEMINI_GENERATE_TIMEOUT', 300),
         // Google retires model ids: `gemini-2.0-flash` now 404s with a pointer to its
         // replacement. Both of these are overridable so a retirement can be handled by
         // changing .env, without waiting on a deploy.
@@ -54,10 +64,20 @@ return [
 
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),
+        'base_url' => rtrim((string) env('OPENAI_BASE_URL', 'https://api.openai.com/v1'), '/'),
+        'chat_timeout' => (int) env('OPENAI_CHAT_TIMEOUT', 300),
         'transcribe_model' => env('OPENAI_TRANSCRIBE_MODEL', 'gpt-transcribe'),
         'transcribe_timeout' => (int) env('OPENAI_TRANSCRIBE_TIMEOUT', 900),
         'transcribe_max_file_size' => (int) env('OPENAI_TRANSCRIBE_MAX_FILE_SIZE', 25 * 1024 * 1024),
         'summary_model' => env('OPENAI_SUMMARY_MODEL', 'gpt-4o-mini'),
+    ],
+
+    // Interactive AI cost controls (batch 4). Both default OFF: enabling them is a client decision.
+    'ai_limits' => [
+        // When true, POST /ask refuses requests that carry no owned summary_id (a bare selection is billable text).
+        'ask_requires_summary' => (bool) env('AI_ASK_REQUIRES_SUMMARY', false),
+        // Per-user cap of interactive AI calls (ask, quiz, glossary, assistant) per calendar day. 0 = unlimited.
+        'daily_interactive_calls' => (int) env('AI_DAILY_INTERACTIVE_CALLS', 0),
     ],
 
     'lectures' => [
@@ -73,6 +93,18 @@ return [
 
         // How long an unfinished chunked upload is kept before it can be swept.
         'upload_ttl_hours' => (int) env('LECTURE_UPLOAD_TTL_HOURS', 24),
+
+        // CLIENT DECISION (audit AUD-P2-015): when on, a free-plan lecture whose length
+        // can neither be probed from the file nor taken from the client is refused
+        // instead of slipping past the per-lecture cap. Off = current behaviour.
+        'reject_unknown_duration' => (bool) env('LECTURE_REJECT_UNKNOWN_DURATION', false),
+
+        // CLIENT DECISION (audit AUD-P2-032 / sheet row 15): monthly minutes allowance.
+        // Off by default; the active rule is the per-lecture cap plus uploads/month.
+        // When on, the sum of the month's lecture durations may not exceed the plan's
+        // `monthly_minutes` feature (free plan falls back to monthly_minutes_free).
+        'monthly_minutes_enabled' => (bool) env('LECTURE_MONTHLY_MINUTES_ENABLED', false),
+        'monthly_minutes_free' => (int) env('LECTURE_MONTHLY_MINUTES_FREE', 120),
     ],
 
     /*
@@ -81,8 +113,18 @@ return [
      */
     'summary_model' => env('SUMMARY_MODEL', 'gemini'),
 
+    /*
+     | Payments. No real payment provider (PSP) is integrated yet.
+     | - fake: when true, checkout orders are confirmed without taking money and
+     |   grant the plan immediately. Off by default and NEVER honoured when
+     |   APP_ENV=production (see PaymentService::fakePaymentsEnabled()).
+     | - webhook_secret: shared secret for POST /api/v1/public/webhooks/payments.
+     |   Unset = webhook disabled (404). When set, callers must send
+     |   X-Talimi-Signature: hex(HMAC-SHA256(raw request body, secret)).
+     */
     'payments' => [
-        'fake' => env('PAYMENTS_FAKE', true),
+        'fake' => (bool) env('PAYMENTS_FAKE', false) && env('APP_ENV') !== 'production',
+        'webhook_secret' => env('PAYMENTS_WEBHOOK_SECRET') ?: null,
     ],
 
     /*
@@ -92,7 +134,8 @@ return [
     'talimi_email' => [
         'enabled' => env('TALIMI_EMAIL_ENABLED', true),
         'endpoint' => env('TALIMI_EMAIL_ENDPOINT', 'https://crm.webxceed.com/api/send-email'),
-        'api_key' => env('TALIMI_EMAIL_API_KEY', 'a7f3b9d2c1e84f6ab0c9d3e8f2b6a1c4'),
+        // No default: the key must come from the environment. Empty = emails are skipped.
+        'api_key' => env('TALIMI_EMAIL_API_KEY', ''),
         'from' => env('TALIMI_EMAIL_FROM', 'Talimi'),
         'from_name' => env('TALIMI_EMAIL_FROM_NAME', 'Talimi'),
         'timeout' => (int) env('TALIMI_EMAIL_TIMEOUT', 15),
@@ -101,6 +144,14 @@ return [
         // Turn this on only if `php artisan queue:work` is definitely running —
         // it buys retries, at the cost of silence when the worker is down.
         'queue' => (bool) env('TALIMI_EMAIL_QUEUE', false),
+    ],
+
+    /*
+     | Direct messages. Open by default (anyone may start a conversation); the audit
+     | (AUD-P2-012) suggests restricting it, which is a client decision, so it is opt-in.
+     */
+    'messaging' => [
+        'restrict_new_conversations' => (bool) env('MESSAGING_RESTRICT_NEW_CONVERSATIONS', false),
     ],
 
 ];

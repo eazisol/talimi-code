@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { studentApi, type SearchResultsDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 type Hit = {
   key: string;
@@ -70,7 +70,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         })
         .catch((cause) => {
           if (controller.signal.aborted) return;
-          setError(cause instanceof ApiError ? cause.message : "failed");
+          setError(cause instanceof ApiError ? tx(cause.message) : "failed");
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);

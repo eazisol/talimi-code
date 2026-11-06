@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck, CalendarX, Loader2, RefreshCw } from "lucide-react";
@@ -5,9 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ApiError, errorMessage } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, useAppT, type AppDict, errorMessage } from "@/lib/i18n-app";
 
 function syncedLabel(t: AppDict, iso: string | null) {
   if (!iso) return t.googleCalendar.notSynced;
@@ -19,7 +20,7 @@ function syncedLabel(t: AppDict, iso: string | null) {
   if (diff < 24 * 60 * minute)
     return fill(t.googleCalendar.syncedHours, { count: Math.floor(diff / (60 * minute)) });
   return fill(t.googleCalendar.syncedOn, {
-    date: new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+    date: new Date(iso).toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
   });
 }
 
@@ -123,12 +124,21 @@ export function GoogleCalendarCard({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">{t.googleCalendar.title}</h3>
-          <Badge variant={connected ? "default" : "secondary"}>
+          <Badge
+            variant={connected ? "default" : "secondary"}
+            data-testid="gcal-status"
+            data-connected={connected}
+          >
             {connected ? t.googleCalendar.statusConnected : t.googleCalendar.statusNotConnected}
           </Badge>
           {connected && (
             <span className="text-xs text-muted-foreground">
               {syncedLabel(t, data?.last_synced_at ?? null)}
+            </span>
+          )}
+          {connected && data?.email && (
+            <span className="text-xs text-muted-foreground" data-testid="google-account-email">
+              {fill(t.calendarB4.connectedAs, { email: data.email })}
             </span>
           )}
         </div>
@@ -154,6 +164,7 @@ export function GoogleCalendarCard({
             size="sm"
             className="mt-2 h-7 gap-1.5 self-start text-xs"
             disabled={sync.isPending}
+            data-testid="gcal-sync"
             onClick={() => sync.mutate()}
           >
             {sync.isPending ? (
@@ -173,6 +184,7 @@ export function GoogleCalendarCard({
             size="sm"
             className="gap-1.5"
             disabled={connecting}
+            data-testid="gcal-connect"
             onClick={() => void connect()}
           >
             {connecting && <Loader2 className="h-4 w-4 animate-spin" />}

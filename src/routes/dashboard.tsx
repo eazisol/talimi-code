@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -20,8 +21,8 @@ import {
 import { UpcomingSessionsCalendar } from "@/components/app/SessionCalendar";
 import { useAuth } from "@/lib/auth";
 import { studentApi, type DashboardDto, type WeeklyGoalDto } from "@/lib/student-api";
-import { ApiError, errorMessage } from "@/lib/api";
-import { fill, useAppT, weekdayLabel, type AppDict } from "@/lib/i18n-app";
+import { ApiError } from "@/lib/api";
+import { fill, useAppT, weekdayLabel, type AppDict, errorMessage, tx } from "@/lib/i18n-app";
 import {
   Upload,
   FileText,
@@ -66,7 +67,7 @@ function Dashboard() {
     studentApi
       .dashboard()
       .then(setData)
-      .catch((cause) => setError(cause instanceof ApiError ? cause.message : "load-error"))
+      .catch((cause) => setError(cause instanceof ApiError ? tx(cause.message) : "load-error"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -154,7 +155,7 @@ function Dashboard() {
               <p className="mt-1 text-xs text-muted-foreground">
                 {fill(t.student.longestStreak, { count: data?.streak_longest ?? 0 })}
                 {data?.last_active_date
-                  ? ` · ${fill(t.student.lastActive, { date: new Date(data.last_active_date).toLocaleDateString(undefined, { month: "short", day: "numeric" }) })}`
+                  ? ` · ${fill(t.student.lastActive, { date: new Date(data.last_active_date).toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }) })}`
                   : ""}
               </p>
               <div className="mt-4 grid grid-cols-7 gap-1.5">
@@ -299,7 +300,7 @@ function Dashboard() {
             <Card className="h-fit border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold">{t.student.subscription}</h2>
-                <Badge>{auth.me?.plan?.name ?? t.student.free}</Badge>
+                <Badge>{auth.me?.plan?.name ? tx(auth.me.plan.name) : t.student.free}</Badge>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{t.student.uploadsThisMonth}</p>
               <Progress value={usagePercent} className="mt-2" />
@@ -313,7 +314,7 @@ function Dashboard() {
               </p>
               <Button asChild variant="outline" size="sm" className="mt-4 w-full">
                 <Link to="/pricing">
-                  {t.student.managePlan} <ArrowRight className="h-4 w-4" />
+                  {t.student.managePlan} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
                 </Link>
               </Button>
             </Card>

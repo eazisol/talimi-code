@@ -8,12 +8,14 @@ use App\Models\Lecture;
 use App\Models\Summary;
 use App\Models\User;
 use App\Services\AiService;
+use App\Services\MarkdownService;
 use App\Services\NotificationService;
 use App\Services\PdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Stevebauman\Purify\Facades\Purify;
 use Tests\TestCase;
 
 class SummaryRichTextTest extends TestCase
@@ -300,21 +302,99 @@ class SummaryRichTextTest extends TestCase
         $summary = $this->makeSummary($user);
 
         $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
-            'content_html' => '<p style="color:red">Red</p>'
+            'content_html' => '<p style="color:red;background-image:url(https://evil.test/x.png)">Red</p>'
                 .'<img src="https://example.com/a.png" />'
                 .'<iframe src="https://evil.test"></iframe>'
+                .'<object data="https://evil.test/x.swf"></object>'
+                .'<table><tr><td>Cell</td></tr></table>'
+                .'<font color="red">Font</font>'
                 .'<div><span>Nested</span></div>',
         ])->assertStatus(200);
 
         $stored = $summary->fresh()->content_html;
 
         $this->assertStringNotContainsString('style=', $stored);
+        $this->assertStringNotContainsString('color', $stored);
+        $this->assertStringNotContainsString('url(', $stored);
         $this->assertStringNotContainsString('<img', $stored);
         $this->assertStringNotContainsString('<iframe', $stored);
-        $this->assertStringNotContainsString('<div', $stored);
-        $this->assertStringNotContainsString('<span', $stored);
+        $this->assertStringNotContainsString('<object', $stored);
+        $this->assertStringNotContainsString('<table', $stored);
+        $this->assertStringNotContainsString('<td', $stored);
+        $this->assertStringNotContainsString('<font', $stored);
+        $this->assertStringNotContainsString('evil.test', $stored);
         $this->assertStringContainsString('Red', $stored);
-        $this->assertStringContainsString('Nested', $stored);
+        $this->assertStringContainsString('Cell', $stored);
+        $this->assertStringContainsString('Font', $stored);
+        // Bare div/span are part of the editor contract (see SPEC.md) and
+        // survive without any attributes.
+        $this->assertStringContainsString('<div><span>Nested</span></div>', $stored);
+    }
+
+    public function test_it_keeps_editor_div_blocks_so_lines_do_not_merge(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        // contentEditable inserts a <div> per line on Enter; dropping the tag
+        // would merge the lines into "Line oneLine two".
+        $html = '<div>Line one</div><div>Line two</div>';
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => $html])
+            ->assertStatus(200)
+            ->assertJsonPath('summary.content_html', $html);
+    }
+
+    public function test_it_keeps_only_alignment_and_direction_styles(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<p dir="rtl" style="color:red;text-align:right;direction:rtl;position:fixed">مرحبا</p>'
+                .'<div dir="rtl" style="background:url(javascript:alert(1));text-align:right;direction:rtl">سلام</div>'
+                .'<span dir="ltr" style="font-size:90px;direction:ltr">Latin</span>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertStringContainsString('<p dir="rtl" style="text-align:right;direction:rtl;">مرحبا</p>', $stored);
+        $this->assertStringContainsString('<div dir="rtl" style="text-align:right;direction:rtl;">سلام</div>', $stored);
+        $this->assertStringContainsString('<span dir="ltr" style="direction:ltr;">Latin</span>', $stored);
+        $this->assertStringNotContainsString('color', $stored);
+        $this->assertStringNotContainsString('position', $stored);
+        $this->assertStringNotContainsString('background', $stored);
+        $this->assertStringNotContainsString('javascript', $stored);
+        $this->assertStringNotContainsString('font-size', $stored);
+    }
+
+    public function test_it_rejects_invalid_direction_values(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<div dir="evil" style="direction:sideways;text-align:expression(alert(1))">Text</div>',
+        ])->assertStatus(200);
+
+        $this->assertSame('<div>Text</div>', $summary->fresh()->content_html);
+    }
+
+    public function test_it_strips_event_handlers_and_unknown_attributes_from_div_and_span(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<div onclick="steal()" class="x" id="y" data-x="1">'
+                .'<span onmouseover="steal()" title="t" style="direction:rtl">Safe</span></div>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+
+        $this->assertSame('<div><span style="direction:rtl;">Safe</span></div>', $stored);
+        $this->assertStringNotContainsString('steal', $stored);
     }
 
     public function test_show_returns_html_alongside_markdown(): void
@@ -375,14 +455,20 @@ class SummaryRichTextTest extends TestCase
         )->hasRichContent());
     }
 
-    public function test_the_ai_pipeline_populates_markdown_and_leaves_html_null(): void
+    public function test_the_ai_pipeline_populates_markdown_and_sanitized_html(): void
     {
         $lecture = $this->makeLecture($this->makeUser('owner@example.com'));
+
+        // Model output is untrusted: it may contain raw HTML and unsafe links.
+        $markdown = "# Generated notes\n\n**Key** point\n\n"
+            ."<script>alert('md')</script>\n\n"
+            ."<img src=x onerror=alert(1)>\n\n"
+            .'[bad](javascript:alert(1)) [good](https://example.com)';
 
         $ai = Mockery::mock(AiService::class);
         $ai->shouldReceive('transcribe')->once()->andReturn('Transcript text');
         $ai->shouldReceive('summarize')->once()->andReturn([
-            'content' => '# Generated notes',
+            'content' => $markdown,
             'tokens_used' => 42,
             'model' => 'gemini-test',
         ]);
@@ -395,8 +481,25 @@ class SummaryRichTextTest extends TestCase
 
         $summary = Summary::where('lecture_id', $lecture->id)->sole();
 
-        $this->assertSame('# Generated notes', $summary->content_markdown);
-        $this->assertNull($summary->content_html);
+        $this->assertSame($markdown, $summary->content_markdown);
+
+        // The editor and PDF read content_html, so the pipeline seeds it with
+        // the rendered markdown, passed through the same `summary` purifier
+        // that guards editor saves.
+        $html = $summary->content_html;
+        $this->assertSame(
+            Purify::config('summary')->clean(MarkdownService::toHtml($markdown)),
+            $html,
+        );
+        $this->assertStringContainsString('<h1>Generated notes</h1>', $html);
+        $this->assertStringContainsString('<strong>Key</strong>', $html);
+        $this->assertStringContainsString('<a href="https://example.com">good</a>', $html);
+        $this->assertStringNotContainsString('<script', $html);
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringNotContainsString('onerror', $html);
+        $this->assertStringNotContainsString('alert', $html);
+        $this->assertStringNotContainsString('javascript:', $html);
+        $this->assertTrue($summary->hasRichContent());
     }
 
     public function test_pdf_export_renders_the_html_body_when_present(): void

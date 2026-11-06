@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
@@ -33,7 +34,7 @@ import { PendingLectures } from "@/components/app/PendingLectures";
 import { ApiError, toList } from "@/lib/api";
 import { toast } from "sonner";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 /** `?course=<id>` opens the page already filtered, e.g. from the dashboard. */
 const summariesSearch = z.object({ course: z.string().optional(), folder: z.string().optional() });
@@ -187,7 +188,7 @@ function SummariesPage() {
               title: summary.title,
               course: summary.course?.name ?? t.shell.general,
               lecture: summary.lecture?.lecture_no ?? 1,
-              date: new Date(summary.created_at ?? Date.now()).toLocaleDateString(undefined, {
+              date: new Date(summary.created_at ?? Date.now()).toLocaleDateString(dateLocale(), {
                 day: "2-digit",
                 month: "short",
               }),
@@ -199,7 +200,7 @@ function SummariesPage() {
           setCourses(toList(courseData));
         })
         .catch((cause) =>
-          setLoadError(cause instanceof ApiError ? cause.message : t.summaries.loadFailed),
+          setLoadError(cause instanceof ApiError ? tx(cause.message) : t.summaries.loadFailed),
         )
         .finally(() => setLoading(false)),
     [t],
@@ -240,7 +241,7 @@ function SummariesPage() {
       await studentApi.updateSummary(id, { title: nextTitle });
       setItems((xs) => xs.map((x) => (x.id === id ? { ...x, title: nextTitle } : x)));
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaries.renameFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.renameFailed);
     }
   }
   async function remove(id: string) {
@@ -250,7 +251,7 @@ function SummariesPage() {
       setItems((xs) => xs.filter((x) => x.id !== id));
       toast.success(t.summaries.deleted);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaries.deleteFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.deleteFailed);
     }
   }
   async function move(id: string) {
@@ -264,7 +265,7 @@ function SummariesPage() {
       announceStudentDataChange("summaries", "courses");
       void reloadSummaries();
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaries.moveFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.moveFailed);
     }
   }
   async function share(id: string) {
@@ -273,7 +274,7 @@ function SummariesPage() {
       await navigator.clipboard?.writeText(result.share_url);
       toast.success(t.summaries.shareCopied);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.summaries.shareFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.shareFailed);
     }
   }
 
@@ -338,7 +339,8 @@ function SummariesPage() {
                 className="mt-1 w-full justify-start text-muted-foreground"
               >
                 <Link to="/folders">
-                  {t.summaries.manageFolders} <ArrowRight className="ms-auto h-3.5 w-3.5" />
+                  {t.summaries.manageFolders}{" "}
+                  <ArrowRight className="ms-auto h-3.5 w-3.5 rtl:rotate-180" />
                 </Link>
               </Button>
             </div>
@@ -463,7 +465,8 @@ function SummariesPage() {
                           </p>
                           <div className="mt-3 flex items-center justify-between">
                             <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
-                              {t.summaries.openSummary} <ArrowRight className="h-3.5 w-3.5" />
+                              {t.summaries.openSummary}{" "}
+                              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                             </span>
                             <Link
                               to="/study"

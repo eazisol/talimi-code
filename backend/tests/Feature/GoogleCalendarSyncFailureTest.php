@@ -97,7 +97,11 @@ class GoogleCalendarSyncFailureTest extends TestCase
     public function test_an_unauthorized_calendar_response_also_asks_for_a_reconnect(): void
     {
         $user = $this->connectedUser();
-        Http::fake([self::EVENTS_URL => Http::response(['error' => ['errors' => [['reason' => 'authError']]]], 401)]);
+        // A 401 first triggers one refresh + retry; the retry is rejected too.
+        Http::fake([
+            self::TOKEN_URL => Http::response(['access_token' => 'new-token', 'expires_in' => 3600]),
+            self::EVENTS_URL => Http::response(['error' => ['errors' => [['reason' => 'authError']]]], 401),
+        ]);
 
         $this->actingAs($user)
             ->postJson('/api/v1/calendar/sync')

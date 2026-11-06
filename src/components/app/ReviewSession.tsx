@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Loader2, Brain, CheckCircle2, RefreshCw } from "lucide-react";
-import { errorMessage } from "@/lib/api";
 import { studyApi, type DueCardDto, type StudyStatsDto } from "@/lib/sessions-api";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, useAppT, type AppDict, errorMessage } from "@/lib/i18n-app";
 
 const GRADES = (
   t: AppDict,

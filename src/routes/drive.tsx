@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { connectGoogleDrive, driveApi, type DriveFile } from "@/lib/google-api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, tx, useAppT } from "@/lib/i18n-app";
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -75,7 +76,7 @@ function formatSize(bytes: number | null) {
 
 function formatDate(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString(undefined, {
+  return new Date(value).toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -104,7 +105,7 @@ function DrivePage() {
       setError("");
       void queryClient.invalidateQueries({ queryKey: ["drive"] });
     },
-    onError: (cause: Error) => setError(cause.message),
+    onError: (cause: Error) => setError(tx(cause.message)),
   });
 
   const disconnect = useMutation({

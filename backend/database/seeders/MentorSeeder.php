@@ -48,6 +48,16 @@ class MentorSeeder extends Seeder
             ]
         );
 
+        // Local/testing demo only: switch on the provider-plan entitlement for
+        // the demo mentor so the seeded marketplace is not empty. In every other
+        // environment the plan stays an explicit, admin-only action.
+        if (app()->environment(['local', 'testing'])) {
+            $mentor->forceFill([
+                'provider_plan_active' => true,
+                'provider_plan_activated_at' => now(),
+            ])->save();
+        }
+
         $profile->availability()->delete();
         foreach ([1, 2, 3, 4] as $weekday) {
             MentorAvailability::create([

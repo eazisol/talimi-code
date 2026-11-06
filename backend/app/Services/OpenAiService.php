@@ -14,8 +14,6 @@ use Illuminate\Support\Facades\Storage;
 
 class OpenAiService implements AiSummaryProvider
 {
-    private const BASE_URL = 'https://api.openai.com/v1';
-
     private const MAX_TRANSCRIPTION_FILE_BYTES = 25 * 1024 * 1024;
 
     private const LANGUAGE_NAMES = [
@@ -37,6 +35,11 @@ class OpenAiService implements AiSummaryProvider
         $this->apiKey = (string) config('services.openai.api_key');
         $this->transcribeModel = (string) config('services.openai.transcribe_model', 'gpt-transcribe');
         $this->summaryModel = (string) config('services.openai.summary_model', 'gpt-4o-mini');
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/');
     }
 
     public function transcribe(Lecture $lecture): string
@@ -74,7 +77,7 @@ class OpenAiService implements AiSummaryProvider
             $response = Http::timeout((int) config('services.openai.transcribe_timeout', 900))
                 ->withToken($this->apiKey)
                 ->attach('file', $handle, basename($path), ['Content-Type' => $lecture->audio_mime])
-                ->post(self::BASE_URL.'/audio/transcriptions', $payload);
+                ->post($this->baseUrl().'/audio/transcriptions', $payload);
         } finally {
             if (is_resource($handle)) {
                 fclose($handle);
@@ -138,8 +141,14 @@ class OpenAiService implements AiSummaryProvider
         $tokensUsed = (int) data_get($result, 'usage.total_tokens', 0);
         $this->logRequest($lecture, $this->summaryModel, $tokensUsed, $this->elapsedMs($startTime));
 
+        $content = $this->stripCodeFence((string) data_get($result, 'choices.0.message.content', ''));
+
+        if ($content === '') {
+            throw new AiRequestFailedException('OpenAI returned an empty summary');
+        }
+
         return [
-            'content' => $this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')),
+            'content' => $content,
             'tokens_used' => $tokensUsed,
             'model' => $this->summaryModel,
         ];
@@ -255,7 +264,7 @@ class OpenAiService implements AiSummaryProvider
             throw new AiRequestFailedException('OpenAI returned no usable quiz questions');
         }
 
-        return $questions;
+        return array_slice($questions, 0, max(1, $count));
     }
 
     // -------------------------------------------------------------------------
@@ -372,12 +381,12 @@ class OpenAiService implements AiSummaryProvider
             $payload['response_format'] = ['type' => 'json_object'];
         }
 
-        $response = Http::timeout(300)
+        $response = Http::timeout(max(1, (int) config('services.openai.chat_timeout', 300)))
             ->withToken($this->apiKey)
-            ->post(self::BASE_URL.'/chat/completions', $payload);
+            ->post($this->baseUrl().'/chat/completions', $payload);
 
-        if ($response->status() === 429) {
-            $this->fail($context.' rate-limited', $lecture, $response->body(), 429);
+        if (in_array($response->status(), [429, 503], true)) {
+            $this->fail($context.' rate-limited', $lecture, $response->body(), $response->status());
         }
 
         if ($response->failed()) {
@@ -385,8 +394,13 @@ class OpenAiService implements AiSummaryProvider
         }
 
         $result = $response->json();
+        $result = is_array($result) ? $result : [];
 
-        return is_array($result) ? $result : [];
+        if (data_get($result, 'choices.0.finish_reason') === 'content_filter' || filled(data_get($result, 'choices.0.message.refusal'))) {
+            $this->fail($context.' was refused by the model', $lecture, $response->body());
+        }
+
+        return $result;
     }
 
     /**
@@ -414,6 +428,10 @@ class OpenAiService implements AiSummaryProvider
         }
 
         $correctIndex = $question['correct_index'] ?? null;
+
+        if (is_string($correctIndex) && ctype_digit($correctIndex)) {
+            $correctIndex = (int) $correctIndex;
+        }
 
         if (! is_int($correctIndex) || $correctIndex < 0 || $correctIndex >= count($options)) {
             return null;
@@ -468,6 +486,17 @@ class OpenAiService implements AiSummaryProvider
         return (int) ((microtime(true) - $startTime) * 1000);
     }
 
+    /**
+     * Only the provider's short error.message (never the whole JSON body, which
+     * can carry project ids and links) is allowed into the exception message.
+     */
+    private function providerReason(string $body): string
+    {
+        $reason = data_get(json_decode($body, true), 'error.message');
+
+        return is_string($reason) && trim($reason) !== '' ? ': '.mb_substr(trim($reason), 0, 200) : '';
+    }
+
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null): never
     {
         Log::error('OpenAI '.$message, [
@@ -476,10 +505,11 @@ class OpenAiService implements AiSummaryProvider
             'response' => $body,
         ]);
 
-        $message = 'OpenAI '.$message.($body === '' ? '' : ': '.$body);
+        // Provider body stays in the log; the message becomes the user-visible failure_reason.
+        $message = 'OpenAI '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
         throw match ($status) {
-            429 => new AiRateLimitedException($message),
+            429, 503 => new AiRateLimitedException($message),
             default => new AiRequestFailedException($message),
         };
     }

@@ -19,7 +19,7 @@ class MentorSlotService
     {
         $profile->loadMissing(['availability', 'availabilityExceptions']);
 
-        $tz = $profile->timezone ?: GoogleCalendarService::timeZone();
+        $tz = $this->zoneFor($profile);
         $now = CarbonImmutable::now($tz);
         $out = [];
         $taken = $this->bookedKeys($profile, $tz);
@@ -73,11 +73,21 @@ class MentorSlotService
         return $out;
     }
 
+    /** The mentor's own IANA zone; falls back to the platform default when unset or invalid. */
+    public function zoneFor(MentorProfile $profile): string
+    {
+        $tz = (string) $profile->timezone;
+
+        return $tz !== '' && in_array($tz, \DateTimeZone::listIdentifiers(), true)
+            ? $tz
+            : GoogleCalendarService::timeZone();
+    }
+
     /** Is a specific datetime (in the mentor's timezone) still bookable? */
     public function isBookable(MentorProfile $profile, CarbonImmutable $moment): bool
     {
         $profile->loadMissing(['availability', 'availabilityExceptions']);
-        $tz = $profile->timezone ?: GoogleCalendarService::timeZone();
+        $tz = $this->zoneFor($profile);
         $moment = $moment->setTimezone($tz);
         $key = $moment->format('Y-m-d H:i');
 

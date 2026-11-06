@@ -18,8 +18,6 @@ use Illuminate\Support\Sleep;
 
 class GeminiService implements AiSummaryProvider
 {
-    private const BASE_URL = 'https://generativelanguage.googleapis.com';
-
     /**
      * Uploaded audio is transcoded asynchronously and is unusable until it
      * reports ACTIVE, so uploads are polled up to this many times.
@@ -51,6 +49,16 @@ class GeminiService implements AiSummaryProvider
         $this->apiKey = (string) config('services.gemini.api_key');
         $this->transcribeModel = (string) config('services.gemini.transcribe_model');
         $this->summaryModel = (string) config('services.gemini.summary_model');
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com'), '/');
+    }
+
+    private function generateTimeout(): int
+    {
+        return max(1, (int) config('services.gemini.generate_timeout', 300));
     }
 
     public function transcribe(Lecture $lecture): string
@@ -110,7 +118,7 @@ Format in clean Markdown.";
                     'parts' => [['text' => $prompt]],
                 ]],
             ],
-            timeout: 300,
+            timeout: $this->generateTimeout(),
             context: 'summarization',
             lecture: $lecture,
         );
@@ -118,8 +126,15 @@ Format in clean Markdown.";
         $tokensUsed = $this->tokensUsed($result);
         $this->logRequest($lecture, $model, $tokensUsed, $this->elapsedMs($startTime));
 
+        $content = $this->stripCodeFence($this->extractText($result));
+
+        // An empty summary must fail the lecture (retryable) instead of being saved as a blank page.
+        if ($content === '') {
+            throw new AiRequestFailedException('Gemini returned an empty summary');
+        }
+
         return [
-            'content' => $this->stripCodeFence($this->extractText($result)),
+            'content' => $content,
             'tokens_used' => $tokensUsed,
             'model' => $model,
         ];
@@ -170,7 +185,7 @@ Rules:
                         ],
                     ],
                 ],
-                timeout: 300,
+                timeout: $this->generateTimeout(),
                 context: 'flashcard generation',
                 lecture: $lecture,
             );
@@ -255,7 +270,7 @@ Rules:
                     ],
                 ],
             ],
-            timeout: 300,
+            timeout: $this->generateTimeout(),
             context: 'quiz generation',
             lecture: $lecture,
         );
@@ -277,7 +292,7 @@ Rules:
             throw new AiRequestFailedException('Gemini returned no usable quiz questions');
         }
 
-        return $questions;
+        return array_slice($questions, 0, max(1, $count));
     }
 
     public function generateGlossary(string $content, int $count = 12, ?Lecture $lecture = null): array
@@ -319,7 +334,7 @@ Rules:
                     ],
                 ],
             ],
-            timeout: 300,
+            timeout: $this->generateTimeout(),
             context: 'glossary generation',
             lecture: $lecture,
         );
@@ -361,7 +376,7 @@ Rules:
                     'parts' => [['text' => $prompt]],
                 ]],
             ],
-            timeout: 300,
+            timeout: $this->generateTimeout(),
             context: 'ask ai',
             lecture: $lecture,
         );
@@ -433,6 +448,10 @@ Rules:
         }
 
         $correctIndex = $question['correct_index'] ?? null;
+
+        if (is_string($correctIndex) && ctype_digit($correctIndex)) {
+            $correctIndex = (int) $correctIndex;
+        }
 
         if (! is_int($correctIndex) || $correctIndex < 0 || $correctIndex >= count($options)) {
             return null;
@@ -551,7 +570,7 @@ Rules:
 
         $response = Http::timeout(900)
             ->withHeaders(['x-goog-api-key' => $this->apiKey])
-            ->post(self::BASE_URL.'/v1beta/interactions', [
+            ->post($this->baseUrl().'/v1beta/interactions', [
                 'model' => $model,
                 'input' => [[
                     'type' => 'audio',
@@ -577,7 +596,7 @@ Rules:
             if ($response->status() === 400) {
                 Log::error('Gemini transcribe model rejected the input', ['lecture_id' => $lecture->id, 'response' => $response->body()] + $inputs);
 
-                throw new AiInputRejectedException('Gemini transcription failed: '.$response->body());
+                throw new AiInputRejectedException('Gemini transcription failed (HTTP 400)'.$this->providerReason($response->body()));
             }
 
             $this->fail('transcription failed', $lecture, $response->body(), $response->status(), $inputs);
@@ -651,7 +670,7 @@ Rules:
                 'X-Goog-Upload-Header-Content-Length' => (string) $size,
                 'X-Goog-Upload-Header-Content-Type' => $mimeType,
             ])
-            ->post(self::BASE_URL.'/upload/v1beta/files', [
+            ->post($this->baseUrl().'/upload/v1beta/files', [
                 'file' => ['display_name' => basename($path)],
             ]);
 
@@ -726,7 +745,7 @@ Rules:
 
             $response = Http::timeout(30)
                 ->withHeaders(['x-goog-api-key' => $this->apiKey])
-                ->get(self::BASE_URL.'/v1beta/'.$file['name']);
+                ->get($this->baseUrl().'/v1beta/'.$file['name']);
 
             if ($response->failed()) {
                 $this->fail('audio upload status could not be read', $lecture, $response->body(), $response->status());
@@ -745,7 +764,7 @@ Rules:
         try {
             Http::timeout(30)
                 ->withHeaders(['x-goog-api-key' => $this->apiKey])
-                ->delete(self::BASE_URL.'/v1beta/'.$name);
+                ->delete($this->baseUrl().'/v1beta/'.$name);
         } catch (\Throwable $e) {
             // Uploads expire after 48 hours on their own, so a failed cleanup
             // must not fail the lecture.
@@ -761,7 +780,7 @@ Rules:
     {
         $response = Http::timeout($timeout)
             ->withHeaders(['x-goog-api-key' => $this->apiKey])
-            ->post(self::BASE_URL."/v1beta/models/{$model}:generateContent", $payload);
+            ->post($this->baseUrl()."/v1beta/models/{$model}:generateContent", $payload);
 
         if ($response->failed()) {
             $this->fail($context.' failed', $lecture, $response->body(), $response->status());
@@ -773,7 +792,17 @@ Rules:
             $this->fail($context." was blocked ({$blockReason})", $lecture, $response->body());
         }
 
-        return is_array($result) ? $result : [];
+        $result = is_array($result) ? $result : [];
+
+        // A candidate cut off by the safety filter carries no usable text, so
+        // report it as a block instead of an "empty" answer.
+        $finishReason = (string) data_get($result, 'candidates.0.finishReason', '');
+
+        if (in_array($finishReason, ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_SAFETY'], true)) {
+            $this->fail($context." was blocked ({$finishReason})", $lecture, $response->body());
+        }
+
+        return $result;
     }
 
     /**
@@ -973,6 +1002,17 @@ Rules:
         return (int) ((microtime(true) - $startTime) * 1000);
     }
 
+    /**
+     * Only the provider's short error.message (never the whole JSON body, which
+     * can carry project ids and links) is allowed into the exception message.
+     */
+    private function providerReason(string $body): string
+    {
+        $reason = data_get(json_decode($body, true), 'error.message');
+
+        return is_string($reason) && trim($reason) !== '' ? ': '.mb_substr(trim($reason), 0, 200) : '';
+    }
+
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null, array $context = []): never
     {
         Log::error('Gemini '.$message, [
@@ -981,7 +1021,9 @@ Rules:
             'response' => $body,
         ] + $context);
 
-        $message = 'Gemini '.$message.($body === '' ? '' : ': '.$body);
+        // The provider body stays in the log. The exception message is stored as the
+        // lecture's user-visible failure_reason, so it must not carry raw provider JSON.
+        $message = 'Gemini '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
         // 429/503 are capacity failures. Some 404s are retired model ids, which
         // are also worth trying against the next configured Gemini model.

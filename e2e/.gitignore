@@ -1,0 +1,5 @@
+artifacts/
+.auth/
+.vite-cache/
+test-results/
+playwright-report/

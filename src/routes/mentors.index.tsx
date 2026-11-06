@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Select,
@@ -22,9 +24,10 @@ import {
   Video,
   Building2,
   Award,
+  Languages,
+  Loader2,
 } from "lucide-react";
-import { type Mentor } from "@/lib/mentors";
-import { loadMentors } from "@/lib/mentor-api";
+import { mentorApi, toMentor, type MentorQuery } from "@/lib/mentor-api";
 import { fill, useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentors/")({
@@ -32,54 +35,58 @@ export const Route = createFileRoute("/mentors/")({
   component: Mentors,
 });
 
+const ALL = "__all__";
+const PAGE_SIZE = 12;
+
 function Mentors() {
   const { t } = useAppT();
-  const [all, setAll] = useState<Mentor[]>([]);
-  const [loading, setLoading] = useState(true);
+  const tm = t.mentorB4;
   const [q, setQ] = useState("");
-  const [major, setMajor] = useState("All majors");
-  const [uni, setUni] = useState("All universities");
-  const [degree, setDegree] = useState("All degrees");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [major, setMajor] = useState(ALL);
+  const [uni, setUni] = useState(ALL);
+  const [degree, setDegree] = useState(ALL);
+  const [language, setLanguage] = useState(ALL);
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [service, setService] = useState<"all" | "chat" | "zoom">("all");
 
   useEffect(() => {
-    let active = true;
-    loadMentors().then(({ mentors }) => {
-      if (!active) return;
-      setAll(mentors);
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
+    return () => clearTimeout(id);
+  }, [q]);
 
-  const MAJORS = useMemo(
-    () => ["All majors", ...Array.from(new Set(all.map((m) => m.field).filter(Boolean)))],
-    [all],
-  );
-  const UNIVERSITIES = useMemo(
-    () => [
-      "All universities",
-      ...Array.from(new Set(all.map((m) => m.university).filter(Boolean))),
-    ],
-    [all],
-  );
-  const DEGREES = useMemo(
-    () => ["All degrees", ...Array.from(new Set(all.map((m) => m.degree).filter(Boolean)))],
-    [all],
-  );
+  // Filters are applied by the API so every page of the directory is searchable.
+  const query: MentorQuery = {
+    q: debouncedQ || undefined,
+    field: major === ALL ? undefined : major,
+    university: uni === ALL ? undefined : uni,
+    degree: degree === ALL ? undefined : degree,
+    language: language === ALL ? undefined : language,
+    available: availableOnly || undefined,
+    per_page: PAGE_SIZE,
+  };
 
-  const list = all.filter((m) => {
-    const matchesQ =
-      m.name.toLowerCase().includes(q.toLowerCase()) ||
-      m.field.toLowerCase().includes(q.toLowerCase()) ||
-      m.tags.some((t) => t.toLowerCase().includes(q.toLowerCase()));
-    const matchesMajor = major === "All majors" || m.field === major;
-    const matchesUni = uni === "All universities" || m.university === uni;
-    const matchesDegree = degree === "All degrees" || m.degree === degree;
-    return matchesQ && matchesMajor && matchesUni && matchesDegree;
+  const options = useQuery({
+    queryKey: ["mentors", "filters"],
+    queryFn: () => mentorApi.filters(),
   });
+
+  const directory = useInfiniteQuery({
+    queryKey: ["mentors", "directory", query],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => mentorApi.listPage({ ...query, page: pageParam }),
+    getNextPageParam: (last) => (last.page < last.lastPage ? last.page + 1 : undefined),
+  });
+
+  const pages = directory.data?.pages ?? [];
+  const list = pages.flatMap((p) => p.mentors).map((dto, i) => toMentor(dto, i));
+  const total = pages[0]?.total ?? 0;
+  const loading = directory.isLoading;
+
+  const MAJORS = options.data?.fields ?? [];
+  const UNIVERSITIES = options.data?.universities ?? [];
+  const DEGREES = options.data?.degrees ?? [];
+  const LANGUAGES = options.data?.languages ?? [];
 
   return (
     <AppShell title={t.providers.title} activeLabel="Mentors">
@@ -94,21 +101,24 @@ function Mentors() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t.providers.searchPlaceholder}
+            aria-label={t.providers.searchPlaceholder}
+            data-testid="mentor-search"
             className="h-10 ps-9"
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Select value={major} onValueChange={setMajor}>
-            <SelectTrigger>
+            <SelectTrigger data-testid="filter-major">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-muted-foreground" />
                 <SelectValue />
               </div>
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={ALL}>{t.providers.allMajors}</SelectItem>
               {MAJORS.map((m) => (
                 <SelectItem key={m} value={m}>
-                  {m === "All majors" ? t.providers.allMajors : m}
+                  {m}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -121,9 +131,10 @@ function Mentors() {
               </div>
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={ALL}>{t.providers.allUniversities}</SelectItem>
               {UNIVERSITIES.map((u) => (
                 <SelectItem key={u} value={u}>
-                  {u === "All universities" ? t.providers.allUniversities : u}
+                  {u}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -136,9 +147,10 @@ function Mentors() {
               </div>
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={ALL}>{t.providers.allDegrees}</SelectItem>
               {DEGREES.map((d) => (
                 <SelectItem key={d} value={d}>
-                  {d === "All degrees" ? t.providers.allDegrees : d}
+                  {d}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -154,16 +166,50 @@ function Mentors() {
             </SelectContent>
           </Select>
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <div className="w-full sm:w-64">
+            <Select value={language} onValueChange={setLanguage}>
+              <SelectTrigger aria-label={tm.language} data-testid="filter-language">
+                <div className="flex items-center gap-2">
+                  <Languages className="h-4 w-4 text-muted-foreground" />
+                  <SelectValue />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>{tm.allLanguages}</SelectItem>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l} value={l}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={availableOnly}
+              onCheckedChange={setAvailableOnly}
+              data-testid="filter-available"
+            />
+            {tm.availableOnly}
+          </label>
+        </div>
       </Card>
 
-      <p className="mb-4 text-sm text-muted-foreground">
-        {loading ? t.providers.loading : fill(t.providers.found, { count: list.length })}
+      <p className="mb-4 text-sm text-muted-foreground" data-testid="mentor-count">
+        {loading ? t.providers.loading : fill(t.providers.found, { count: total })}
       </p>
+      {directory.isError && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {tm.loadFailed}
+        </p>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((m) => (
           <Card
             key={m.id}
+            data-testid="mentor-card"
             className="flex flex-col border-border/70 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
           >
             <div className="flex items-start gap-4">
@@ -233,7 +279,26 @@ function Mentors() {
         ))}
       </div>
 
-      {list.length === 0 && (
+      {directory.hasNextPage && (
+        <div className="mt-6 grid place-items-center">
+          <Button
+            variant="outline"
+            data-testid="mentor-load-more"
+            disabled={directory.isFetchingNextPage}
+            onClick={() => void directory.fetchNextPage()}
+          >
+            {directory.isFetchingNextPage ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> {tm.loadingMore}
+              </>
+            ) : (
+              tm.loadMore
+            )}
+          </Button>
+        </div>
+      )}
+
+      {!loading && list.length === 0 && (
         <div className="grid place-items-center py-20 text-center text-muted-foreground">
           {t.providers.noMatch}
         </div>

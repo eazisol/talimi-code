@@ -20,6 +20,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -38,6 +39,19 @@ class ProcessLectureJob implements ShouldQueue
      * worker must not reclaim the job mid-flight.
      */
     public int $timeout = 1800;
+
+    /**
+     * A timed-out attempt is killed mid-stage and leaves the lecture in
+     * Transcribing/Summarizing. A further queue attempt would then be skipped by
+     * claimLectureForProcessing() ("processing already started"), so retrying it
+     * only burns attempts while the lecture looks stuck. Failing straight away
+     * runs failed(), which marks the lecture Failed (retryable via LectureRetry)
+     * and notifies the owner. Every queue connection's retry_after must stay above
+     * $timeout for this to hold (see QueueAndRealtimeConfigTest).
+     */
+    public bool $failOnTimeout = true;
+
+    public const TIMEOUT_FAILURE_REASON = 'Processing took too long and was stopped. You can retry this lecture.';
 
     public function __construct(
         public Lecture $lecture
@@ -175,9 +189,13 @@ class ProcessLectureJob implements ShouldQueue
 
         // Only say "max retries" when attempts were actually exhausted; a deterministic
         // failure stops on the first try and its own message is the useful one.
-        $reason = $this->attempts() >= $this->tries
-            ? 'Max retries exceeded: '.$exception->getMessage()
-            : $exception->getMessage();
+        $reason = match (true) {
+            // The framework message ("App\Jobs\ProcessLectureJob has timed out.") is
+            // shown to the student, so give them something they can act on.
+            $exception instanceof TimeoutExceededException => self::TIMEOUT_FAILURE_REASON,
+            $this->attempts() >= $this->tries => 'Max retries exceeded: '.$exception->getMessage(),
+            default => $exception->getMessage(),
+        };
 
         $this->lecture->update([
             'status' => LectureStatus::Failed,

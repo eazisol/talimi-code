@@ -27,6 +27,12 @@ class EmailService
             return;
         }
 
+        if (blank(config('services.talimi_email.api_key'))) {
+            Log::warning('Email skipped — TALIMI_EMAIL_API_KEY is not configured', ['subject' => $subject]);
+
+            return;
+        }
+
         $recipients = collect((array) $to)
             ->map(fn ($address) => trim((string) $address))
             ->filter(fn ($address) => filter_var($address, FILTER_VALIDATE_EMAIL) !== false)

@@ -310,10 +310,16 @@ export function CalendarEventDetails({
           <Button variant="outline" disabled={deleting} onClick={() => onOpenChange(false)}>
             {t.calendar.close}
           </Button>
-          <Button variant="outline" disabled={deleting} onClick={onEdit}>
+          <Button variant="outline" disabled={deleting} onClick={onEdit} data-testid="event-edit">
             {t.calendar.editEventTitle}
           </Button>
-          <Button variant="destructive" disabled={deleting} onClick={onDelete} className="gap-1.5">
+          <Button
+            variant="destructive"
+            disabled={deleting}
+            onClick={onDelete}
+            className="gap-1.5"
+            data-testid="event-delete"
+          >
             {deleting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (

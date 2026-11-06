@@ -105,9 +105,12 @@ function StudentsPage() {
       )}
 
       {!loading && !error && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {rows.map((s, i) => (
-            <Card key={s.id} className="flex items-start gap-4 border-border/70 p-5 shadow-soft">
+            <Card
+              key={s.id}
+              className="flex min-w-0 items-start gap-4 border-border/70 p-5 shadow-soft"
+            >
               <Avatar className="h-12 w-12 shrink-0">
                 <AvatarFallback
                   className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}
@@ -150,7 +153,7 @@ function StudentsPage() {
                       ? fill(t.mentorStudents.last, { date: formatSession(s.last_session_at).date })
                       : t.mentorStudents.noneScheduled}
                 </p>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" className="gap-1" onClick={() => openChat(s)}>
                     <MessageSquare className="h-4 w-4" /> {t.mentorStudents.message}
                   </Button>

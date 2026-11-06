@@ -43,12 +43,15 @@ import {
   AlertCircle,
   Trash2,
   Flame,
+  Pencil,
 } from "lucide-react";
 import { REPORT_REASONS, type ReportReason } from "@/lib/community-data";
+import { ApiError } from "@/lib/api";
 import {
   forumApi,
   colorFor,
   initialsOf,
+  isVerifiedMentor,
   timeAgo,
   type ForumSort,
   type ForumThreadDto,
@@ -64,11 +67,13 @@ const categories = [
   { id: "off-topic", label: "Off Topic", accent: "bg-chart-4" },
 ] as const;
 
-const categoryLabel = (id: string) => categories.find((c) => c.id === id)?.label ?? "General";
-
 export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
-  const { t: dict } = useAppT();
+  const { t: dict, lang } = useAppT();
   const tc = dict.community;
+  const tb = dict.communityB4;
+  const categoryLabel = (id: string) =>
+    (tb.categories as Record<string, string>)[id] ?? tb.categories.general;
+  const ago = (iso?: string) => timeAgo(iso, tb.time, lang);
   const [threads, setThreads] = useState<ForumThreadDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +94,14 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   const [newBody, setNewBody] = useState("");
   const [newCategory, setNewCategory] = useState("study-tips");
   const [posting, setPosting] = useState(false);
+
+  const [editing, setEditing] = useState<{
+    id: string | number;
+    title: string;
+    category: string;
+    body: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const [replyBody, setReplyBody] = useState("");
   const [replying, setReplying] = useState(false);
@@ -112,11 +125,11 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
       setLastPage(result.last_page);
       setTotal(result.total);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load the forum.");
+      setError(cause instanceof Error ? cause.message : tb.loadError);
     } finally {
       setLoading(false);
     }
-  }, [activeCategory, query, sort]);
+  }, [activeCategory, query, sort, tb.loadError]);
 
   const loadMore = async () => {
     if (loadingMore || page >= lastPage) return;
@@ -153,7 +166,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     try {
       setOpenThread(await forumApi.thread(id));
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not open this discussion.");
+      toast.error(cause instanceof Error ? cause.message : tb.openError);
     } finally {
       setThreadLoading(false);
     }
@@ -165,6 +178,8 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     if (!initialThreadId || deepLinked.current === initialThreadId) return;
     deepLinked.current = initialThreadId;
     void openThreadById(initialThreadId);
+    // Runs once per deep-linked id (guarded by the ref above); openThreadById is recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialThreadId]);
 
   const applyReaction = (
@@ -194,7 +209,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
       const res = await forumApi.react(id, type);
       applyReaction(id, type, res.active, res.count);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not save your reaction.");
+      toast.error(cause instanceof Error ? cause.message : tb.reactError);
     }
   };
 
@@ -213,9 +228,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
       setNewBody("");
       setNewCategory("study-tips");
       setComposerOpen(false);
-      toast.success("Discussion posted");
+      toast.success(tb.postedToast);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not post the discussion.");
+      toast.error(cause instanceof Error ? cause.message : tb.postError);
     } finally {
       setPosting(false);
     }
@@ -242,9 +257,30 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
       );
       setReplyBody("");
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not post your reply.");
+      toast.error(cause instanceof Error ? cause.message : tb.replyPostError);
     } finally {
       setReplying(false);
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!editing || !editing.title.trim()) return;
+    setSaving(true);
+    try {
+      const updated = await forumApi.updateThread(editing.id, {
+        title: editing.title.trim(),
+        category: editing.category,
+        body: editing.body.trim() || null,
+      });
+      const patch = { title: updated.title, category: updated.category, body: updated.body };
+      setThreads((ts) => ts.map((t) => (t.id === editing.id ? { ...t, ...patch } : t)));
+      setOpenThread((t) => (t && t.id === editing.id ? { ...t, ...patch } : t));
+      setEditing(null);
+      toast.success(tb.updatedToast);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : tb.updateError);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -254,9 +290,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
       setThreads((ts) => ts.filter((t) => t.id !== id));
       setTotal((n) => Math.max(0, n - 1));
       setOpenThread((t) => (t && t.id === id ? null : t));
-      toast.success("Discussion deleted");
+      toast.success(tb.deletedToast);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not delete the discussion.");
+      toast.error(cause instanceof Error ? cause.message : tb.deleteError);
     }
   };
 
@@ -272,9 +308,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             }
           : t,
       );
-      toast.success("Reply deleted");
+      toast.success(tb.replyDeletedToast);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not delete the reply.");
+      toast.error(cause instanceof Error ? cause.message : tb.replyDeleteError);
     }
   };
 
@@ -289,17 +325,26 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         reason: reportReason,
         note: reportNote.trim() || undefined,
       });
-      toast.success("Report submitted", {
-        description: "Our moderation team will review it shortly.",
-      });
+      toast.success(tb.reportSubmitted, { description: tb.reportSubmittedBody });
       setReportTarget(null);
       setReportReason("spam");
       setReportNote("");
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not submit the report.");
+      toast.error(reportErrorText(cause));
     } finally {
       setReporting(false);
     }
+  };
+
+  const reportErrorText = (cause: unknown) => {
+    if (cause instanceof ApiError) {
+      if (cause.status === 429) return tb.reportThrottled;
+      if (cause.status === 404) return tb.reportGone;
+      if (cause.status === 422 && /already reported/i.test(cause.message)) {
+        return tb.reportDuplicate;
+      }
+    }
+    return cause instanceof Error && cause.message ? cause.message : tb.reportError;
   };
 
   const reportDialog = (
@@ -311,12 +356,14 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Report {reportTarget?.type === "reply" ? "reply" : "post"}</DialogTitle>
+          <DialogTitle>
+            {reportTarget?.type === "reply" ? tb.reportReply : tb.reportPost}
+          </DialogTitle>
           <DialogDescription>{reportTarget?.title}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div>
-            <Label className="text-sm font-semibold">Reason</Label>
+            <Label className="text-sm font-semibold">{tb.reportReason}</Label>
             <RadioGroup
               value={reportReason}
               onValueChange={(v) => setReportReason(v as ReportReason)}
@@ -329,27 +376,27 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-2.5 text-sm hover:bg-secondary"
                 >
                   <RadioGroupItem id={`rr-${r.id}`} value={r.id} />
-                  {r.label}
+                  {tb.reportReasons[r.id]}
                 </label>
               ))}
             </RadioGroup>
           </div>
           <div>
             <Label htmlFor="rep-note" className="text-sm font-semibold">
-              Additional details (optional)
+              {tb.reportDetails}
             </Label>
             <Textarea
               id="rep-note"
               value={reportNote}
               onChange={(e) => setReportNote(e.target.value)}
-              placeholder="Add any context that will help moderators..."
+              placeholder={tb.reportDetailsPlaceholder}
               className="mt-2 min-h-20"
             />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setReportTarget(null)}>
-            Cancel
+            {tb.cancel}
           </Button>
           <Button variant="hero" onClick={submitReport} disabled={reporting}>
             {reporting ? (
@@ -357,7 +404,74 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             ) : (
               <Flag className="h-4 w-4" />
             )}{" "}
-            Submit report
+            {tb.reportSubmit}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const editDialog = (
+    <Dialog
+      open={!!editing}
+      onOpenChange={(o) => {
+        if (!o) setEditing(null);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{tb.editDiscussion}</DialogTitle>
+        </DialogHeader>
+        {editing && (
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="e-title">{tb.titleLabel}</Label>
+              <Input
+                id="e-title"
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                className="mt-1.5"
+                maxLength={180}
+              />
+            </div>
+            <div>
+              <Label htmlFor="e-cat">{tb.categoryLabel}</Label>
+              <Select
+                value={editing.category}
+                onValueChange={(v) => setEditing({ ...editing, category: v })}
+              >
+                <SelectTrigger id="e-cat" className="mt-1.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories
+                    .filter((c) => c.id !== "all")
+                    .map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {categoryLabel(c.id)}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="e-body">{tb.detailsLabel}</Label>
+              <Textarea
+                id="e-body"
+                value={editing.body}
+                onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                className="mt-1.5 min-h-28"
+                maxLength={8000}
+              />
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setEditing(null)}>
+            {tb.cancel}
+          </Button>
+          <Button variant="hero" onClick={saveEdit} disabled={!editing?.title.trim() || saving}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />} {tb.saveChanges}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -366,12 +480,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
 
   // ---- Thread detail view ----
   if (openThread) {
-    const authorName = openThread.author?.name ?? "Unknown";
+    const authorName = openThread.author?.name ?? tb.unknownAuthor;
     const replies = openThread.replies ?? [];
     return (
       <div className="mx-auto max-w-3xl">
         <Button variant="ghost" size="sm" className="mb-4" onClick={() => setOpenThread(null)}>
-          <ArrowLeft className="h-4 w-4" /> Back to forum
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {tb.backToForum}
         </Button>
 
         <Card className="border-border/70 p-6 shadow-soft">
@@ -393,7 +507,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                 <Badge variant="secondary">{categoryLabel(openThread.category)}</Badge>
                 {openThread.pinned && (
                   <Badge className="gap-1">
-                    <Pin className="h-3 w-3" /> Pinned
+                    <Pin className="h-3 w-3" /> {tb.pinned}
                   </Badge>
                 )}
               </div>
@@ -407,14 +521,14 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   </AvatarFallback>
                 </Avatar>
                 <span className="font-medium text-foreground">{authorName}</span>
-                <MentorBadge role={openThread.author?.role} />
+                <MentorBadge author={openThread.author} label={tb.mentorBadge} />
                 {openThread.author?.level && (
                   <Badge variant="secondary" className="gap-1">
                     <GraduationCap className="h-3 w-3" /> {openThread.author.level}
                   </Badge>
                 )}
                 <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" /> {timeAgo(openThread.created_at)}
+                  <Clock className="h-3.5 w-3.5" /> {ago(openThread.created_at)}
                 </span>
               </div>
               {openThread.body && (
@@ -430,7 +544,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   onClick={() => react(openThread.id, "like")}
                 >
                   <Heart className={cn("h-4 w-4", openThread.viewer?.liked && "fill-current")} />{" "}
-                  {openThread.likes} Likes
+                  {fill(tb.likes, { count: openThread.likes })}
                 </Button>
                 <Button
                   variant={openThread.viewer?.saved ? "default" : "outline"}
@@ -439,7 +553,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   onClick={() => react(openThread.id, "save")}
                 >
                   <Bookmark className={cn("h-4 w-4", openThread.viewer?.saved && "fill-current")} />{" "}
-                  {openThread.saves} Saved
+                  {fill(tb.saved, { count: openThread.saves })}
                 </Button>
                 <Button
                   variant="ghost"
@@ -449,8 +563,25 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                     setReportTarget({ type: "thread", id: openThread.id, title: openThread.title })
                   }
                 >
-                  <Flag className="h-4 w-4" /> Report
+                  <Flag className="h-4 w-4" /> {tb.report}
                 </Button>
+                {openThread.can_edit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
+                    onClick={() =>
+                      setEditing({
+                        id: openThread.id,
+                        title: openThread.title,
+                        category: openThread.category,
+                        body: openThread.body ?? "",
+                      })
+                    }
+                  >
+                    <Pencil className="h-4 w-4" /> {tb.edit}
+                  </Button>
+                )}
                 {openThread.can_delete && (
                   <Button
                     variant="ghost"
@@ -458,7 +589,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                     className="gap-1.5 text-muted-foreground hover:text-destructive"
                     onClick={() => deleteThread(openThread.id)}
                   >
-                    <Trash2 className="h-4 w-4" /> Delete
+                    <Trash2 className="h-4 w-4" /> {tb.delete}
                   </Button>
                 )}
               </div>
@@ -469,13 +600,13 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         <div className="mb-4 mt-6 flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-muted-foreground" />
           <h3 className="font-semibold">
-            {replies.length} {replies.length === 1 ? "reply" : "replies"}
+            {replies.length === 1 ? tb.replyOne : fill(tb.repliesCount, { count: replies.length })}
           </h3>
         </div>
 
         <div className="space-y-3">
           {replies.map((r) => {
-            const rName = r.author?.name ?? "Unknown";
+            const rName = r.author?.name ?? tb.unknownAuthor;
             return (
               <Card key={r.id} className="border-border/70 p-4 shadow-soft">
                 <div className="flex items-center justify-between gap-2 text-sm">
@@ -488,8 +619,8 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       </AvatarFallback>
                     </Avatar>
                     <span className="font-medium">{rName}</span>
-                    <MentorBadge role={r.author?.role} />
-                    <span className="text-muted-foreground">· {timeAgo(r.created_at)}</span>
+                    <MentorBadge author={r.author} label={tb.mentorBadge} />
+                    <span className="text-muted-foreground">· {ago(r.created_at)}</span>
                   </div>
                   <Button
                     variant="ghost"
@@ -499,11 +630,11 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       setReportTarget({
                         type: "reply",
                         id: r.id,
-                        title: `Reply on "${openThread.title}"`,
+                        title: fill(tb.replyOn, { title: openThread.title }),
                       })
                     }
                   >
-                    <Flag className="h-3.5 w-3.5" /> Report
+                    <Flag className="h-3.5 w-3.5" /> {tb.report}
                   </Button>
                   {r.can_delete && (
                     <Button
@@ -512,7 +643,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
                       onClick={() => deleteReply(r.id)}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                      <Trash2 className="h-3.5 w-3.5" /> {tb.delete}
                     </Button>
                   )}
                 </div>
@@ -524,20 +655,20 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
           })}
           {replies.length === 0 && (
             <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              No replies yet. Be the first to respond.
+              {tb.noReplies}
             </p>
           )}
         </div>
 
         <Card className="mt-6 border-border/70 p-4 shadow-soft">
           <Label htmlFor="reply" className="text-sm font-semibold">
-            Add a reply
+            {tb.addReply}
           </Label>
           <Textarea
             id="reply"
             value={replyBody}
             onChange={(e) => setReplyBody(e.target.value)}
-            placeholder="Share your thoughts..."
+            placeholder={tb.replyPlaceholder}
             className="mt-2 min-h-24"
           />
           <div className="mt-3 flex justify-end">
@@ -552,11 +683,12 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
               ) : (
                 <Send className="h-4 w-4" />
               )}{" "}
-              Post reply
+              {tb.postReply}
             </Button>
           </div>
         </Card>
         {reportDialog}
+        {editDialog}
       </div>
     );
   }
@@ -566,37 +698,37 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search discussions..."
-            className="h-10 pl-9"
+            placeholder={tb.searchPlaceholder}
+            className="h-10 ps-9"
           />
         </div>
         <Dialog open={composerOpen} onOpenChange={setComposerOpen}>
           <DialogTrigger asChild>
             <Button variant="hero">
-              <Plus className="h-4 w-4" /> New discussion
+              <Plus className="h-4 w-4" /> {tb.newDiscussion}
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Start a discussion</DialogTitle>
+              <DialogTitle>{tb.startDiscussion}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label htmlFor="t-title">Title</Label>
+                <Label htmlFor="t-title">{tb.titleLabel}</Label>
                 <Input
                   id="t-title"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="What do you want to discuss?"
+                  placeholder={tb.titlePlaceholder}
                   className="mt-1.5"
                 />
               </div>
               <div>
-                <Label htmlFor="t-cat">Category</Label>
+                <Label htmlFor="t-cat">{tb.categoryLabel}</Label>
                 <Select value={newCategory} onValueChange={setNewCategory}>
                   <SelectTrigger id="t-cat" className="mt-1.5">
                     <SelectValue />
@@ -606,29 +738,29 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       .filter((c) => c.id !== "all")
                       .map((c) => (
                         <SelectItem key={c.id} value={c.id}>
-                          {c.label}
+                          {categoryLabel(c.id)}
                         </SelectItem>
                       ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label htmlFor="t-body">Details</Label>
+                <Label htmlFor="t-body">{tb.detailsLabel}</Label>
                 <Textarea
                   id="t-body"
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  placeholder="Add more context..."
+                  placeholder={tb.detailsPlaceholder}
                   className="mt-1.5 min-h-28"
                 />
               </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setComposerOpen(false)}>
-                Cancel
+                {tb.cancel}
               </Button>
               <Button variant="hero" onClick={createThread} disabled={!newTitle.trim() || posting}>
-                {posting && <Loader2 className="h-4 w-4 animate-spin" />} Post discussion
+                {posting && <Loader2 className="h-4 w-4 animate-spin" />} {tb.postDiscussion}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -654,7 +786,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   activeCategory === c.id ? "bg-primary-foreground" : c.accent,
                 )}
               />
-              {c.label}
+              {categoryLabel(c.id)}
             </button>
           ))}
         </div>
@@ -706,13 +838,13 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
           <AlertCircle className="h-6 w-6 text-destructive" />
           <p className="text-sm text-muted-foreground">{error}</p>
           <Button variant="outline" size="sm" onClick={load}>
-            Try again
+            {tb.tryAgain}
           </Button>
         </Card>
       ) : (
         <div className="space-y-3">
           {threads.map((t) => {
-            const authorName = t.author?.name ?? "Unknown";
+            const authorName = t.author?.name ?? tb.unknownAuthor;
             return (
               <Card
                 key={t.id}
@@ -740,7 +872,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       <Badge variant="secondary">{categoryLabel(t.category)}</Badge>
                       {t.pinned && (
                         <Badge className="gap-1">
-                          <Pin className="h-3 w-3" /> Pinned
+                          <Pin className="h-3 w-3" /> {tb.pinned}
                         </Badge>
                       )}
                     </div>
@@ -759,14 +891,14 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                         </Avatar>
                         {authorName}
                       </span>
-                      <MentorBadge role={t.author?.role} />
+                      <MentorBadge author={t.author} label={tb.mentorBadge} />
                       {t.author?.level && (
                         <span className="flex items-center gap-1">
                           <GraduationCap className="h-3 w-3" /> {t.author.level}
                         </span>
                       )}
                       <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3" /> {timeAgo(t.created_at)}
+                        <Clock className="h-3 w-3" /> {ago(t.created_at)}
                       </span>
                       <span className="flex items-center gap-1">
                         <MessageSquare className="h-3 w-3" /> {t.replies_count ?? 0}
@@ -802,9 +934,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                           e.stopPropagation();
                           setReportTarget({ type: "thread", id: t.id, title: t.title });
                         }}
-                        className="ml-auto flex items-center gap-1 transition-colors hover:text-destructive"
+                        className="ms-auto flex items-center gap-1 transition-colors hover:text-destructive"
                       >
-                        <Flag className="h-3 w-3" /> Report
+                        <Flag className="h-3 w-3" /> {tb.report}
                       </button>
                     </div>
                   </div>
@@ -814,7 +946,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
           })}
           {threads.length === 0 && (
             <p className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-              No discussions found. Start one!
+              {tb.noDiscussions}
             </p>
           )}
           {threads.length > 0 && (
@@ -838,11 +970,20 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   );
 }
 
-function MentorBadge({ role }: { role?: string | null }) {
-  if (role !== "mentor") return null;
+function MentorBadge({
+  author,
+  label,
+}: {
+  author?: Parameters<typeof isVerifiedMentor>[0];
+  label: string;
+}) {
+  if (!isVerifiedMentor(author)) return null;
   return (
-    <Badge className="gap-1 bg-accent text-accent-foreground hover:bg-accent">
-      <GraduationCap className="h-3 w-3" /> Mentor
+    <Badge
+      data-testid="mentor-badge"
+      className="gap-1 bg-accent text-accent-foreground hover:bg-accent"
+    >
+      <GraduationCap className="h-3 w-3" /> {label}
     </Badge>
   );
 }

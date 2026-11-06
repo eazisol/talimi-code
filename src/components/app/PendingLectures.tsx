@@ -24,8 +24,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { studentApi, type LectureDto } from "@/lib/student-api";
-import { toList, errorMessage } from "@/lib/api";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { toList } from "@/lib/api";
+import { fill, useAppT, type AppDict, errorMessage, tx } from "@/lib/i18n-app";
 
 const stageLabels = (t: AppDict): Record<string, string> => ({
   transcribing: t.pending.stageTranscribing,
@@ -192,13 +192,13 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                   {state === "failed"
-                    ? lecture.failure_reason || t.pending.failedBody
+                    ? tx(lecture.failure_reason) || t.pending.failedBody
                     : state === "stalled"
                       ? t.pending.stalledBody
                       : state === "waiting"
-                        ? lecture.progress_hint || t.pending.queued
+                        ? tx(lecture.progress_hint) || t.pending.queued
                         : (stageLabels(t)[lecture.progress_stage ?? ""] ??
-                          lecture.progress_hint ??
+                          (lecture.progress_hint ? tx(lecture.progress_hint) : null) ??
                           t.pending.working)}
                 </p>
               </div>

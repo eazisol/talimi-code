@@ -160,7 +160,7 @@ class Phase1ApiGapsTest extends TestCase
         ]);
     }
 
-    public function test_update_flashcard_validates_required_content(): void
+    public function test_update_flashcard_accepts_a_partial_update_and_preserves_the_other_side(): void
     {
         $user = $this->makeUser();
         $card = $this->makeDeck($user)->flashcards()->create([
@@ -170,14 +170,76 @@ class Phase1ApiGapsTest extends TestCase
 
         $this->actingAs($user)
             ->putJson("/api/v1/cards/{$card->id}", ['front' => 'Only front'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['back']);
+            ->assertOk()
+            ->assertJsonPath('data.front', 'Only front')
+            ->assertJsonPath('data.back', 'Old back');
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/cards/{$card->id}", ['back' => 'Only back'])
+            ->assertOk()
+            ->assertJsonPath('data.front', 'Only front')
+            ->assertJsonPath('data.back', 'Only back');
+
+        $this->assertDatabaseHas('flashcards', [
+            'id' => $card->id,
+            'front' => 'Only front',
+            'back' => 'Only back',
+        ]);
+    }
+
+    public function test_update_flashcard_validates_required_content(): void
+    {
+        $user = $this->makeUser();
+        $card = $this->makeDeck($user)->flashcards()->create([
+            'front' => 'Old front',
+            'back' => 'Old back',
+        ]);
+
+        $invalid = [
+            'empty body' => [[], ['front', 'back']],
+            'blank front' => [['front' => ''], ['front']],
+            'whitespace back' => [['back' => '   '], ['back']],
+            'null front' => [['front' => null, 'back' => 'New back'], ['front']],
+            'blank both' => [['front' => '', 'back' => ''], ['front', 'back']],
+            'non-string back' => [['back' => ['x']], ['back']],
+            'too long front' => [['front' => str_repeat('a', 2001)], ['front']],
+        ];
+
+        foreach ($invalid as $label => [$payload, $errors]) {
+            $this->actingAs($user)
+                ->putJson("/api/v1/cards/{$card->id}", $payload)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($errors);
+        }
 
         $this->assertDatabaseHas('flashcards', [
             'id' => $card->id,
             'front' => 'Old front',
             'back' => 'Old back',
         ]);
+    }
+
+    public function test_create_flashcard_requires_both_sides(): void
+    {
+        $user = $this->makeUser();
+        $deck = $this->makeDeck($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/v1/decks/{$deck->id}/cards", ['front' => 'Only front'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['back']);
+
+        $this->actingAs($user)
+            ->postJson("/api/v1/decks/{$deck->id}/cards", ['back' => 'Only back'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['front']);
+
+        $this->actingAs($user)
+            ->postJson("/api/v1/decks/{$deck->id}/cards", ['front' => '', 'back' => ''])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['front', 'back']);
+
+        $this->assertDatabaseCount('flashcards', 0);
     }
 
     public function test_update_flashcard_returns_404_for_another_users_card(): void

@@ -9,9 +9,18 @@ import {
 import { useI18n, LANGUAGES, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
+import { useAppT } from "@/lib/i18n-app";
 
-export function LanguageSwitcher({ className }: { className?: string }) {
+export function LanguageSwitcher({
+  className,
+  label,
+}: {
+  className?: string;
+  /** Accessible name for the trigger; defaults to the translated "Change language". */
+  label?: string;
+}) {
   const { lang, setLang } = useI18n();
+  const { t } = useAppT();
   const auth = useAuth();
   const current = LANGUAGES.find((l) => l.code === lang);
 
@@ -33,7 +42,12 @@ export function LanguageSwitcher({ className }: { className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className={className} aria-label="Change language">
+        <Button
+          variant="ghost"
+          size="sm"
+          className={className}
+          aria-label={label ?? t.a11y.changeLanguage}
+        >
           <Globe className="h-4 w-4" />
           <span className="ms-1">{current?.native}</span>
         </Button>

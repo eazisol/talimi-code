@@ -14,7 +14,7 @@ import { LANGUAGES, useI18n, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, ApiError } from "@/lib/api";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
-import { useAppT } from "@/lib/i18n-app";
+import { tx, useAppT } from "@/lib/i18n-app";
 import {
   Select,
   SelectContent,
@@ -65,6 +65,19 @@ function ProfileEditPage() {
     setPrefLang(user.locale ?? lang);
   }, [auth.user, lang]);
 
+  const initials =
+    form.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "ST";
+  const languageName: Record<Lang, string> = {
+    en: t.record.langEnglish,
+    ar: t.record.langArabic,
+    he: t.record.langHebrew,
+  };
+
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -89,7 +102,7 @@ function ProfileEditPage() {
       toast.success(t.profileEdit.updated);
       navigate({ to: "/profile" });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : t.profileEdit.saveFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : t.profileEdit.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -110,7 +123,7 @@ function ProfileEditPage() {
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
               <AvatarFallback className="bg-gradient-brand text-xl font-bold text-primary-foreground">
-                RA
+                {initials}
               </AvatarFallback>
             </Avatar>
             <div>
@@ -226,7 +239,7 @@ function ProfileEditPage() {
                   className={`flex items-center justify-between rounded-xl border p-4 text-start transition-colors ${active ? "border-primary bg-secondary/50 shadow-soft" : "border-border/70 hover:border-primary/50"}`}
                 >
                   <div>
-                    <p className="font-semibold">{l.label}</p>
+                    <p className="font-semibold">{languageName[l.code]}</p>
                     <p className="text-sm text-muted-foreground" dir={l.dir}>
                       {l.native}
                     </p>

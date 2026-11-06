@@ -1,3 +1,4 @@
+import { tx } from "@/lib/i18n-app";
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
@@ -54,7 +55,7 @@ function ResetPassword() {
       });
       navigate({ to: "/login", replace: true });
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : t.resetPasswordPage.failed);
+      setError(cause instanceof ApiError ? tx(cause.message) : t.resetPasswordPage.failed);
     } finally {
       setLoading(false);
     }

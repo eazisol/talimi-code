@@ -28,8 +28,11 @@ import {
   Share2,
   Info,
   Flag,
+  Loader2,
 } from "lucide-react";
-import { groupById, addReport, REPORT_REASONS, type ReportReason } from "@/lib/community-data";
+import { groupById, REPORT_REASONS, type ReportReason } from "@/lib/community-data";
+import { forumApi } from "@/lib/forum-api";
+import { ApiError } from "@/lib/api";
 import { toast } from "sonner";
 import { fill, useAppT } from "@/lib/i18n-app";
 
@@ -86,29 +89,48 @@ function GroupPage() {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
 
   const [reportTarget, setReportTarget] = useState<{
-    type: "post";
+    type: "post" | "group";
     id: string;
     title: string;
   } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportNote, setReportNote] = useState("");
 
-  const submitReport = () => {
-    if (!reportTarget) return;
-    addReport({
-      targetType: reportTarget.type,
-      targetId: reportTarget.id,
-      targetTitle: reportTarget.title,
-      reason: reportReason,
-      note: reportNote.trim() || undefined,
-      reportedBy: "Reem A.",
-    });
-    toast.success(t.communityThread.reportSubmitted, {
-      description: t.communityThread.reportSubmittedBody,
-    });
-    setReportTarget(null);
-    setReportReason("spam");
-    setReportNote("");
+  // Reports go through the real forum moderation endpoint (persisted, shown in the
+  // admin queue). Group pages have no backend model, so the target is a stable
+  // string reference: "<group-id>" or "<group-id>:<post-id>".
+  const submitReport = async () => {
+    if (!reportTarget || !group) return;
+    setReporting(true);
+    try {
+      await forumApi.report({
+        target_type: reportTarget.type,
+        target_ref: reportTarget.type === "group" ? group.id : `${group.id}:${reportTarget.id}`,
+        target_title: reportTarget.title.slice(0, 255),
+        reason: reportReason,
+        note: reportNote.trim() || undefined,
+      });
+      toast.success(t.communityThread.reportSubmitted, {
+        description: t.communityThread.reportSubmittedBody,
+      });
+      setReportTarget(null);
+      setReportReason("spam");
+      setReportNote("");
+    } catch (cause) {
+      const tb = t.communityB4;
+      toast.error(
+        cause instanceof ApiError && cause.status === 429
+          ? tb.reportThrottled
+          : cause instanceof ApiError &&
+              cause.status === 422 &&
+              /already reported/i.test(cause.message)
+            ? tb.reportDuplicate
+            : tb.reportError,
+      );
+    } finally {
+      setReporting(false);
+    }
   };
 
   if (!group) {
@@ -206,6 +228,15 @@ function GroupPage() {
               <Share2 className="h-4 w-4" /> {t.communityThread.share}
             </Button>
             <Button
+              variant="ghost"
+              size="sm"
+              data-testid="report-group"
+              className="text-muted-foreground hover:text-destructive"
+              onClick={() => setReportTarget({ type: "group", id: group.id, title: group.name })}
+            >
+              <Flag className="h-4 w-4" /> {t.communityThread.report}
+            </Button>
+            <Button
               variant={joined ? "outline" : "hero"}
               size="sm"
               onClick={() => setJoined((j) => !j)}
@@ -275,6 +306,7 @@ function GroupPage() {
                   <MessageSquare className="h-4 w-4" /> {t.communityThread.reply}
                 </span>
                 <button
+                  data-testid={`report-post-${p.id}`}
                   onClick={() => setReportTarget({ type: "post", id: p.id, title: p.body })}
                   className="flex items-center gap-1 transition-colors hover:text-destructive"
                 >
@@ -334,7 +366,11 @@ function GroupPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t.communityThread.reportPost}</DialogTitle>
+            <DialogTitle>
+              {reportTarget?.type === "group"
+                ? t.communityB4.reportGroup
+                : t.communityThread.reportPost}
+            </DialogTitle>
             <DialogDescription className="line-clamp-2">{reportTarget?.title}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -374,8 +410,13 @@ function GroupPage() {
             <Button variant="outline" onClick={() => setReportTarget(null)}>
               {t.communityThread.cancel}
             </Button>
-            <Button variant="hero" onClick={submitReport}>
-              <Flag className="h-4 w-4" /> {t.communityThread.submitReport}
+            <Button variant="hero" onClick={submitReport} disabled={reporting}>
+              {reporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Flag className="h-4 w-4" />
+              )}{" "}
+              {t.communityThread.submitReport}
             </Button>
           </DialogFooter>
         </DialogContent>

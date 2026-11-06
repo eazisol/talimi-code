@@ -30,10 +30,10 @@ import {
   Link2,
   Target,
 } from "lucide-react";
-import { apiRequest, ApiError, errorMessage } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
 import { studentApi } from "@/lib/student-api";
-import { fill } from "@/lib/i18n-app";
+import { fill, errorMessage, tx } from "@/lib/i18n-app";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth";
 import { useAppT } from "@/lib/i18n-app";
@@ -106,7 +106,7 @@ function ProfileSettings() {
       setConfirmPassword("");
       toast.success(s.passwordUpdated);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : s.passwordFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : s.passwordFailed);
     }
   }
 
@@ -128,7 +128,7 @@ function ProfileSettings() {
       await auth.refresh();
       toast.success(s.prefsSaved);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : s.prefsFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : s.prefsFailed);
     }
   }
 
@@ -140,7 +140,7 @@ function ProfileSettings() {
       setDeleteOpen(false);
       navigate({ to: "/", replace: true });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? cause.message : s.deleteFailed);
+      toast.error(cause instanceof ApiError ? tx(cause.message) : s.deleteFailed);
     }
   }
 
@@ -339,6 +339,11 @@ function ProfileSettings() {
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">{s.googleCalendarHint}</p>
+                {calendarConnected && calendarStatus?.email && (
+                  <p className="text-xs text-muted-foreground" data-testid="google-account-email">
+                    {fill(t.calendarB4.connectedAs, { email: calendarStatus.email })}
+                  </p>
+                )}
               </div>
             </div>
             {calendarConnected ? (
@@ -346,6 +351,7 @@ function ProfileSettings() {
                 variant="outline"
                 size="sm"
                 disabled={disconnectCalendar.isPending}
+                data-testid="gcal-disconnect"
                 onClick={() => disconnectCalendar.mutate()}
               >
                 {disconnectCalendar.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -356,6 +362,7 @@ function ProfileSettings() {
                 variant="brand"
                 size="sm"
                 disabled={connectingCalendar}
+                data-testid="gcal-connect-settings"
                 onClick={() => void connectCalendar()}
               >
                 {connectingCalendar && <Loader2 className="h-4 w-4 animate-spin" />}

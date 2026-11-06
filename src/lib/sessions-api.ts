@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { apiRequest, toList } from "@/lib/api";
 
 export type SessionType = "zoom" | "chat";
@@ -180,8 +181,8 @@ export function formatSession(iso?: string | null) {
   if (!iso) return { date: "—", time: "—" };
   const d = new Date(iso);
   return {
-    date: d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
-    time: d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+    date: d.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: "numeric" }),
+    time: d.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" }),
   };
 }
 

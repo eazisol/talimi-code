@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Summary;
 use App\Models\SummaryAiQuestion;
 use App\Services\AiService;
+use App\Services\AiUsageGuard;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,13 @@ class AskAiController extends Controller
             }
         }
 
+        if ($summary === null && config('services.ai_limits.ask_requires_summary')) {
+            return response()->json([
+                'message' => 'Open a summary to ask questions about it.',
+                'code' => 'SUMMARY_REQUIRED',
+            ], 422);
+        }
+
         $content = mb_substr((string) ($summary?->content_markdown ?? ''), 0, self::MAX_SOURCE_CHARACTERS);
 
         if (blank($content) && blank($validated['selection'] ?? null)) {
@@ -47,6 +55,10 @@ class AskAiController extends Controller
                 'message' => 'There is no study material to answer from yet.',
                 'code' => 'EMPTY_SOURCE',
             ], 422);
+        }
+
+        if (! AiUsageGuard::allow($request->user())) {
+            return AiUsageGuard::limitedResponse();
         }
 
         try {

@@ -5,6 +5,8 @@ export type ForumAuthor = {
   name: string;
   level?: string | null;
   role?: "student" | "mentor" | "admin" | string | null;
+  /** True only for mentors whose profile was approved (drives the Mentor badge). */
+  mentor_verified?: boolean;
 };
 
 export type ForumReplyDto = {
@@ -30,9 +32,12 @@ export type ForumThreadDto = {
   viewer?: { upvoted?: boolean; liked?: boolean; saved?: boolean };
   replies?: ForumReplyDto[];
   can_delete?: boolean;
+  can_edit?: boolean;
   last_activity_at?: string;
   created_at?: string;
 };
+
+export type ForumReportTargetType = "thread" | "reply" | "post" | "group";
 
 export type ReactionType = "upvote" | "like" | "save";
 
@@ -80,6 +85,14 @@ export const forumApi = {
       await apiRequest<unknown>("/forum/threads", { method: "POST", body }),
       "thread",
     ),
+  updateThread: async (
+    id: string | number,
+    body: { title?: string; category?: string; body?: string | null },
+  ) =>
+    toItem<ForumThreadDto>(
+      await apiRequest<unknown>(`/forum/threads/${id}`, { method: "PUT", body }),
+      "thread",
+    ),
   deleteThread: (id: string | number) => apiRequest(`/forum/threads/${id}`, { method: "DELETE" }),
   deleteReply: (id: string | number) => apiRequest(`/forum/replies/${id}`, { method: "DELETE" }),
   reply: async (id: string | number, body: string) =>
@@ -92,9 +105,14 @@ export const forumApi = {
       `/forum/threads/${id}/reactions`,
       { method: "POST", body: { type } },
     ),
+  /**
+   * thread/reply use `target_id`; community group pages (no backend model yet)
+   * use `target_type` post|group with a stable `target_ref` ("<group>[:<post>]").
+   */
   report: (body: {
-    target_type: "thread" | "reply";
-    target_id: string | number;
+    target_type: ForumReportTargetType;
+    target_id?: string | number;
+    target_ref?: string;
     target_title?: string;
     reason: string;
     note?: string;
@@ -120,18 +138,33 @@ export function colorFor(name: string) {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-export function timeAgo(iso?: string) {
-  if (!iso) return "just now";
+export type TimeAgoLabels = { justNow: string; minutes: string; hours: string; days: string };
+
+const EN_TIME: TimeAgoLabels = {
+  justNow: "just now",
+  minutes: "{n}m ago",
+  hours: "{n}h ago",
+  days: "{n}d ago",
+};
+
+/** Relative time; pass the dictionary's `communityB4.time` to localise it. */
+export function timeAgo(iso?: string, labels: TimeAgoLabels = EN_TIME, locale?: string) {
+  if (!iso) return labels.justNow;
   const diff = Date.now() - new Date(iso).getTime();
-  if (Number.isNaN(diff)) return "just now";
+  if (Number.isNaN(diff)) return labels.justNow;
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return labels.justNow;
+  if (mins < 60) return labels.minutes.replace("{n}", String(mins));
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return labels.hours.replace("{n}", String(hours));
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  if (days < 30) return labels.days.replace("{n}", String(days));
+  return new Date(iso).toLocaleDateString(locale);
+}
+
+/** The Mentor badge is shown only for mentors whose profile is approved. */
+export function isVerifiedMentor(author?: ForumAuthor | null) {
+  return author?.role === "mentor" && author.mentor_verified === true;
 }
 
 /* ----------------------------- Admin moderation ---------------------------- */
@@ -158,8 +191,10 @@ export type AdminForumThread = {
 
 export type AdminForumReport = {
   id: number;
-  target_type: "thread" | "reply";
+  target_type: ForumReportTargetType;
   target_id: number;
+  /** Stable reference for group pages ("<group-id>[:<post-id>]"). */
+  target_ref?: string | null;
   target_title: string | null;
   reason: string;
   note: string | null;
@@ -186,12 +221,23 @@ export const adminForumApi = {
   updateThread: (id: number, body: { pinned?: boolean; status?: "published" | "hidden" }) =>
     apiRequest(`/admin/forum/threads/${id}`, { method: "PUT", body }),
   deleteThread: (id: number) => apiRequest(`/admin/forum/threads/${id}`, { method: "DELETE" }),
-  reports: async (status = "all") =>
-    toList<AdminForumReport>(
-      (await apiRequest<unknown>(
-        `/admin/forum/reports${status && status !== "all" ? `?status=${status}` : ""}`,
-      )) as never,
-    ),
+  reports: async (params: { status?: string; type?: string; page?: number } = {}) => {
+    const search = new URLSearchParams();
+    if (params.status && params.status !== "all") search.set("status", params.status);
+    if (params.type && params.type !== "all") search.set("type", params.type);
+    if (params.page && params.page > 1) search.set("page", String(params.page));
+    const qs = search.toString();
+    const payload = await apiRequest<Partial<ForumThreadPage>>(
+      `/admin/forum/reports${qs ? `?${qs}` : ""}`,
+    );
+    const data = toList<AdminForumReport>(payload as never);
+    return {
+      data,
+      current_page: payload.current_page ?? 1,
+      last_page: payload.last_page ?? 1,
+      total: payload.total ?? data.length,
+    };
+  },
   updateReport: async (
     id: number,
     body: { status: "open" | "reviewed" | "dismissed"; action?: AdminForumReportAction },

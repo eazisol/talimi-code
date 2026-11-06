@@ -12,14 +12,32 @@ class WebhookController extends Controller
 {
     public function __construct(private PaymentService $paymentService) {}
 
+    public const SIGNATURE_HEADER = 'X-Talimi-Signature';
+
     public function payments(Request $request): JsonResponse
     {
-        // Stub implementation for payment webhooks
-        // In production, verify webhook signature and process accordingly
+        // Disabled unless a shared secret is provisioned: an unauthenticated
+        // caller must never be able to mark orders paid.
+        $secret = config('services.payments.webhook_secret');
+        if (blank($secret)) {
+            return response()->json(['message' => 'Not Found'], 404);
+        }
+
+        $signature = (string) $request->header(self::SIGNATURE_HEADER, '');
+        $expected = hash_hmac('sha256', $request->getContent(), (string) $secret);
+
+        if ($signature === '' || ! hash_equals($expected, strtolower($signature))) {
+            \Log::warning('Payment webhook rejected: invalid signature', ['ip' => $request->ip()]);
+
+            return response()->json([
+                'message' => 'Invalid signature',
+                'code' => 'INVALID_SIGNATURE',
+            ], 401);
+        }
 
         $payload = $request->all();
 
-        \Log::info('Payment webhook received', $payload);
+        \Log::info('Payment webhook received', ['event' => $request->event, 'payment_id' => $payload['payment_id'] ?? null]);
 
         // Handle different event types
         switch ($request->event ?? 'payment.completed') {

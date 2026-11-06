@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { type Mentor } from "@/lib/mentors";
 import { loadMentor, mentorApi, type MentorSlotDay } from "@/lib/mentor-api";
 import { reviewsApi, sessionsApi, messagesApi, type ReviewDto } from "@/lib/sessions-api";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import { fill, useAppT, weekdayLabel } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentors/$id")({
@@ -181,6 +181,15 @@ function MentorProfile() {
       );
       navigate({ to: "/sessions" });
     } catch (cause) {
+      // Someone else took the slot first: stop offering it.
+      if (cause instanceof ApiError && cause.status === 422) {
+        setAvailability((prev) =>
+          prev.map((d) =>
+            d.date === day ? { ...d, slots: d.slots.filter((x) => x !== slot) } : d,
+          ),
+        );
+        setSlot("");
+      }
       toast.error(errorMessage(cause, t.providerProfile.bookError));
     } finally {
       setBooking(false);

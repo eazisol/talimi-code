@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -28,7 +28,6 @@ import {
   Building2,
   BookOpen,
   Bot,
-  ServerCog,
   ArrowLeft,
   RefreshCw,
   Bug,
@@ -64,7 +63,7 @@ import { useAuth, type ProviderStatus } from "@/lib/auth";
 import { isTalimiMobileApp } from "@/lib/mobile-app";
 import { dashboardRouteForUser } from "@/lib/auth-routes";
 import { openAssistant } from "@/lib/assistant-events";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, tx, useAppT } from "@/lib/i18n-app";
 
 export type AppRole = "student" | "mentor" | "admin";
 
@@ -131,7 +130,6 @@ const adminNav: NavItem[] = [
   { label: "Majors", to: "/admin/majors", icon: BookOpen },
   { label: "Blog", to: "/admin/blog", icon: PenSquare },
   { label: "Community", to: "/admin/community", icon: Flag },
-  { label: "Processing", to: "/admin/processing", icon: ServerCog },
   { label: "Assistant bot", to: "/admin/chatbot", icon: Bot },
 ];
 
@@ -193,7 +191,7 @@ export function ProviderStatusCard({
   const action =
     variant === "rejected" ? (
       <Button asChild variant="hero" size="sm">
-        <Link to="/mentor/profile">{tp.fixAndResubmit}</Link>
+        <Link to="/mentor/settings">{tp.fixAndResubmit}</Link>
       </Button>
     ) : variant === "inactive" ? (
       <Button asChild variant="outline" size="sm">
@@ -328,7 +326,7 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
 
   return (
     <nav
-      aria-label="Primary"
+      aria-label={t.a11y.primaryNav}
       className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 backdrop-blur-xl lg:hidden"
     >
       <ul className="grid grid-cols-5">
@@ -426,7 +424,7 @@ function SidebarNav({
             {locked && <Lock className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />}
             {count > 0 && (
               <span
-                aria-label={`${count} unread`}
+                aria-label={fill(t.a11y.unreadBadge, { count })}
                 className={cn(
                   "grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[10px] font-bold",
                   active
@@ -444,6 +442,23 @@ function SidebarNav({
   );
 }
 
+/**
+ * True below Tailwind's `sm` breakpoint (640px). Used to mount the page action in exactly ONE
+ * place: the action usually owns a dialog with shared open state, so rendering it twice (and
+ * hiding one copy with CSS) would open two dialogs at once.
+ */
+function usePhoneViewport(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia("(max-width: 639px)");
+      query.addEventListener("change", notify);
+      return () => query.removeEventListener("change", notify);
+    },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
+  );
+}
+
 export function AppShell({
   title,
   children,
@@ -457,11 +472,12 @@ export function AppShell({
   activeLabel?: string;
   role?: AppRole;
 }) {
+  const phoneViewport = usePhoneViewport();
   const [open, setOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [nativeMobileApp, setNativeMobileApp] = useState(false);
   const auth = useAuth();
-  const { t } = useAppT();
+  const { t, dir } = useAppT();
   const uploadJobs = useUploadJobs();
   const uploadsInFlight = uploadJobs.filter((job) => job.status === "uploading").length;
   const chromeHidden = useChromeHidden();
@@ -478,7 +494,7 @@ export function AppShell({
       : role === "admin"
         ? t.shell.adminSub
         : t.shell.studentSub;
-  const displayedSub = role === "student" && auth.me?.plan ? auth.me.plan.name : roleSub;
+  const displayedSub = role === "student" && auth.me?.plan ? tx(auth.me.plan.name) : roleSub;
   const displayedInitials =
     displayedName
       .split(/\s+/)
@@ -602,7 +618,7 @@ export function AppShell({
                   className="lg:hidden"
                   onClick={goBack}
                 >
-                  <ArrowLeft className="h-5 w-5" />
+                  <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
                 </Button>
               )}
               <Button
@@ -615,7 +631,10 @@ export function AppShell({
                 <Menu />
               </Button>
               <Sheet open={open} onOpenChange={setOpen}>
-                <SheetContent side="left" className="flex w-72 flex-col p-0">
+                <SheetContent
+                  side={dir === "rtl" ? "right" : "left"}
+                  className="flex w-72 flex-col p-0"
+                >
                   <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-5">
                     <Logo to={dashboardHome} />
                   </div>
@@ -625,6 +644,14 @@ export function AppShell({
                     onNavigate={() => setOpen(false)}
                     isLocked={isLocked}
                   />
+                  {/* The top-bar switcher is hidden below `sm`, so phones (and the
+                      Capacitor app) change language from the menu instead. */}
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-t border-sidebar-border px-6 py-3">
+                    <span className="text-sm font-medium text-sidebar-foreground">
+                      {t.profileEdit.language}
+                    </span>
+                    <LanguageSwitcher className="h-10 px-3" label={t.profileEdit.language} />
+                  </div>
                 </SheetContent>
               </Sheet>
 
@@ -658,12 +685,15 @@ export function AppShell({
                     <LogOut className="h-5 w-5" />
                   </Button>
                 )}
-                <span className="hidden sm:inline-flex">{action}</span>
+                {!phoneViewport ? <span className="hidden sm:inline-flex">{action}</span> : null}
               </div>
             </div>
           </header>
 
           <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">
+            {/* The header slot above is sm+ only, so phones get the page action (New course,
+                Upload book, ...) at the top of the page instead of losing it. */}
+            {phoneViewport && action ? <div className="mb-4 flex justify-end">{action}</div> : null}
             {pageGated && providerStatus ? (
               <ProviderStatusCard status={providerStatus} />
             ) : (

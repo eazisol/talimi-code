@@ -415,6 +415,7 @@ class AdminController extends Controller
 
         $review = SessionReview::findOrFail($id);
         $review->update($data);
+        $this->recalculateRating($review->mentor_profile_id);
 
         return response()->json(['data' => ['id' => $review->id, 'status' => ucfirst($review->status)]]);
     }
@@ -423,9 +424,22 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        SessionReview::findOrFail($id)->delete();
+        $review = SessionReview::findOrFail($id);
+        $profileId = $review->mentor_profile_id;
+        $review->delete();
+        $this->recalculateRating($profileId);
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /** Keep the mentor's public rating in step with moderation (published reviews only). */
+    private function recalculateRating(int $profileId): void
+    {
+        $rows = SessionReview::where('mentor_profile_id', $profileId)->where('status', 'published');
+        \App\Models\MentorProfile::whereKey($profileId)->update([
+            'rating_avg' => round((float) $rows->avg('rating'), 2),
+            'rating_count' => (clone $rows)->count(),
+        ]);
     }
 
     private function summaryRow(Summary $s): array

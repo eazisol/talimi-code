@@ -1,3 +1,4 @@
+import { errorMessage, tx } from "@/lib/i18n-app";
 import {
   createContext,
   useCallback,
@@ -10,7 +11,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
-import { errorMessage } from "@/lib/api";
 import {
   mergeNotification,
   NOTIFICATIONS_CHANGED_EVENT,
@@ -92,7 +92,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       applyPayload(payload.notifications, payload.unread_count);
       setError("");
     } catch (cause) {
-      setError(errorMessage(cause, "Could not load notifications."));
+      setError(errorMessage(cause, tx("Could not load notifications.")));
     }
   }, [applyPayload, enabled]);
 
@@ -118,7 +118,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         setError("");
       })
       .catch((cause) => {
-        if (active) setError(errorMessage(cause, "Could not load notifications."));
+        if (active) setError(errorMessage(cause, tx("Could not load notifications.")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -241,7 +241,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       const result = await notificationsApi.markAllRead();
       setUnreadCount(result.unread_count);
     } catch (cause) {
-      toast.error(errorMessage(cause, "Could not mark notifications read."));
+      toast.error(errorMessage(cause, tx("Could not mark notifications read.")));
       void refresh();
     }
   }, [refresh]);

@@ -24,7 +24,10 @@ export type BookDto = {
   id: string | number;
   title: string;
   author?: string;
+  /** A known code (en, he, ar, fr, es) or a language name typed via "Other"; null when unset. */
+  language?: string | null;
   pages?: number;
+  course_id?: string | number | null;
   course?: CourseDto | null;
   created_at?: string;
   summaries_count?: number;
@@ -315,6 +318,17 @@ export const studentApi = {
   books: () => apiRequest<BookDto[] | Paginated<BookDto>>("/books"),
   uploadBook: async (body: FormData) =>
     toItem<BookDto>(await apiRequest<unknown>("/books", { method: "POST", body }), "book"),
+  /** Edits book metadata only; fields left out are kept. The file cannot be replaced. */
+  updateBook: async (
+    id: string | number,
+    body: {
+      title?: string;
+      author?: string | null;
+      language?: string | null;
+      course_id?: string | number | null;
+    },
+  ) =>
+    toItem<BookDto>(await apiRequest<unknown>(`/books/${id}`, { method: "PATCH", body }), "book"),
   deleteBook: (id: string | number) => apiRequest(`/books/${id}`, { method: "DELETE" }),
   downloadBook: (id: string | number) =>
     apiRequest<{ download_url: string }>(`/books/${id}/download`),

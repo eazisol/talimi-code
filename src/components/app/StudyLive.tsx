@@ -48,12 +48,12 @@ import {
   type QuizDto,
   type SummaryDto,
 } from "@/lib/student-api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 import type { GlossaryTermDto } from "@/lib/student-api";
 
 function errorMessage(cause: unknown, fallback: string) {
-  return cause instanceof ApiError ? cause.message : fallback;
+  return cause instanceof ApiError ? tx(cause.message) : fallback;
 }
 function getCards(deck: DeckDto | null) {
   return deck?.cards ?? deck?.flashcards ?? [];

@@ -10,7 +10,7 @@ class ForumReport extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['user_id', 'target_type', 'target_id', 'target_title', 'reason', 'note', 'status', 'action'];
+    protected $fillable = ['user_id', 'target_type', 'target_id', 'target_ref', 'target_title', 'reason', 'note', 'status', 'action'];
 
     public function user(): BelongsTo
     {

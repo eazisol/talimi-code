@@ -7,8 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Star, CheckCircle2, ArrowLeft, Video, MessageSquare, Loader2 } from "lucide-react";
-import { errorMessage } from "@/lib/api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, useAppT, errorMessage } from "@/lib/i18n-app";
 import {
   formatSession,
   initialsOf,
@@ -154,7 +153,7 @@ function ReviewPage() {
           to="/sessions"
           className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" /> {t.sessionReview.backToSessions}
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t.sessionReview.backToSessions}
         </Link>
 
         <Card className="border-border/70 p-6 shadow-soft">

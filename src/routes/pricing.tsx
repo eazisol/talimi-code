@@ -16,7 +16,7 @@ import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, tx, useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/pricing")({
   head: () => ({
@@ -64,15 +64,16 @@ function Pricing() {
   });
 
   const plans = (data ?? []).map((p) => ({
-    name: p.name,
+    name: tx(p.name),
     code: p.code,
     monthly: p.price_cents / 100,
     verifiedMonthly: p.verified_price_cents ? p.verified_price_cents / 100 : null,
-    desc: p.description ?? "",
-    features: p.highlights ?? [],
+    desc: tx(p.description ?? ""),
+    features: (p.highlights ?? []).map((h) => tx(h)),
     featured: !!p.featured,
     variant: (p.featured ? "hero" : "outline") as "hero" | "outline",
-    cta: p.price_cents === 0 ? t.pricing.startFree : fill(t.pricing.choosePlan, { name: p.name }),
+    cta:
+      p.price_cents === 0 ? t.pricing.startFree : fill(t.pricing.choosePlan, { name: tx(p.name) }),
   }));
 
   const compare = Array.from(new Set(plans.flatMap((p) => p.features))).map((label) => ({

@@ -10,6 +10,9 @@ class MentorResource extends JsonResource
     public function toArray(Request $request): array
     {
         $user = $this->whenLoaded('user') ?: $this->user;
+        $viewer = $request->user();
+        $isOwner = $viewer && $viewer->id === $this->user_id;
+        $isAdmin = $viewer?->role === 'admin';
 
         return [
             'id' => $this->slug,
@@ -17,7 +20,9 @@ class MentorResource extends JsonResource
             'user_id' => $this->user_id,
             'name' => $user?->name,
             'initials' => $this->initialsFor($user?->name ?? ''),
-            'avatar_url' => $user?->avatar_path ? route('profile.avatar', absolute: true) : null,
+            // The avatar endpoint serves the signed-in user's own picture, so it
+            // is only meaningful (and only exposed) for the owner.
+            'avatar_url' => $isOwner && $user?->avatar_path ? route('profile.avatar', absolute: true) : null,
             'profession' => $this->profession,
             'field' => $this->field,
             'university' => $this->university,
@@ -37,6 +42,11 @@ class MentorResource extends JsonResource
             'is_listed' => $this->is_listed,
             'availability' => MentorAvailabilityResource::collection($this->whenLoaded('availability')),
             'created_at' => $this->created_at,
+            // Review details: visible to the applicant and to admins only.
+            'rejection_reason' => $this->when($isOwner || $isAdmin, $this->rejection_reason),
+            'has_certificate' => $this->when($isOwner || $isAdmin, (bool) $this->certificate_path),
+            'email' => $this->when($isAdmin, $user?->email),
+            'provider_plan_active' => $this->when($isAdmin, (bool) $user?->provider_plan_active),
         ];
     }
 

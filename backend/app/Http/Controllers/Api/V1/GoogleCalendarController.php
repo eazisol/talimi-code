@@ -28,7 +28,8 @@ class GoogleCalendarController extends Controller
 
         return response()->json([
             'connected' => $connected,
-            'email' => $user->google_id ? $user->email : null,
+            // The Google account, not the Talimi login (they can differ).
+            'email' => $connected ? $user->google_email : null,
             'last_synced_at' => $user->google_calendar_synced_at?->toIso8601String(),
             'window' => [
                 'months_behind' => GoogleCalendarService::MONTHS_BEHIND,

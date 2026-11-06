@@ -4,16 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dismissUpload, useUploadJobs, type UploadJob } from "@/lib/upload-manager";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, tx, useAppT, type AppDict } from "@/lib/i18n-app";
 
 function label(t: AppDict, job: UploadJob) {
   if (job.status === "uploading" && job.stage === "book") return t.uploads.uploadingBook;
   if (job.status === "uploading") return fill(t.uploads.uploading, { percent: job.uploadPercent });
-  if (job.status === "processing") return job.hint;
+  if (job.status === "processing") return tx(job.hint);
   if (job.status === "ready") return t.uploads.summaryReady;
   if (job.status === "saved-offline") return t.uploads.savedLater;
   if (job.status === "cancelled") return t.uploads.cancelled;
-  return job.error ?? t.uploads.uploadFailed;
+  return job.error ? tx(job.error) : t.uploads.uploadFailed;
 }
 
 /**

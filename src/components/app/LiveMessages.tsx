@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/i18n-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,8 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Search, Send, MessageSquare, ArrowLeft, Loader2 } from "lucide-react";
-import { errorMessage } from "@/lib/api";
-import { useAppT } from "@/lib/i18n-app";
+import { useAppT, errorMessage } from "@/lib/i18n-app";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
   AVATAR_TINTS,
@@ -20,7 +20,7 @@ import {
 
 function clockOf(iso?: string) {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 function mergeMessages(current: MessageDto[], incoming: MessageDto[]) {
@@ -416,7 +416,7 @@ export function LiveMessages({
                 aria-label={t.messages.back}
                 onClick={() => setMobileOpen(false)}
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               </Button>
               <Avatar className="h-10 w-10">
                 <AvatarFallback className="bg-chart-1 font-bold text-primary-foreground">
