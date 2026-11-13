@@ -5,6 +5,7 @@ import { Progress } from "@/components/ui/progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dismissUpload, useUploadJobs, type UploadJob } from "@/lib/upload-manager";
 import { fill, tx, useAppT, type AppDict } from "@/lib/i18n-app";
+import { lectureFailureMessage } from "@/lib/i18n/lecture-errors-b5";
 
 function label(t: AppDict, job: UploadJob) {
   if (job.status === "uploading" && job.stage === "book") return t.uploads.uploadingBook;
@@ -13,7 +14,9 @@ function label(t: AppDict, job: UploadJob) {
   if (job.status === "ready") return t.uploads.summaryReady;
   if (job.status === "saved-offline") return t.uploads.savedLater;
   if (job.status === "cancelled") return t.uploads.cancelled;
-  return job.error ? tx(job.error) : t.uploads.uploadFailed;
+  return (
+    lectureFailureMessage(t, job.errorCode) ?? (job.error ? tx(job.error) : t.uploads.uploadFailed)
+  );
 }
 
 /**

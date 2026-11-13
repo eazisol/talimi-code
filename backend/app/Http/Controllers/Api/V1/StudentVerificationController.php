@@ -29,6 +29,16 @@ class StudentVerificationController extends Controller
 
         $user = $request->user();
 
+        // An approved proof stays approved: a new upload would become the "latest" attempt and
+        // silently drop the student back to pending (and off student pricing).
+        $latest = StudentVerification::where('user_id', $user->id)->latest('id')->first();
+        if ($latest?->status === 'approved') {
+            return response()->json([
+                'message' => 'Your student status is already verified.',
+                'code' => 'ALREADY_VERIFIED',
+            ], 409);
+        }
+
         // A fresh upload replaces any previous pending/rejected attempt.
         $existing = StudentVerification::where('user_id', $user->id)
             ->where('status', '!=', 'approved')
@@ -45,7 +55,7 @@ class StudentVerificationController extends Controller
         $verification = StudentVerification::create([
             'user_id' => $user->id,
             'proof_path' => $path,
-            'proof_mime' => $file->getClientMimeType(),
+            'proof_mime' => $file->getMimeType() ?: $file->getClientMimeType(),
             'status' => 'pending',
         ]);
 

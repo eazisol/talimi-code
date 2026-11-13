@@ -12,9 +12,12 @@ use App\Models\Summary;
 use App\Models\SummaryShare;
 use App\Services\PdfService;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SummaryController extends Controller
 {
@@ -35,7 +38,7 @@ class SummaryController extends Controller
             });
         }
 
-        $lectures = $query->get();
+        $lectures = ListCap::apply($query, $request)->get();
 
         return response()->json([
             'data' => SummaryResource::collection($lectures->pluck('summary')),
@@ -123,12 +126,42 @@ class SummaryController extends Controller
         $shareToken = $this->uniqueShareToken();
         $summary->shares()->create(['token' => $shareToken]);
 
-        $shareUrl = url("/api/v1/public/summaries/{$summary->id}?token={$shareToken}");
+        // The link people copy points at the frontend share page; the API URL
+        // stays valid for older links and is returned as api_url.
+        $shareUrl = rtrim((string) config('app.frontend_url'), '/').'/share/'.$shareToken;
+        $apiUrl = url("/api/v1/public/summaries/{$summary->id}?token={$shareToken}");
 
         return response()->json([
             'share_token' => $shareToken,
             'share_url' => $shareUrl,
+            'api_url' => $apiUrl,
         ]);
+    }
+
+    public function revokeShare(Request $request, int $id): JsonResponse
+    {
+        $summary = Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        $revoked = $summary->shares()->delete();
+
+        return response()->json(['revoked' => $revoked]);
+    }
+
+    public function publicShowByToken(Request $request, string $token): JsonResponse
+    {
+        $share = SummaryShare::where('token', $token)
+            ->where(function ($q) {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->with('summary')
+            ->firstOrFail();
+
+        return response()->json(
+            (new PublicSummaryResource($share->summary))->resolve($request)
+        );
     }
 
     public function publicShow(Request $request, int $id): JsonResponse
@@ -153,13 +186,20 @@ class SummaryController extends Controller
         );
     }
 
-    public function pdf(Request $request, int $id, PdfService $pdfService): JsonResponse
+    public function pdf(Request $request, int $id, PdfService $pdfService): JsonResponse|StreamedResponse
     {
         $summary = Summary::whereHas('lecture', function ($q) use ($request) {
             $q->where('user_id', $request->user()->id);
         })->findOrFail($id);
 
         $pdfPath = $pdfService->generateSummaryPdf($summary);
+
+        // The web app downloads with Accept: application/pdf and saves the body as a file, so it
+        // must receive the PDF itself (the private-disk URL below is not browser-reachable).
+        if (str_contains((string) $request->header('Accept'), 'application/pdf')) {
+            return Storage::disk('private')->download($pdfPath, (Str::slug((string) $summary->title) ?: 'summary').'.pdf', ['Content-Type' => 'application/pdf']);
+        }
+
         $url = $pdfService->getDownloadUrl($pdfPath);
 
         return response()->json([

@@ -11,7 +11,18 @@ class AdminSeeder extends Seeder
     public function run(): void
     {
         $email = env('ADMIN_SEED_EMAIL', 'admin@talimi.co');
-        $password = env('ADMIN_SEED_PASSWORD', 'Admin@12345');
+        $password = env('ADMIN_SEED_PASSWORD');
+        $production = app()->environment('production');
+
+        if (blank($password)) {
+            if ($production) {
+                // No built-in default password on a production host.
+                $this->command?->warn('AdminSeeder skipped: set ADMIN_SEED_PASSWORD to create the admin account.');
+
+                return;
+            }
+            $password = 'Admin@12345'; // local/dev convenience only
+        }
 
         User::updateOrCreate(
             ['email' => $email],
@@ -26,6 +37,6 @@ class AdminSeeder extends Seeder
             ]
         );
 
-        $this->command?->info("Admin ready: {$email} / {$password}");
+        $this->command?->info($production ? "Admin ready: {$email}" : "Admin ready: {$email} / {$password}");
     }
 }

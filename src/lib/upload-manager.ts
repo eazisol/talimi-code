@@ -43,6 +43,8 @@ export type UploadJob = {
   processingPercent: number;
   hint: string;
   error?: string;
+  /** Stable API failure code (lectures.failure_code) for a translated message. */
+  errorCode?: string;
   lectureId?: string | number;
   summaryId?: string | number;
   /** Queued far longer than normal — the worker probably hasn't picked it up. */
@@ -310,6 +312,7 @@ async function trackProcessing(id: string, lectureId: string | number) {
             lecture.failure_reason ||
             lecture.progress_hint ||
             "Talimi could not process this file.",
+          errorCode: lecture.failure_code,
           stalled: false,
         });
         return;

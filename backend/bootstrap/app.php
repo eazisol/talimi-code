@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\BlockDuringImpersonation;
 use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->throttleApi('60,1');
+        $middleware->append(SecurityHeaders::class);
         $middleware->statefulApi();
         $middleware->alias([
             'not-impersonating' => BlockDuringImpersonation::class,

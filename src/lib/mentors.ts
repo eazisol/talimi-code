@@ -36,6 +36,8 @@ export type Mentor = {
   languages: string[];
   availableWeekdays: number[];
   slots: string[];
+  /** IANA zone the mentor's slot times are expressed in (API mentors only). */
+  timezone?: string;
 };
 
 export const MENTORS: Mentor[] = [

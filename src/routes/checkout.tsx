@@ -10,7 +10,7 @@ import { studentApi, type PlanDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
 import { tx, useAppT } from "@/lib/i18n-app";
 
-const checkoutSearch = z.object({ plan: z.string().optional() });
+const checkoutSearch = z.object({ plan: z.coerce.string().optional() });
 
 export const Route = createFileRoute("/checkout")({
   validateSearch: (search) => checkoutSearch.parse(search),

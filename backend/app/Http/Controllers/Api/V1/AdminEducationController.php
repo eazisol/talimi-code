@@ -7,8 +7,10 @@ use App\Http\Resources\CollegeResource;
 use App\Http\Resources\MajorResource;
 use App\Models\College;
 use App\Models\Major;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** Admin CRUD for the education reference data (colleges + majors). */
 class AdminEducationController extends Controller
@@ -31,7 +33,7 @@ class AdminEducationController extends Controller
 
         $college = College::create([
             'name' => $data['name'],
-            'country' => $data['country'] ?? null,
+            'country' => $data['country'] ?? '',
         ]);
         $college->majors()->sync($data['major_ids'] ?? []);
 
@@ -46,7 +48,7 @@ class AdminEducationController extends Controller
 
         $college->fill([
             'name' => $data['name'],
-            'country' => $data['country'] ?? null,
+            'country' => $data['country'] ?? '',
         ])->save();
 
         if (array_key_exists('major_ids', $data)) {
@@ -60,8 +62,12 @@ class AdminEducationController extends Controller
     {
         $this->authorizeAdmin($request);
         $college = College::findOrFail($id);
-        $college->majors()->detach();
-        $college->delete();
+        DB::transaction(function () use ($college) {
+            // users.college_id has no ON DELETE rule: clear it or the delete is a 500.
+            User::where('college_id', $college->id)->update(['college_id' => null]);
+            $college->majors()->detach();
+            $college->delete();
+        });
 
         return response()->json(['data' => ['deleted' => true]]);
     }
@@ -101,8 +107,11 @@ class AdminEducationController extends Controller
     {
         $this->authorizeAdmin($request);
         $major = Major::findOrFail($id);
-        $major->colleges()->detach();
-        $major->delete();
+        DB::transaction(function () use ($major) {
+            User::where('major_id', $major->id)->update(['major_id' => null]);
+            $major->colleges()->detach();
+            $major->delete();
+        });
 
         return response()->json(['data' => ['deleted' => true]]);
     }

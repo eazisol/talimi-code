@@ -27,11 +27,12 @@ class AdminController extends Controller
     public function __construct(private readonly NotificationService $notifications) {}
 
     /** Dashboard KPIs, growth series and moderation queue. */
-    public function stats(Request $request): JsonResponse
+    public function stats(Request $request, QueueHealth $queue): JsonResponse
     {
         $this->authorizeAdmin($request);
 
         $monthStart = now()->startOfMonth();
+        $health = $queue->snapshot();
 
         $growth = collect(range(5, 0))->map(function (int $back) {
             $start = now()->startOfMonth()->subMonths($back);
@@ -58,6 +59,15 @@ class AdminController extends Controller
                 'sessions_this_month' => MentorSession::where('created_at', '>=', $monthStart)->count(),
                 'summaries_total' => Summary::count(),
                 'growth' => $growth,
+                // Real, secret-free platform status for the dashboard health card.
+                'system' => [
+                    'queue_healthy' => $health['healthy'],
+                    'queue_message' => $health['message'],
+                    'gemini_configured' => filled(config('services.gemini.api_key')),
+                    'openai_configured' => filled(config('services.openai.api_key')),
+                    'summary_provider' => (string) config('services.summary_model', 'gemini'),
+                    'recordings_bytes' => (int) Lecture::sum('audio_size'),
+                ],
                 'reports' => ForumReport::with('user')->latest()->limit(5)->get()->map(fn ($r) => [
                     'id' => $r->id,
                     'type' => ucfirst($r->target_type ?? 'thread'),

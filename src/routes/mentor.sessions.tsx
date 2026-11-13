@@ -92,7 +92,8 @@ function SessionsPage() {
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
 
-  async function act(session: SessionDto, action: "accept" | "decline" | "complete") {
+  async function act(session: SessionDto, action: "accept" | "decline" | "complete" | "cancel") {
+    if (action === "cancel" && !window.confirm(t.mentorB5.sessions.confirmCancel)) return;
     try {
       const updated = await sessionsApi.act(session.id, action);
       setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, ...updated } : s)));
@@ -101,10 +102,17 @@ function SessionsPage() {
           ? t.mentorSessions.accepted
           : action === "decline"
             ? t.mentorSessions.declined
-            : t.mentorSessions.completed,
+            : action === "cancel"
+              ? t.mentorB5.sessions.cancelled
+              : t.mentorSessions.completed,
       );
     } catch (cause) {
-      toast.error(errorMessage(cause, t.mentorSessions.updateError));
+      toast.error(
+        errorMessage(
+          cause,
+          action === "cancel" ? t.mentorB5.sessions.cancelFailed : t.mentorSessions.updateError,
+        ),
+      );
     }
   }
 
@@ -241,6 +249,9 @@ function SessionsPage() {
                       )}
                       <Button size="sm" variant="outline" onClick={() => act(s, "complete")}>
                         {t.mentorSessions.markComplete}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => act(s, "cancel")}>
+                        {t.mentorB5.sessions.cancel}
                       </Button>
                     </>
                   )}

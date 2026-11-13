@@ -339,7 +339,11 @@ function MentorProfile() {
                   </span>
                 </p>
               </div>
-              <p className="mt-1 text-sm text-muted-foreground">{t.providerProfile.timezone}</p>
+              {mentor.timezone && (
+                <p className="mt-1 text-sm text-muted-foreground" data-testid="booking-timezone">
+                  {fill(t.mentorB5.booking.timezone, { tz: mentor.timezone })}
+                </p>
+              )}
 
               <div className="mt-4 overflow-x-auto">
                 <div
@@ -419,7 +423,7 @@ function MentorProfile() {
 
       {/* Booking dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CalendarDays className="h-5 w-5 text-primary" />{" "}
@@ -467,7 +471,13 @@ function MentorProfile() {
                 {dayOptions.map((d) => (
                   <button
                     key={d.key}
-                    onClick={() => setDay(d.key)}
+                    onClick={() => {
+                      setDay(d.key);
+                      // Keep the chosen time only if this day offers it; otherwise the
+                      // confirm button would submit a slot that is not open (422).
+                      const times = timesFor(d.key);
+                      if (!times.includes(slot)) setSlot(times[0] ?? "");
+                    }}
                     className={cn(
                       "flex min-w-[64px] flex-col items-center rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
                       day === d.key
@@ -527,7 +537,11 @@ function MentorProfile() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t.providerProfile.cancel}
             </Button>
-            <Button variant="hero" onClick={confirmBooking} disabled={!slot || !day || booking}>
+            <Button
+              variant="hero"
+              onClick={confirmBooking}
+              disabled={!slot || !day || booking || !dayTimes.includes(slot)}
+            >
               <CheckCircle2 className="h-4 w-4" /> {t.providerProfile.confirmBooking}
             </Button>
           </DialogFooter>

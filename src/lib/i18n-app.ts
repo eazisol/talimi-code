@@ -12,6 +12,12 @@ import { appExtraSections } from "@/lib/i18n/app-extra";
 import { mergeAiKnown } from "@/lib/i18n/ai-b4";
 import { communityB4Sections } from "@/lib/i18n/community-b4";
 import { calendarB4Sections } from "@/lib/i18n/calendar-b4";
+import { mergeAccountB5Known } from "@/lib/i18n/account-b5";
+import { lectureErrorsB5Sections } from "@/lib/i18n/lecture-errors-b5";
+import { googleB5Sections } from "@/lib/i18n/google-b5";
+import { studyB5Sections } from "@/lib/i18n/study-b5";
+import { adminB5Sections } from "@/lib/i18n/admin-b5";
+import { mentorB5Sections } from "@/lib/i18n/mentor-b5";
 
 /**
  * Translations for the signed-in app shell and the three dashboards.
@@ -752,6 +758,11 @@ const en = {
   ...adminPeopleSections.en,
   ...adminContentSections.en,
   ...appExtraSections.en,
+  ...lectureErrorsB5Sections.en,
+  ...googleB5Sections.en,
+  ...studyB5Sections.en,
+  ...adminB5Sections.en,
+  ...mentorB5Sections.en,
   ...communityB4Sections.en,
   ...calendarB4Sections.en,
 };
@@ -768,6 +779,11 @@ const ar: AppDict = {
   ...adminPeopleSections.ar,
   ...adminContentSections.ar,
   ...appExtraSections.ar,
+  ...lectureErrorsB5Sections.ar,
+  ...googleB5Sections.ar,
+  ...studyB5Sections.ar,
+  ...adminB5Sections.ar,
+  ...mentorB5Sections.ar,
   ...communityB4Sections.ar,
   ...calendarB4Sections.ar,
 };
@@ -782,12 +798,18 @@ const he: AppDict = {
   ...adminPeopleSections.he,
   ...adminContentSections.he,
   ...appExtraSections.he,
+  ...lectureErrorsB5Sections.he,
+  ...googleB5Sections.he,
+  ...studyB5Sections.he,
+  ...adminB5Sections.he,
+  ...mentorB5Sections.he,
   ...communityB4Sections.he,
   ...calendarB4Sections.he,
 };
 
 const dictionaries: Record<Lang, AppDict> = { en, ar, he };
 mergeAiKnown(dictionaries);
+mergeAccountB5Known(dictionaries);
 
 /** The merged app dictionaries, exposed so the i18n parity spec can inspect them. */
 export const appDictionaries = dictionaries;

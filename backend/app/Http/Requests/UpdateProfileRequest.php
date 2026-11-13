@@ -16,12 +16,13 @@ class UpdateProfileRequest extends FormRequest
         return [
             'name' => 'sometimes|string|max:255',
             'phone' => 'nullable|string|max:50',
-            'country' => 'sometimes|string|max:255',
+            'country' => 'sometimes|nullable|string|max:255',
             'college_id' => 'nullable|exists:colleges,id',
             'major_id' => 'nullable|exists:majors,id',
             'study_year' => 'nullable|integer|min:1|max:10',
             'locale' => 'sometimes|in:en,he,ar',
-            'avatar' => 'nullable|image|max:2048',
+            'avatar' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
+            'bio' => 'nullable|string|max:1000',
             'notification_preferences' => 'sometimes|array',
             'notification_preferences.*' => 'boolean',
         ];

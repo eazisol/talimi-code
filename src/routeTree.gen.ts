@@ -66,6 +66,7 @@ import { Route as AdminReviewsRouteImport } from './routes/admin.reviews'
 import { Route as AdminSummariesRouteImport } from './routes/admin.summaries'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as CommunitiesIdRouteImport } from './routes/communities.$id'
 import { Route as MentorIndexRouteImport } from './routes/mentor.index'
 import { Route as MentorEarningsRouteImport } from './routes/mentor.earnings'
@@ -81,6 +82,7 @@ import { Route as ProfileIndexRouteImport } from './routes/profile.index'
 import { Route as ProfileEditRouteImport } from './routes/profile.edit'
 import { Route as ProfileSettingsRouteImport } from './routes/profile.settings'
 import { Route as ReviewIdRouteImport } from './routes/review.$id'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SummariesIndexRouteImport } from './routes/summaries.index'
 import { Route as SummariesIdRouteImport } from './routes/summaries.$id'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
@@ -375,6 +377,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/blog_/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CommunitiesIdRoute = CommunitiesIdRouteImport.update({
   id: '/communities/$id',
   path: '/communities/$id',
@@ -448,6 +455,11 @@ const ProfileSettingsRoute = ProfileSettingsRouteImport.update({
 const ReviewIdRoute = ReviewIdRouteImport.update({
   id: '/review/$id',
   path: '/review/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareTokenRoute = ShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SummariesIndexRoute = SummariesIndexRouteImport.update({
@@ -539,6 +551,7 @@ export interface FileRoutesByFullPath {
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
@@ -551,6 +564,7 @@ export interface FileRoutesByFullPath {
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
   '/review/$id': typeof ReviewIdRoute
+  '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
   '/admin/': typeof AdminIndexRoute
   '/mentor/': typeof MentorIndexRoute
@@ -613,6 +627,7 @@ export interface FileRoutesByTo {
   '/admin/reviews': typeof AdminReviewsRoute
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
@@ -625,6 +640,7 @@ export interface FileRoutesByTo {
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
   '/review/$id': typeof ReviewIdRoute
+  '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
   '/admin': typeof AdminIndexRoute
   '/mentor': typeof MentorIndexRoute
@@ -694,6 +710,7 @@ export interface FileRoutesById {
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/blog_/$slug': typeof BlogSlugRoute
   '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
@@ -706,6 +723,7 @@ export interface FileRoutesById {
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
   '/review/$id': typeof ReviewIdRoute
+  '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
   '/admin/': typeof AdminIndexRoute
   '/mentor/': typeof MentorIndexRoute
@@ -776,6 +794,7 @@ export interface FileRouteTypes {
     | '/admin/summaries'
     | '/admin/users'
     | '/auth/callback'
+    | '/blog/$slug'
     | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
@@ -788,6 +807,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/profile/settings'
     | '/review/$id'
+    | '/share/$token'
     | '/summaries/$id'
     | '/admin/'
     | '/mentor/'
@@ -850,6 +870,7 @@ export interface FileRouteTypes {
     | '/admin/reviews'
     | '/admin/users'
     | '/auth/callback'
+    | '/blog/$slug'
     | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
@@ -862,6 +883,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/profile/settings'
     | '/review/$id'
+    | '/share/$token'
     | '/summaries/$id'
     | '/admin'
     | '/mentor'
@@ -930,6 +952,7 @@ export interface FileRouteTypes {
     | '/admin/summaries'
     | '/admin/users'
     | '/auth/callback'
+    | '/blog_/$slug'
     | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
@@ -942,6 +965,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/profile/settings'
     | '/review/$id'
+    | '/share/$token'
     | '/summaries/$id'
     | '/admin/'
     | '/mentor/'
@@ -998,8 +1022,10 @@ export interface RootRouteChildren {
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  BlogSlugRoute: typeof BlogSlugRoute
   CommunitiesIdRoute: typeof CommunitiesIdRoute
   ReviewIdRoute: typeof ReviewIdRoute
+  ShareTokenRoute: typeof ShareTokenRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
 }
@@ -1405,6 +1431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog_/$slug': {
+      id: '/blog_/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/communities/$id': {
       id: '/communities/$id'
       path: '/communities/$id'
@@ -1508,6 +1541,13 @@ declare module '@tanstack/react-router' {
       path: '/review/$id'
       fullPath: '/review/$id'
       preLoaderRoute: typeof ReviewIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/summaries/': {
@@ -1717,8 +1757,10 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  BlogSlugRoute: BlogSlugRoute,
   CommunitiesIdRoute: CommunitiesIdRoute,
   ReviewIdRoute: ReviewIdRoute,
+  ShareTokenRoute: ShareTokenRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
 }

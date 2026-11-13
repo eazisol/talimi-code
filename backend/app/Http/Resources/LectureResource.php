@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Services\LectureRetry;
+use App\Support\LectureFailure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +26,8 @@ class LectureResource extends JsonResource
             'duration_seconds' => $this->duration_seconds,
             'status' => $this->status->value,
             'failure_reason' => $this->failure_reason,
+            // Stable code for the UI to translate; failure_reason stays for logs/compat.
+            'failure_code' => LectureFailure::code($this->failure_reason),
             'progress_hint' => $this->resource->getProgressHint(),
             'progress' => $this->resource->progressPercent(),
             'progress_stage' => $this->progress_stage,

@@ -16,7 +16,7 @@ import { Star, Video, MessageSquare, ShieldAlert, Clock, ArrowLeft, Send } from 
 import { fill, useAppT } from "@/lib/i18n-app";
 
 const searchSchema = z.object({
-  sessionId: z.string().optional(),
+  sessionId: z.coerce.string().optional(),
   role: z.enum(["student", "mentor"]).optional(),
 });
 

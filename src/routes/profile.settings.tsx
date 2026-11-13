@@ -31,6 +31,8 @@ import {
   Target,
 } from "lucide-react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { credentialErrorMessage } from "@/lib/account-b5-api";
+import { StudentVerificationCard } from "@/components/auth/StudentVerificationCard";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
 import { studentApi } from "@/lib/student-api";
 import { fill, errorMessage, tx } from "@/lib/i18n-app";
@@ -106,7 +108,7 @@ function ProfileSettings() {
       setConfirmPassword("");
       toast.success(s.passwordUpdated);
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? tx(cause.message) : s.passwordFailed);
+      toast.error(credentialErrorMessage(cause, s.passwordFailed));
     }
   }
 
@@ -119,6 +121,7 @@ function ProfileSettings() {
             email_sessions: emailSessions,
             email_reviews: emailReviews,
             email_marketing: emailMarketing,
+            product_updates: emailMarketing,
             push_sessions: pushSessions,
             push_messages: pushMessages,
             push_community: pushCommunity,
@@ -240,6 +243,12 @@ function ProfileSettings() {
         </Card>
 
         {/* Notifications */}
+        {auth.user?.role === "student" && (
+          <div className="mt-6">
+            <StudentVerificationCard />
+          </div>
+        )}
+
         <Card className="mt-6 border-border/70 p-6 shadow-soft">
           <div className="flex items-center gap-2">
             <Bell className="h-5 w-5 text-primary" />

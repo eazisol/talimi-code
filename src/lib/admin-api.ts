@@ -1,4 +1,5 @@
 import { API_BASE_URL, ApiError, apiRequest, getAuthToken, toList } from "@/lib/api";
+import { fetchEnvelope } from "@/lib/api-envelope";
 import type { AdminPerson } from "@/lib/admin";
 
 const PALETTE = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"];
@@ -23,6 +24,14 @@ export type AdminStats = {
   sessions_this_month: number;
   summaries_total: number;
   growth: { month: string; value: number }[];
+  system?: {
+    queue_healthy: boolean | null;
+    queue_message: string;
+    gemini_configured: boolean;
+    openai_configured: boolean;
+    summary_provider: string;
+    recordings_bytes: number;
+  };
   reports: { id: number; type: string; detail: string; when: string; status: string }[];
 };
 
@@ -328,6 +337,10 @@ export async function fetchBlogPosts(admin = false) {
   return toList<BlogPostRow>(payload as never);
 }
 
+export function fetchBlogPost(slug: string) {
+  return apiRequest<BlogPostRow>(`/blog/${encodeURIComponent(slug)}`, { auth: false });
+}
+
 export function createBlogPost(input: Partial<BlogPostRow>) {
   return apiRequest<BlogPostRow>("/admin/blog", { method: "POST", body: input });
 }
@@ -400,7 +413,7 @@ export type AdminFeedbackStats = {
 };
 
 export function fetchAdminFeedbacks() {
-  return apiRequest<{ data: AdminFeedback[]; stats: AdminFeedbackStats }>("/admin/feedbacks");
+  return fetchEnvelope<{ data: AdminFeedback[]; stats: AdminFeedbackStats }>("/admin/feedbacks");
 }
 
 /* ---------------------------- Problem reports ---------------------------- */
@@ -422,7 +435,7 @@ export type AdminSupportReport = {
 export type AdminSupportReportStats = { open: number; in_progress: number; resolved: number };
 
 export function fetchSupportReports() {
-  return apiRequest<{ data: AdminSupportReport[]; stats: AdminSupportReportStats }>(
+  return fetchEnvelope<{ data: AdminSupportReport[]; stats: AdminSupportReportStats }>(
     "/admin/support-reports",
   );
 }

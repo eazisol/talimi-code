@@ -140,7 +140,7 @@ Talimi screens for students:
 - Dashboard (/dashboard): study streak, weekly goal, recent summaries, courses, subscription usage.
 - Recordings (/record): record a live lecture or upload audio, video or PDF. Talimi transcribes it and writes an AI summary, then creates a flashcard deck.
 - Summaries (/summaries): read, edit, move to a course or folder, share a link, export PDF, ask the AI about a passage.
-- WhatsApp summaries (/whatsapp-summaries): summaries delivered to the phone.
+- WhatsApp summaries (/whatsapp-summaries): coming soon and NOT available yet. Nothing is delivered to WhatsApp today; if asked, say it is planned and point to /summaries for reading summaries.
 - My books (/books): upload a book and summarize chapters.
 - Study tools (/study): flashcards with spaced repetition, quizzes generated from a summary, glossary.
 - Community (/community): forum threads with other students.

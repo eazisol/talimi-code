@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { fetchBlogPosts } from "@/lib/admin-api";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
@@ -62,7 +62,15 @@ function Blog() {
               <div className="min-h-[220px] bg-gradient-cta" />
               <div className="p-8">
                 <Badge variant="secondary">{featured.category}</Badge>
-                <h2 className="mt-4 text-2xl font-bold">{featured.title}</h2>
+                <h2 className="mt-4 text-2xl font-bold">
+                  <Link
+                    to="/blog/$slug"
+                    params={{ slug: featured.slug }}
+                    className="hover:underline"
+                  >
+                    {featured.title}
+                  </Link>
+                </h2>
                 <p className="mt-3 text-muted-foreground">{featured.excerpt}</p>
                 <p className="mt-4 text-sm font-medium text-primary">
                   {fill(t.blogPage.minReadMore, { count: featured.read_minutes ?? 4 })}
@@ -80,7 +88,11 @@ function Blog() {
                 <div className="h-40 bg-gradient-hero" />
                 <div className="p-6">
                   <Badge variant="secondary">{p.category}</Badge>
-                  <h3 className="mt-3 text-lg font-semibold">{p.title}</h3>
+                  <h3 className="mt-3 text-lg font-semibold">
+                    <Link to="/blog/$slug" params={{ slug: p.slug }} className="hover:underline">
+                      {p.title}
+                    </Link>
+                  </h3>
                   <p className="mt-3 text-sm text-muted-foreground">
                     {fill(t.blogPage.minRead, { count: p.read_minutes ?? 4 })}
                   </p>

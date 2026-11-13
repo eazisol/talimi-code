@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,12 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Only the latest load may apply its result. Overlapping loads (a re-run of the effect, or React
+  // StrictMode's double effect in development) must not reset a card the user already flipped.
+  const loadSeq = useRef(0);
+
   async function load() {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError("");
     try {
@@ -54,14 +59,15 @@ export function ReviewSession({ deckId }: { deckId?: string | number }) {
         studyApi.due({ deckId, limit: 30 }),
         studyApi.stats().catch(() => null),
       ]);
+      if (seq !== loadSeq.current) return;
       setCards(due);
       setStats(statData);
       setIndex(0);
       setFlipped(false);
     } catch (cause) {
-      setError(errorMessage(cause, t.reviewSession.loadFailed));
+      if (seq === loadSeq.current) setError(errorMessage(cause, t.reviewSession.loadFailed));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }
 

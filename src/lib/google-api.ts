@@ -275,5 +275,14 @@ export const driveApi = {
   status: () => apiRequest<{ connected: boolean; email: string | null }>("/drive/status"),
   files: (search?: string) =>
     apiRequest<DriveFile[]>(`/drive/files${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+  /** One page of files plus the token for the next one (null on the last page). */
+  page: (search?: string, pageToken?: string | null) => {
+    const q = new URLSearchParams({ paged: "1" });
+    if (search) q.set("search", search);
+    if (pageToken) q.set("page_token", pageToken);
+    return apiRequest<{ files: DriveFile[]; next_page_token: string | null }>(
+      `/drive/files?${q.toString()}`,
+    );
+  },
   disconnect: () => apiRequest<{ message: string }>("/drive/disconnect", { method: "DELETE" }),
 };

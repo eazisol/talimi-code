@@ -116,6 +116,7 @@ export function toMentor(dto: MentorDto, index = 0): Mentor {
     languages: dto.languages ?? [],
     availableWeekdays: weekdays.length ? weekdays : [1, 2, 3, 4],
     slots: slots.length ? slots : ["09:00", "11:00", "14:00"],
+    timezone: dto.timezone || undefined,
   };
 }
 
@@ -176,11 +177,21 @@ export const mentorApi = {
     ),
   uploadCertificate: (body: FormData) =>
     apiRequest<MentorDto>("/mentor/profile/certificate", { method: "POST", body }),
-  myAvailability: () =>
-    apiRequest<{
+  // apiRequest() unwraps `data`, which would drop the sibling `exceptions` list.
+  myAvailability: async () => {
+    const token = getAuthToken();
+    const response = await fetch(`${API_BASE_URL}/mentor/availability`, {
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!response.ok) throw new ApiError("Could not load availability", response.status);
+    return (await response.json()) as {
       data: AvailabilityRule[];
       exceptions: AvailabilityException[];
-    }>("/mentor/availability"),
+    };
+  },
   saveAvailability: (
     rules: { weekday: number; start_time: string; end_time: string; slot_minutes?: number }[],
   ) => apiRequest("/mentor/availability", { method: "PUT", body: { rules } }),

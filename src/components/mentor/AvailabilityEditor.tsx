@@ -6,8 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Plus, Trash2, Save, Loader2, CalendarOff } from "lucide-react";
 import { toast } from "sonner";
 import { mentorApi, type AvailabilityException } from "@/lib/mentor-api";
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { useAppT } from "@/lib/i18n-app";
 
 const TIMEZONES = [
   "Asia/Jerusalem",
@@ -28,17 +27,18 @@ const TIMEZONES = [
 
 type Rule = { weekday: number; start_time: string; end_time: string; slot_minutes: number };
 
-const DEFAULT_RULES: Rule[] = [
-  { weekday: 1, start_time: "09:00", end_time: "12:00", slot_minutes: 30 },
-  { weekday: 3, start_time: "14:00", end_time: "17:00", slot_minutes: 30 },
-];
-
+/** Today as YYYY-MM-DD in the viewer's local calendar (not UTC, which can be a day off). */
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function AvailabilityEditor() {
-  const [rules, setRules] = useState<Rule[]>(DEFAULT_RULES);
+  const { t } = useAppT();
+  const ta = t.mentorB5.availability;
+  // Starts empty: what is shown is exactly what is saved (no phantom sample windows).
+  const [rules, setRules] = useState<Rule[]>([]);
   const [exceptions, setExceptions] = useState<AvailabilityException[]>([]);
   const [timezone, setTimezone] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -57,16 +57,14 @@ export function AvailabilityEditor() {
           const list: Rule[] = Array.isArray(payload)
             ? (payload as Rule[])
             : ((payload as { data?: Rule[] })?.data ?? []);
-          if (list.length) {
-            setRules(
-              list.map((r) => ({
-                weekday: r.weekday,
-                start_time: String(r.start_time).slice(0, 5),
-                end_time: String(r.end_time).slice(0, 5),
-                slot_minutes: r.slot_minutes ?? 30,
-              })),
-            );
-          }
+          setRules(
+            list.map((r) => ({
+              weekday: r.weekday,
+              start_time: String(r.start_time).slice(0, 5),
+              end_time: String(r.end_time).slice(0, 5),
+              slot_minutes: r.slot_minutes ?? 30,
+            })),
+          );
           const exs = (payload as { exceptions?: AvailabilityException[] })?.exceptions ?? [];
           setExceptions(Array.isArray(exs) ? exs : []);
         }
@@ -91,22 +89,24 @@ export function AvailabilityEditor() {
     setSaving(true);
     try {
       await mentorApi.saveAvailability(rules);
-      toast.success("Availability saved");
+      toast.success(ta.saved);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save availability");
+      toast.error(error instanceof Error ? error.message : ta.saveFailed);
     } finally {
       setSaving(false);
     }
   }
 
   async function saveTimezone(tz: string) {
+    const previous = timezone;
     setTimezone(tz);
     setSavingTz(true);
     try {
       await mentorApi.updateMyProfile({ timezone: tz });
-      toast.success("Timezone updated");
+      toast.success(ta.timezoneUpdated);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update timezone");
+      setTimezone(previous);
+      toast.error(error instanceof Error ? error.message : ta.timezoneFailed);
     } finally {
       setSavingTz(false);
     }
@@ -114,7 +114,7 @@ export function AvailabilityEditor() {
 
   async function addException() {
     if (!newException.date) {
-      toast.error("Pick a date to block");
+      toast.error(ta.pickDate);
       return;
     }
     setAddingException(true);
@@ -124,15 +124,16 @@ export function AvailabilityEditor() {
         is_blocked: true,
         note: newException.note || null,
       });
-      const created = (res as { data?: AvailabilityException })?.data;
+      // apiRequest() already unwraps the `data` envelope.
+      const created = res as unknown as AvailabilityException | undefined;
       setExceptions((prev) => {
-        const next = created ? [...prev.filter((e) => e.id !== created.id), created] : prev;
+        const next = created?.id ? [...prev.filter((e) => e.id !== created.id), created] : prev;
         return next.sort((a, b) => a.date.localeCompare(b.date));
       });
       setNewException({ date: today(), note: "" });
-      toast.success("Date blocked");
+      toast.success(ta.blocked);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not block that date");
+      toast.error(error instanceof Error ? error.message : ta.blockFailed);
     } finally {
       setAddingException(false);
     }
@@ -145,7 +146,7 @@ export function AvailabilityEditor() {
       await mentorApi.removeAvailabilityException(id);
     } catch (error) {
       setExceptions(previous);
-      toast.error(error instanceof Error ? error.message : "Could not remove that date");
+      toast.error(error instanceof Error ? error.message : ta.removeFailed);
     }
   }
 
@@ -153,26 +154,26 @@ export function AvailabilityEditor() {
     <div className="space-y-6">
       <Card className="border-border/70 p-6 shadow-soft">
         <div className="mb-1 flex items-center justify-between gap-3">
-          <h3 className="text-lg font-bold">Weekly availability</h3>
+          <h3 className="text-lg font-bold">{ta.title}</h3>
           <Button
             size="sm"
             variant="hero"
             className="gap-1.5"
             onClick={save}
+            data-testid="avail-save"
             disabled={saving || loading}
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{" "}
-            Save
+            {ta.save}
           </Button>
         </div>
-        <p className="mb-4 text-sm text-muted-foreground">
-          Students can only book inside these windows. Slots are generated in your timezone.
-        </p>
+        <p className="mb-4 text-sm text-muted-foreground">{ta.hint}</p>
 
         <div className="mb-5 grid max-w-sm gap-1.5">
-          <Label className="text-xs">Timezone</Label>
+          <Label className="text-xs">{ta.timezone}</Label>
           <select
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            data-testid="avail-tz"
             value={timezone}
             disabled={loading || savingTz}
             onChange={(e) => saveTimezone(e.target.value)}
@@ -188,19 +189,25 @@ export function AvailabilityEditor() {
         </div>
 
         <div className="space-y-3">
+          {!loading && rules.length === 0 && (
+            <p className="rounded-xl border border-dashed border-border/70 p-3 text-sm text-muted-foreground">
+              {ta.emptyWindows}
+            </p>
+          )}
           {rules.map((rule, i) => (
             <div
               key={i}
+              data-testid="avail-rule"
               className="grid items-end gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]"
             >
               <div className="grid gap-1.5">
-                <Label className="text-xs">Day</Label>
+                <Label className="text-xs">{ta.day}</Label>
                 <select
                   className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                   value={rule.weekday}
                   onChange={(e) => update(i, { weekday: Number(e.target.value) })}
                 >
-                  {WEEKDAYS.map((d, idx) => (
+                  {ta.weekdays.map((d, idx) => (
                     <option key={d} value={idx}>
                       {d}
                     </option>
@@ -208,7 +215,7 @@ export function AvailabilityEditor() {
                 </select>
               </div>
               <div className="grid gap-1.5">
-                <Label className="text-xs">From</Label>
+                <Label className="text-xs">{ta.from}</Label>
                 <Input
                   type="time"
                   value={rule.start_time}
@@ -216,7 +223,7 @@ export function AvailabilityEditor() {
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label className="text-xs">To</Label>
+                <Label className="text-xs">{ta.to}</Label>
                 <Input
                   type="time"
                   value={rule.end_time}
@@ -224,7 +231,7 @@ export function AvailabilityEditor() {
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label className="text-xs">Slot (min)</Label>
+                <Label className="text-xs">{ta.slotMinutes}</Label>
                 <Input
                   type="number"
                   min={15}
@@ -237,7 +244,7 @@ export function AvailabilityEditor() {
                 variant="ghost"
                 size="icon"
                 onClick={() => setRules((prev) => prev.filter((_, x) => x !== i))}
-                aria-label="Remove window"
+                aria-label={ta.removeWindow}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -249,6 +256,7 @@ export function AvailabilityEditor() {
           variant="outline"
           size="sm"
           className="mt-4 gap-1.5"
+          data-testid="avail-add"
           onClick={() =>
             setRules((prev) => [
               ...prev,
@@ -256,30 +264,30 @@ export function AvailabilityEditor() {
             ])
           }
         >
-          <Plus className="h-4 w-4" /> Add window
+          <Plus className="h-4 w-4" /> {ta.addWindow}
         </Button>
       </Card>
 
       <Card className="border-border/70 p-6 shadow-soft">
-        <h3 className="mb-1 text-lg font-bold">Days off</h3>
-        <p className="mb-4 text-sm text-muted-foreground">
-          Block one-off dates (vacation, exams). Students won't see any slot on these days.
-        </p>
+        <h3 className="mb-1 text-lg font-bold">{ta.daysOffTitle}</h3>
+        <p className="mb-4 text-sm text-muted-foreground">{ta.daysOffHint}</p>
 
         <div className="grid items-end gap-3 sm:grid-cols-[180px_1fr_auto]">
           <div className="grid gap-1.5">
-            <Label className="text-xs">Date</Label>
+            <Label className="text-xs">{ta.date}</Label>
             <Input
               type="date"
+              data-testid="avail-ex-date"
               min={today()}
               value={newException.date}
               onChange={(e) => setNewException((p) => ({ ...p, date: e.target.value }))}
             />
           </div>
           <div className="grid gap-1.5">
-            <Label className="text-xs">Note (optional)</Label>
+            <Label className="text-xs">{ta.noteOptional}</Label>
             <Input
-              placeholder="Vacation"
+              data-testid="avail-ex-note"
+              placeholder={ta.notePlaceholder}
               value={newException.note}
               onChange={(e) => setNewException((p) => ({ ...p, note: e.target.value }))}
             />
@@ -287,6 +295,7 @@ export function AvailabilityEditor() {
           <Button
             variant="outline"
             className="gap-1.5"
+            data-testid="avail-ex-block"
             onClick={addException}
             disabled={addingException}
           >
@@ -295,17 +304,18 @@ export function AvailabilityEditor() {
             ) : (
               <CalendarOff className="h-4 w-4" />
             )}{" "}
-            Block
+            {ta.block}
           </Button>
         </div>
 
         <div className="mt-4 space-y-2">
           {exceptions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No blocked dates yet.</p>
+            <p className="text-sm text-muted-foreground">{ta.noBlocked}</p>
           ) : (
             exceptions.map((ex) => (
               <div
                 key={ex.id}
+                data-testid="avail-ex-row"
                 className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3 py-2"
               >
                 <div className="min-w-0">
@@ -318,7 +328,7 @@ export function AvailabilityEditor() {
                   variant="ghost"
                   size="icon"
                   onClick={() => removeException(ex.id)}
-                  aria-label="Remove blocked date"
+                  aria-label={ta.removeBlocked}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>

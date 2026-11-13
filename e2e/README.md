@@ -162,3 +162,35 @@ $env:E2E_STUBS = "1"; $env:E2E_BATCH4 = "1"; node e2e/run.mjs flow-   # integrat
 
 `flow-permissions` honours `Retry-After` and uses a fresh token every 8 requests (several routes
 share one per-user throttle counter), so the full sweep takes a few minutes.
+
+## One-command full run and cross-module journeys (batch 5, Agent G)
+
+```powershell
+node e2e/run-all.mjs [--backend <dir>] [--db-source <sqlite file>] [--only a,b] [--phases base,legacy,fake]
+                     [--api-port N] [--fe-port N] [--stub-port N] [--cache-suffix g] [--keep] [--list] [-- <extra playwright args>]
+```
+
+`run-all.mjs` copies the backend's SQLite DB to a scratch file (`DB_DATABASE`, the original and `.env` are
+never touched), starts `php artisan serve --no-reload` and Vite (private cache dir) on free ports, runs the
+phases one after another (never two Playwright processes on one DB), restarts ONLY the API between phases
+with the phase's process env, tears everything down by PID (`taskkill /T` on Windows) and prints a
+per-phase, per-file and total summary; exit code 1 on any failure.
+
+| Phase | Stubs started | API process env | Specs |
+| --- | --- | --- | --- |
+| `base` | none | `GEMINI_*`, `OPENAI_*`, `GOOGLE_*` removed from the process env (`.env` keys stay blank) | every spec not listed below |
+| `legacy` | `ai-stub.mjs`, `google-stub-f.mjs` | `GEMINI_BASE_URL`, `GOOGLE_*` -> those stubs; specs get `GOOGLE_STUB_URL` | `ai-summary`, `calendar-google` |
+| `fake` | `fake-gemini.mjs`, `fake-google.mjs` | `GEMINI_BASE_URL`, `GOOGLE_*` -> fake stubs; specs get `E2E_STUBS=1`, `E2E_GEMINI_PORT`, `E2E_GOOGLE_PORT` | specs that use `flow-stubs` / `E2E_STUBS` |
+
+A spec is assigned by a header comment `// e2e-phase: base|legacy|fake` (first 2000 chars), else by content
+(`flow-stubs`/`E2E_STUBS` -> fake, `AI_STUB`/`GOOGLE_STUB_URL`/`ai-stub` -> legacy), else `base`.
+New phases are one more entry in the `PHASES` table. `--list` shows the assignment without running.
+
+Specs added in batch 5 (Agent G): `b5-flow-guest` (landing -> pricing -> sign-up wizard, student and mentor,
+EN/AR/HE x desktop/phone), `b5-flow-mentor-student` (find -> book -> accept -> chat -> calendar -> complete ->
+review in two browser contexts), `b5-flow-admin-moderation` (forum queue + session reviews in the admin UI),
+`b5-flow-student-day` (fake phase: recording -> summary -> flashcards -> book -> course -> calendar -> dashboard).
+
+Notes for authors: the Messages pages long-poll, so `gotoApp()` (network idle) never settles there -- wait for
+hydration only. `php artisan serve` is single-threaded on Windows, so a long-poll can delay a send by up to
+~25 s; give message assertions generous timeouts and leave the page when done.

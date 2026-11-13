@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -47,7 +48,7 @@ class SessionController extends Controller
                 ->where('scheduled_at', '>=', now());
         }
 
-        return response()->json(['data' => MentorSessionResource::collection($query->get())]);
+        return response()->json(['data' => MentorSessionResource::collection(ListCap::apply($query, $request)->get())]);
     }
 
     public function show(Request $request, int $id): JsonResponse

@@ -57,6 +57,12 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Safety cap for student list endpoints (courses, summaries, books, decks, quizzes,
+    | glossary, sessions, message history). Clients may page with ?limit=&offset=.
+    */
+    'list_max_items' => (int) env('API_LIST_MAX_ITEMS', 2000),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

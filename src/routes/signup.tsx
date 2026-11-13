@@ -300,8 +300,10 @@ function Signup() {
         method: "POST",
         body: {
           country,
-          college_id: collegeId,
-          major_id: majorId,
+          // Only real (numeric) ids from the API; the built-in fallback lists use ids like
+          // "col-tau", which would fail onboarding with a 422 after the account already exists.
+          college_id: /^\d+$/.test(collegeId) ? Number(collegeId) : null,
+          major_id: /^\d+$/.test(majorId) ? Number(majorId) : null,
           study_year: YEAR_OPTIONS.indexOf(year) + 1 || null,
           locale: lang,
         },
@@ -332,8 +334,10 @@ function Signup() {
         method: "POST",
         body: {
           country,
-          college_id: collegeId || null,
-          major_id: majorId || null,
+          // The built-in fallback lists use ids like "col-tau"; only real (numeric) ids from the API
+          // may be sent, otherwise onboarding fails with a 422 after the account already exists.
+          college_id: /^\d+$/.test(collegeId) ? Number(collegeId) : null,
+          major_id: /^\d+$/.test(majorId) ? Number(majorId) : null,
           locale: lang,
         },
       });

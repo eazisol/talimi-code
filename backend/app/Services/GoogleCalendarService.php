@@ -10,6 +10,7 @@ use App\Models\CalendarEventLink;
 use App\Models\MentorSession;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -321,6 +322,10 @@ class GoogleCalendarService
 
         $session->loadMissing(['mentor', 'student', 'mentorProfile']);
 
+        // A transient Google failure for one participant must not stop the other
+        // from being synced, but the queued job still has to see it so it retries.
+        $transient = null;
+
         foreach ([$session->mentor, $session->student] as $participant) {
             if (! $participant || ! $this->google->hasCalendarAccess($participant)) {
                 continue;
@@ -332,6 +337,18 @@ class GoogleCalendarService
                 } elseif (in_array($session->status, self::LIVE_STATUSES, true)) {
                     $this->upsertEvent($participant, $session);
                 }
+            } catch (GoogleApiException $e) {
+                Log::warning('Calendar session sync failed', [
+                    'user_id' => $participant->id,
+                    'session_id' => $session->id,
+                    'reason' => $e->reason,
+                ]);
+
+                if (in_array($e->reason, [GoogleApiException::UNAVAILABLE, GoogleApiException::RATE_LIMITED], true)) {
+                    $transient ??= $e;
+                } elseif ($e->shouldReport()) {
+                    report($e);
+                }
             } catch (\Throwable $e) {
                 Log::warning('Calendar session sync failed', [
                     'user_id' => $participant->id,
@@ -341,10 +358,23 @@ class GoogleCalendarService
                 report($e);
             }
         }
+
+        if ($transient) {
+            throw $transient;
+        }
     }
 
     /** Create the event, or patch it when we already have a link. */
     private function upsertEvent(User $user, MentorSession $session): void
+    {
+        // The booking job and the periodic sync can reach the same session at the
+        // same moment. Without a lock both see "no link" and each create an event,
+        // leaving a duplicate on the person's Google calendar.
+        Cache::lock('gcal:upsert:'.$session->id.':'.$user->id, 30)
+            ->block(10, fn () => $this->upsertEventLocked($user, $session));
+    }
+
+    private function upsertEventLocked(User $user, MentorSession $session): void
     {
         $link = CalendarEventLink::where('mentor_session_id', $session->id)
             ->where('user_id', $user->id)

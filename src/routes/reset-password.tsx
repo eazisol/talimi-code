@@ -1,4 +1,4 @@
-import { tx } from "@/lib/i18n-app";
+import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 const resetSearch = z.object({ token: z.string().optional(), email: z.string().optional() });
@@ -55,7 +55,7 @@ function ResetPassword() {
       });
       navigate({ to: "/login", replace: true });
     } catch (cause) {
-      setError(cause instanceof ApiError ? tx(cause.message) : t.resetPasswordPage.failed);
+      setError(credentialErrorMessage(cause, t.resetPasswordPage.failed));
     } finally {
       setLoading(false);
     }

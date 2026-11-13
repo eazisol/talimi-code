@@ -8,6 +8,7 @@ use App\Models\BlogPost;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class BlogController extends Controller
 {
@@ -57,7 +58,13 @@ class BlogController extends Controller
         $this->authorizeAdmin($request);
 
         $data = $this->validated($request);
-        $data['slug'] = $data['slug'] ?? Str::slug($data['title']).'-'.Str::lower(Str::random(4));
+        $data['slug'] = ! empty($data['slug'])
+            ? $data['slug']
+            : Str::slug($data['title']).'-'.Str::lower(Str::random(4));
+        if ($data['slug'] === '') {
+            $data['slug'] = 'post-'.Str::lower(Str::random(6));
+        }
+        $this->assertSlugFree($data['slug']);
         $data['author_id'] = $request->user()->id;
         $data['author_name'] = $data['author_name'] ?? $request->user()->name;
         if (($data['status'] ?? 'draft') === 'published' && empty($data['published_at'])) {
@@ -75,6 +82,13 @@ class BlogController extends Controller
 
         $post = BlogPost::findOrFail($id);
         $data = $this->validated($request, false);
+        if (array_key_exists('slug', $data)) {
+            if (empty($data['slug'])) {
+                unset($data['slug']);
+            } else {
+                $this->assertSlugFree($data['slug'], $post->id);
+            }
+        }
         if (($data['status'] ?? null) === 'published' && ! $post->published_at) {
             $data['published_at'] = now();
         }
@@ -96,7 +110,7 @@ class BlogController extends Controller
     {
         $rule = $required ? 'required' : 'sometimes';
 
-        return $request->validate([
+        $data = $request->validate([
             'title' => [$rule, 'string', 'max:200'],
             'slug' => ['sometimes', 'nullable', 'string', 'max:200'],
             'excerpt' => ['sometimes', 'nullable', 'string', 'max:500'],
@@ -108,6 +122,42 @@ class BlogController extends Controller
             'featured' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'in:draft,published,archived'],
         ]);
+
+        return $this->sanitize($data);
+    }
+
+    /**
+     * Posts are rendered as plain text by the site, but the API is also consumed by other
+     * clients, so markup is stripped on write (stored-XSS defence in depth). Script/style
+     * element contents are dropped too, not just their tags.
+     */
+    private function sanitize(array $data): array
+    {
+        foreach (['title', 'excerpt', 'body', 'category', 'author_name'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $clean = preg_replace('#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $data[$field]) ?? '';
+                $data[$field] = trim(strip_tags($clean));
+            }
+        }
+        if (isset($data['slug']) && is_string($data['slug'])) {
+            $data['slug'] = Str::slug($data['slug']);
+        }
+        // Cover images: http(s) or a site-relative path only (no javascript:/data: URLs).
+        if (! empty($data['cover_url']) && ! preg_match('#^(https?://|/)(?!/)#i', $data['cover_url'])) {
+            throw ValidationException::withMessages(['cover_url' => 'The cover URL must be an http(s) address.']);
+        }
+
+        return $data;
+    }
+
+    private function assertSlugFree(string $slug, ?int $ignoreId = null): void
+    {
+        $taken = BlogPost::where('slug', $slug)
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
+        if ($taken) {
+            throw ValidationException::withMessages(['slug' => 'This slug is already used by another post.']);
+        }
     }
 
     private function authorizeAdmin(Request $request): void

@@ -47,9 +47,10 @@ export function StudentVerificationQueue() {
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ data: VerificationDto[] }>("/admin/student-verifications?status=pending")
+    apiRequest<VerificationDto[]>("/admin/student-verifications?status=pending")
       .then((payload) => {
-        const list = toList<VerificationDto>(payload.data as never);
+        // apiRequest already unwraps the `data` envelope.
+        const list = toList<VerificationDto>(payload);
         if (active) setPending(list);
       })
       .catch(() => {

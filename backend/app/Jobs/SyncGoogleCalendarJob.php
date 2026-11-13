@@ -51,4 +51,13 @@ class SyncGoogleCalendarJob implements ShouldQueue
             report($e);
         }
     }
+
+    /** Retries are exhausted; the next scheduled run (every 15 minutes) tries again. */
+    public function failed(\Throwable $e): void
+    {
+        Log::warning('Google Calendar sync gave up after retries', [
+            'user_id' => $this->user->id,
+            'error' => $e->getMessage(),
+        ]);
+    }
 }

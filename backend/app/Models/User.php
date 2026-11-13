@@ -24,7 +24,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'phone', 'password', 'role', 'locale',
         'country', 'college_id', 'major_id', 'study_year',
-        'avatar_path', 'level', 'status', 'notification_preferences',
+        'avatar_path', 'bio', 'level', 'status', 'notification_preferences',
         'email_verified_at',
     ];
 
