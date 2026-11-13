@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { API_URL } from "../support/env";
 import { authHeaders, expect, gotoApp, shot, test, uniqueSuffix } from "../support/fixtures";
 import { setGuestLang, type LangCode } from "../support/lang";
-import { authSections } from "../../src/lib/i18n/auth";
+import { authSections } from "../../frontend/src/lib/i18n/auth";
 import { setProviderPlan } from "../support/mentors-b4-helpers";
 import { createAdmin } from "../support/roles";
 import { DESKTOP, PHONE } from "../support/b5-mentor-helpers";

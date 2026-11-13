@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
+const frontendDir = path.join(root, "frontend");
 const isWin = process.platform === "win32";
 
 // ---------------------------------------------------------------- arguments
@@ -406,16 +407,16 @@ async function startVite() {
     "vite",
     process.execPath,
     [
-      path.join(root, "node_modules", "vite", "bin", "vite.js"),
+      path.join(frontendDir, "node_modules", "vite", "bin", "vite.js"),
       "dev",
       "--config",
-      "e2e/vite.e2e.config.ts",
+      path.join(here, "vite.e2e.config.ts"),
       "--port",
       String(fePort),
       "--strictPort",
     ],
     {
-      cwd: root,
+      cwd: frontendDir,
       env: {
         ...process.env,
         VITE_API_BASE_URL: apiUrl,

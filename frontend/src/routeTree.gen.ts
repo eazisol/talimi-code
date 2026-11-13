@@ -31,7 +31,6 @@ import { Route as FoldersRouteImport } from './routes/folders'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MentorRouteImport } from './routes/mentor'
 import { Route as MentorsRouteImport } from './routes/mentors'
 import { Route as MessagesRouteImport } from './routes/messages'
@@ -49,8 +48,6 @@ import { Route as SummariesRouteImport } from './routes/summaries'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WhatsappSummariesRouteImport } from './routes/whatsapp-summaries'
-import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
-import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminChatbotRouteImport } from './routes/admin.chatbot'
@@ -85,8 +82,6 @@ import { Route as ReviewIdRouteImport } from './routes/review.$id'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SummariesIndexRouteImport } from './routes/summaries.index'
 import { Route as SummariesIdRouteImport } from './routes/summaries.$id'
-import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
-import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 import { Route as AdminSummariesIndexRouteImport } from './routes/admin.summaries.index'
 import { Route as AdminSummariesIdRouteImport } from './routes/admin.summaries.$id'
 
@@ -200,11 +195,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const McpRoute = McpRouteImport.update({
-  id: '/mcp',
-  path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MentorRoute = MentorRouteImport.update({
   id: '/mentor',
   path: '/mentor',
@@ -290,18 +280,6 @@ const WhatsappSummariesRoute = WhatsappSummariesRouteImport.update({
   path: '/whatsapp-summaries',
   getParentRoute: () => rootRouteImport,
 } as any)
-const Char91DotmcpChar93ListToolsRoute =
-  Char91DotmcpChar93ListToolsRouteImport.update({
-    id: '/.mcp/list-tools',
-    path: '/.mcp/list-tools',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const Char91DotwellKnownChar93OauthProtectedResourceRoute =
-  Char91DotwellKnownChar93OauthProtectedResourceRouteImport.update({
-    id: '/.well-known/oauth-protected-resource',
-    path: '/.well-known/oauth-protected-resource',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -472,17 +450,6 @@ const SummariesIdRoute = SummariesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => SummariesRoute,
 } as any)
-const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
-  id: '/.lovable/oauth/consent',
-  path: '/.lovable/oauth/consent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Char91DotmcpChar93InvokeToolToolRoute =
-  Char91DotmcpChar93InvokeToolToolRouteImport.update({
-    id: '/.mcp/invoke-tool/$tool',
-    path: '/.mcp/invoke-tool/$tool',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const AdminSummariesIndexRoute = AdminSummariesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -517,7 +484,6 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/mentor': typeof MentorRouteWithChildren
   '/mentors': typeof MentorsRouteWithChildren
   '/messages': typeof MessagesRoute
@@ -535,8 +501,6 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/whatsapp-summaries': typeof WhatsappSummariesRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
@@ -571,8 +535,6 @@ export interface FileRoutesByFullPath {
   '/mentors/': typeof MentorsIndexRoute
   '/profile/': typeof ProfileIndexRoute
   '/summaries/': typeof SummariesIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
   '/admin/summaries/': typeof AdminSummariesIndexRoute
 }
@@ -598,7 +560,6 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
   '/pricing': typeof PricingRoute
@@ -612,8 +573,6 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/whatsapp-summaries': typeof WhatsappSummariesRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
@@ -647,8 +606,6 @@ export interface FileRoutesByTo {
   '/mentors': typeof MentorsIndexRoute
   '/profile': typeof ProfileIndexRoute
   '/summaries': typeof SummariesIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
   '/admin/summaries': typeof AdminSummariesIndexRoute
 }
@@ -676,7 +633,6 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/mentor': typeof MentorRouteWithChildren
   '/mentors': typeof MentorsRouteWithChildren
   '/messages': typeof MessagesRoute
@@ -694,8 +650,6 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/terms': typeof TermsRoute
   '/whatsapp-summaries': typeof WhatsappSummariesRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/blog': typeof AdminBlogRoute
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
@@ -730,8 +684,6 @@ export interface FileRoutesById {
   '/mentors/': typeof MentorsIndexRoute
   '/profile/': typeof ProfileIndexRoute
   '/summaries/': typeof SummariesIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
   '/admin/summaries/': typeof AdminSummariesIndexRoute
 }
@@ -760,7 +712,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
-    | '/mcp'
     | '/mentor'
     | '/mentors'
     | '/messages'
@@ -778,8 +729,6 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/whatsapp-summaries'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/admin/blog'
     | '/admin/chatbot'
     | '/admin/colleges'
@@ -814,8 +763,6 @@ export interface FileRouteTypes {
     | '/mentors/'
     | '/profile/'
     | '/summaries/'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/admin/summaries/$id'
     | '/admin/summaries/'
   fileRoutesByTo: FileRoutesByTo
@@ -841,7 +788,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
-    | '/mcp'
     | '/messages'
     | '/notifications'
     | '/pricing'
@@ -855,8 +801,6 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/whatsapp-summaries'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/admin/blog'
     | '/admin/chatbot'
     | '/admin/colleges'
@@ -890,8 +834,6 @@ export interface FileRouteTypes {
     | '/mentors'
     | '/profile'
     | '/summaries'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/admin/summaries/$id'
     | '/admin/summaries'
   id:
@@ -918,7 +860,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
-    | '/mcp'
     | '/mentor'
     | '/mentors'
     | '/messages'
@@ -936,8 +877,6 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/whatsapp-summaries'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/admin/blog'
     | '/admin/chatbot'
     | '/admin/colleges'
@@ -972,8 +911,6 @@ export interface FileRouteTypes {
     | '/mentors/'
     | '/profile/'
     | '/summaries/'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/admin/summaries/$id'
     | '/admin/summaries/'
   fileRoutesById: FileRoutesById
@@ -1001,7 +938,6 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HowItWorksRoute: typeof HowItWorksRoute
   LoginRoute: typeof LoginRoute
-  McpRoute: typeof McpRoute
   MentorRoute: typeof MentorRouteWithChildren
   MentorsRoute: typeof MentorsRouteWithChildren
   MessagesRoute: typeof MessagesRoute
@@ -1019,15 +955,11 @@ export interface RootRouteChildren {
   SupportRoute: typeof SupportRoute
   TermsRoute: typeof TermsRoute
   WhatsappSummariesRoute: typeof WhatsappSummariesRoute
-  Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
-  Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   BlogSlugRoute: typeof BlogSlugRoute
   CommunitiesIdRoute: typeof CommunitiesIdRoute
   ReviewIdRoute: typeof ReviewIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
-  DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
-  Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1186,13 +1118,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/mcp': {
-      id: '/mcp'
-      path: '/mcp'
-      fullPath: '/mcp'
-      preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/mentor': {
       id: '/mentor'
       path: '/mentor'
@@ -1310,20 +1235,6 @@ declare module '@tanstack/react-router' {
       path: '/whatsapp-summaries'
       fullPath: '/whatsapp-summaries'
       preLoaderRoute: typeof WhatsappSummariesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/list-tools': {
-      id: '/.mcp/list-tools'
-      path: '/.mcp/list-tools'
-      fullPath: '/.mcp/list-tools'
-      preLoaderRoute: typeof Char91DotmcpChar93ListToolsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/oauth-protected-resource': {
-      id: '/.well-known/oauth-protected-resource'
-      path: '/.well-known/oauth-protected-resource'
-      fullPath: '/.well-known/oauth-protected-resource'
-      preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -1564,20 +1475,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SummariesIdRouteImport
       parentRoute: typeof SummariesRoute
     }
-    '/.lovable/oauth/consent': {
-      id: '/.lovable/oauth/consent'
-      path: '/.lovable/oauth/consent'
-      fullPath: '/.lovable/oauth/consent'
-      preLoaderRoute: typeof DotlovableOauthConsentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/invoke-tool/$tool': {
-      id: '/.mcp/invoke-tool/$tool'
-      path: '/.mcp/invoke-tool/$tool'
-      fullPath: '/.mcp/invoke-tool/$tool'
-      preLoaderRoute: typeof Char91DotmcpChar93InvokeToolToolRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/admin/summaries/': {
       id: '/admin/summaries/'
       path: '/'
@@ -1735,7 +1632,6 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   HowItWorksRoute: HowItWorksRoute,
   LoginRoute: LoginRoute,
-  McpRoute: McpRoute,
   MentorRoute: MentorRouteWithChildren,
   MentorsRoute: MentorsRouteWithChildren,
   MessagesRoute: MessagesRoute,
@@ -1753,16 +1649,11 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   TermsRoute: TermsRoute,
   WhatsappSummariesRoute: WhatsappSummariesRoute,
-  Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
-  Char91DotwellKnownChar93OauthProtectedResourceRoute:
-    Char91DotwellKnownChar93OauthProtectedResourceRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   BlogSlugRoute: BlogSlugRoute,
   CommunitiesIdRoute: CommunitiesIdRoute,
   ReviewIdRoute: ReviewIdRoute,
   ShareTokenRoute: ShareTokenRoute,
-  DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
-  Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

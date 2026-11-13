@@ -1,7 +1,7 @@
 import { API_URL } from "../support/env";
 import { authHeaders, expect, gotoApp, shot, test } from "../support/fixtures";
 import { createMentor, createStudent } from "../support/roles";
-import { mentorB5Sections } from "../../src/lib/i18n/mentor-b5";
+import { mentorB5Sections } from "../../frontend/src/lib/i18n/mentor-b5";
 import { PHONE, openAs, slotDays, closeOpenedContexts } from "../support/b5-mentor-helpers";
 
 /**

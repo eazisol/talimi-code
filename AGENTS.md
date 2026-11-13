@@ -1,12 +1,12 @@
-<!-- LOVABLE:BEGIN -->
+# Agent guidelines — Talimi
 
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+Monorepo layout: `frontend/` (React 19 + TanStack Start SSR), `backend/` (Laravel API), `mobile/` (Capacitor),
+`e2e/` (Playwright), `docs/`, `audit/`. See [README.md](README.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 
-<!-- LOVABLE:END -->
+- Run frontend commands from `frontend/`, backend commands from `backend/`, browser tests from the repo root.
+- Never rewrite pushed Git history (no force pushes, no rebasing/amending/squashing of pushed commits).
+- Never commit secrets: `.env`, `.env.local` and `backend/.env` stay local; only `*.example` files are tracked.
+- Do not edit historical reports in `audit/`; add new reports under `audit/remediation/`.
+- Tests that touch data must use a disposable database copy (`node e2e/run-all.mjs` does this); never write to
+  `backend/database/database.sqlite` from tests.
+- No real provider calls (AI, Google, payments, email) from tests — use the stubs in `e2e/support/`.

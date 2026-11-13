@@ -1,6 +1,6 @@
-import { adminB5Sections } from "../../src/lib/i18n/admin-b5";
-import { adminContentSections } from "../../src/lib/i18n/admin-content";
-import { adminPeopleSections } from "../../src/lib/i18n/admin-people";
+import { adminB5Sections } from "../../frontend/src/lib/i18n/admin-b5";
+import { adminContentSections } from "../../frontend/src/lib/i18n/admin-content";
+import { adminPeopleSections } from "../../frontend/src/lib/i18n/admin-people";
 import { expect, gotoApp, signInWithToken, test, uniqueSuffix } from "../support/fixtures";
 import { apiAs, expectJson, futureSlot, unwrap, type Json } from "../support/flow-helpers";
 import { createAdmin, createMentor, createStudent, freshToken } from "../support/roles";

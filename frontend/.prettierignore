@@ -9,11 +9,5 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
-backend
-audit
-mobile/android
-mobile/ios
-mobile/www
-supabase
 *.min.js
 *.map

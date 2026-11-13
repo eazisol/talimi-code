@@ -1,4 +1,4 @@
-import { communityB4Sections } from "../../src/lib/i18n/community-b4";
+import { communityB4Sections } from "../../frontend/src/lib/i18n/community-b4";
 import { API_URL } from "../support/env";
 import {
   authHeaders,

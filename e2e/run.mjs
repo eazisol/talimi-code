@@ -7,7 +7,7 @@
  *
  * Playwright is located from (first match wins):
  *   1. E2E_PLAYWRIGHT_DIR  - a directory containing Playwright's package.json + cli.js
- *   2. a normal install    - node_modules/playwright or @playwright/test
+ *   2. a normal install    - frontend/node_modules/playwright or @playwright/test
  *   3. the offline npx cache under %LOCALAPPDATA%/npm-cache/_npx (or ~/.npm/_npx)
  * Browsers are never downloaded; they must already be in the ms-playwright cache.
  */
@@ -20,12 +20,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
+const frontendDir = path.join(root, "frontend");
 
 function findPlaywrightDir() {
   const fromEnv = process.env.E2E_PLAYWRIGHT_DIR;
   if (fromEnv && existsSync(path.join(fromEnv, "cli.js"))) return fromEnv;
 
-  const require = createRequire(path.join(root, "package.json"));
+  const require = createRequire(path.join(frontendDir, "package.json"));
   for (const name of ["playwright/package.json", "@playwright/test/package.json"]) {
     try {
       const dir = path.dirname(require.resolve(name));

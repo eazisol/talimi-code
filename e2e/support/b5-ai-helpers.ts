@@ -7,8 +7,9 @@ import type { LangCode } from "./lang";
 /** Shared helpers for the batch 5 (Agent A) AI browser specs. Local stub + disposable DB only. */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
+const frontendDir = path.join(root, "frontend");
 export const backendDir = process.env.E2E_BACKEND_DIR ?? path.join(root, "backend");
-const requireFromRoot = createRequire(path.join(root, "package.json"));
+const requireFromRoot = createRequire(path.join(frontendDir, "package.json"));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Dicts = Record<LangCode, Record<string, any>>;
@@ -18,7 +19,7 @@ export async function loadDictionaries(): Promise<Dicts> {
   const { build } = requireFromRoot("esbuild") as typeof import("esbuild");
   const result = await build({
     stdin: {
-      contents: `export { appDictionaries } from ${JSON.stringify(path.join(root, "src/lib/i18n-app.ts").replace(/\\/g, "/"))};`,
+      contents: `export { appDictionaries } from ${JSON.stringify(path.join(frontendDir, "src/lib/i18n-app.ts").replace(/\\/g, "/"))};`,
       resolveDir: root,
       sourcefile: "b5-ai-dict-entry.ts",
       loader: "ts",
@@ -29,7 +30,7 @@ export async function loadDictionaries(): Promise<Dicts> {
     platform: "node",
     target: "node18",
     jsx: "automatic",
-    alias: { "@": path.join(root, "src") },
+    alias: { "@": path.join(frontendDir, "src") },
     define: { "import.meta.env": "{}" },
     logLevel: "silent",
   });

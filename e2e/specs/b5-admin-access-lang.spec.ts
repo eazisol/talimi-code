@@ -1,7 +1,7 @@
-import { adminB5Sections } from "../../src/lib/i18n/admin-b5";
-import { adminContentSections } from "../../src/lib/i18n/admin-content";
-import { communityB4Sections } from "../../src/lib/i18n/community-b4";
-import { socialSections } from "../../src/lib/i18n/social";
+import { adminB5Sections } from "../../frontend/src/lib/i18n/admin-b5";
+import { adminContentSections } from "../../frontend/src/lib/i18n/admin-content";
+import { communityB4Sections } from "../../frontend/src/lib/i18n/community-b4";
+import { socialSections } from "../../frontend/src/lib/i18n/social";
 import { expect, gotoApp, signInWithToken, test, uniqueSuffix } from "../support/fixtures";
 import { apiAs, expectJson, type Json } from "../support/flow-helpers";
 import {

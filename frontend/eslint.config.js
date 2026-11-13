@@ -7,20 +7,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: [
-      "dist",
-      ".output",
-      ".vinxi",
-      ".tanstack",
-      "node_modules",
-      "backend",
-      "audit",
-      "mobile/android",
-      "mobile/ios",
-      "mobile/www",
-      "src/routeTree.gen.ts",
-      "supabase",
-    ],
+    ignores: ["dist", ".output", ".vinxi", ".tanstack", "node_modules", "src/routeTree.gen.ts"],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

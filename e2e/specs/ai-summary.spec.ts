@@ -27,8 +27,9 @@ import { setAccountLocale, VIEWPORTS, type LangCode } from "../support/lang";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
+const frontendDir = path.join(root, "frontend");
 const backendDir = process.env.E2E_BACKEND_DIR ?? path.join(root, "backend");
-const requireFromRoot = createRequire(path.join(root, "package.json"));
+const requireFromRoot = createRequire(path.join(frontendDir, "package.json"));
 
 type Labels = Record<string, string>;
 type Known = Record<string, string>;
@@ -39,7 +40,7 @@ test.beforeAll(async () => {
   const { build } = requireFromRoot("esbuild") as typeof import("esbuild");
   const result = await build({
     stdin: {
-      contents: `export { appDictionaries } from ${JSON.stringify(path.join(root, "src/lib/i18n-app.ts").replace(/\\/g, "/"))};`,
+      contents: `export { appDictionaries } from ${JSON.stringify(path.join(frontendDir, "src/lib/i18n-app.ts").replace(/\\/g, "/"))};`,
       resolveDir: root,
       sourcefile: "ai-dict-entry.ts",
       loader: "ts",
@@ -50,7 +51,7 @@ test.beforeAll(async () => {
     platform: "node",
     target: "node18",
     jsx: "automatic",
-    alias: { "@": path.join(root, "src") },
+    alias: { "@": path.join(frontendDir, "src") },
     define: { "import.meta.env": "{}" },
     logLevel: "silent",
   });

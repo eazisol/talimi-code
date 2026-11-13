@@ -16,7 +16,8 @@ import { test, expect } from "@playwright/test";
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const require = createRequire(path.join(root, "package.json"));
+const frontendDir = path.join(root, "frontend");
+const require = createRequire(path.join(frontendDir, "package.json"));
 
 type Dict = Record<string, unknown>;
 type Lang = "en" | "ar" | "he";
@@ -24,7 +25,7 @@ type Group = { name: string; en: Dict; ar: Dict; he: Dict };
 
 async function loadGroups(): Promise<Group[]> {
   const { build } = require("esbuild") as typeof import("esbuild");
-  const src = (file: string) => JSON.stringify(path.join(root, "src", file).replace(/\\/g, "/"));
+  const src = (file: string) => JSON.stringify(path.join(frontendDir, "src", file).replace(/\\/g, "/"));
   const result = await build({
     stdin: {
       contents: `
@@ -43,7 +44,7 @@ async function loadGroups(): Promise<Group[]> {
     platform: "node",
     target: "node18",
     jsx: "automatic",
-    alias: { "@": path.join(root, "src") },
+    alias: { "@": path.join(frontendDir, "src") },
     define: { "import.meta.env": "{}" },
     logLevel: "silent",
   });

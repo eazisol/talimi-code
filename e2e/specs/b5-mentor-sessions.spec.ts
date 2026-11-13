@@ -2,9 +2,9 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { API_URL } from "../support/env";
 import { authHeaders, expect, gotoApp, shot, test } from "../support/fixtures";
 import { createMentor, createStudent } from "../support/roles";
-import { socialSections } from "../../src/lib/i18n/social";
-import { mentorPagesSections } from "../../src/lib/i18n/mentor-pages";
-import { mentorB5Sections } from "../../src/lib/i18n/mentor-b5";
+import { socialSections } from "../../frontend/src/lib/i18n/social";
+import { mentorPagesSections } from "../../frontend/src/lib/i18n/mentor-pages";
+import { mentorB5Sections } from "../../frontend/src/lib/i18n/mentor-b5";
 import type { LangCode } from "../support/lang";
 import {
   PHONE,

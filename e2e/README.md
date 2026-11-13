@@ -35,12 +35,13 @@ Backend `.env` (local, never production):
 cd backend
 php artisan serve --host=127.0.0.1 --port=8300
 
-# Terminal 2 - frontend (repo root). VITE_API_BASE_URL must equal E2E_API_URL.
+# Terminal 2 - frontend (run from frontend/). VITE_API_BASE_URL must equal E2E_API_URL.
+cd frontend
 $env:VITE_API_BASE_URL = "http://127.0.0.1:8300/api/v1"
-node node_modules/vite/bin/vite.js dev --config e2e/vite.e2e.config.ts --port 8380 --strictPort
+node node_modules/vite/bin/vite.js dev --config ../e2e/vite.e2e.config.ts --port 8380 --strictPort
 ```
 
-`e2e/vite.e2e.config.ts` only wraps the app's `vite.config.ts` and moves Vite's dependency
+`e2e/vite.e2e.config.ts` only wraps `frontend/vite.config.ts` and moves Vite's dependency
 cache to the OS temp dir (so a worktree whose `node_modules` is shared never rewrites
 another checkout's cache). Plain `npx vite dev --port 8380 --strictPort` also works.
 Queue worker and Reverb are not needed.
@@ -54,7 +55,7 @@ node e2e/run.mjs books.spec             # one file (filter matched against the s
 $env:E2E_HEADED = "1"; node e2e/run.mjs # watch it in a window
 ```
 
-`run.mjs` finds Playwright (env `E2E_PLAYWRIGHT_DIR`, a normal `node_modules` install, or the
+`run.mjs` finds Playwright (env `E2E_PLAYWRIGHT_DIR`, a `frontend/node_modules` install, or the
 offline npx cache under `%LOCALAPPDATA%\npm-cache\_npx`), registers a tiny ESM resolve hook so
 specs can `import ... from "@playwright/test"` without it being in `package.json`, and runs
 `playwright test --config e2e/playwright.config.mjs`. Browsers are never downloaded - Chromium

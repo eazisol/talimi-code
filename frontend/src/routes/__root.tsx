@@ -8,10 +8,9 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider } from "@/lib/i18n";
 import { currentLang } from "@/lib/i18n-lang";
 import { appText, useAppT } from "@/lib/i18n-app";
@@ -47,10 +46,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   // Rendered in place of the whole app, so the language provider may be missing.
   const t = appText(currentLang());
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">

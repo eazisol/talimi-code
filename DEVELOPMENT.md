@@ -1,14 +1,16 @@
 # Talimi AI Learning — Tech Stack
 
-## Frontend (root)
+## Frontend (`frontend/`)
 - **Framework:** React 19 + TanStack Start / Router (SSR), TypeScript 5.8
 - **Build:** Vite 8, Nitro (node-server / Cloudflare Workers via Wrangler)
 - **UI:** Tailwind CSS 4, shadcn/ui (Radix), Recharts
 - **Data:** TanStack Query, Zod, react-hook-form
 - **Realtime:** Laravel Echo + Pusher protocol (Reverb)
 - **Media:** ffmpeg.wasm (in-browser audio processing)
-- **Auth/other:** Supabase JS client (`supabase/`), custom i18n (multi-language)
-- **Dev:** `npm run dev` → http://localhost:8080
+- **Auth/other:** Laravel Sanctum bearer tokens (`src/lib/api.ts`), custom i18n (EN/AR/HE)
+- **Dev:** `cd frontend && npm run dev` → http://localhost:8080
+- **Build:** `npm run build` (Cloudflare preset default), `NITRO_PRESET=vercel npm run build` (Vercel, see README), `npm run build:node` (Node server)
+- **Build wiring:** `@lovable.dev/vite-tanstack-config` is kept only as a Vite/TanStack/Nitro config helper (it bundles the plugin setup); no Lovable service is used
 
 ## Backend (`backend/`)
 - **Framework:** Laravel 13, PHP 8.3
@@ -40,16 +42,17 @@ npm run open:ios        # Xcode (sirf macOS)
 ```
 
 **Local app mobile par test karne ke liye:**
-1. Phone/emulator aur PC same Wi-Fi par hon; frontend `npm run dev` chalay (port 8080).
+1. Phone/emulator aur PC same Wi-Fi par hon; frontend (`cd frontend && npm run dev`) chalay (port 8080).
 2. `mobile/capacitor.config.ts` mein `server.url` = `http://<PC-LAN-IP>:8080/login?talimi_app=1`, `cleartext: true`, aur `allowNavigation` mein wahi IP add karein.
-3. Root `.env.local` mein `VITE_API_BASE_URL=http://<PC-LAN-IP>:8000/api/v1` rakhein, aur backend `php artisan serve --host=0.0.0.0` se chalayein.
+3. `frontend/.env.local` mein `VITE_API_BASE_URL=http://<PC-LAN-IP>:8000/api/v1` rakhein, aur backend `php artisan serve --host=0.0.0.0` se chalayein.
 4. `npm run sync` phir app run karein. (Android emulator mein PC ka IP `10.0.2.2` hota hai.)
 
 Test ke baad `server.url` wapas production par kar dein.
 
 ## Testing
-- E2E: Playwright (`e2e/`)
-- Backend: PHPUnit (`backend/tests`)
+- E2E: Playwright (`e2e/`) — `node e2e/run-all.mjs` from the repo root (disposable DB copy, starts its own servers); manual setup in `e2e/README.md`
+- Backend: PHPUnit (`backend/tests`) — `cd backend && php artisan test`
+- Frontend: `npx tsc --noEmit` and `npm run lint` from `frontend/`
 
 ## Requirements
 
@@ -93,6 +96,9 @@ Test ke baad `server.url` wapas production par kar dein.
 - Queue worker — `php artisan queue:work`
 - API keys in `backend/.env`: Gemini, OpenAI, Google OAuth (Calendar/login), payments webhook secret, AWS S3 (optional)
 
+## Repository layout
+See [README.md](README.md): `frontend/`, `backend/`, `mobile/`, `e2e/`, `docs/`, `audit/` are separate modules.
+
 ## Roles
 Student · Mentor · Admin
 
@@ -102,5 +108,5 @@ Student · Mentor · Admin
 cd backend && php artisan migrate && php artisan serve
 # optional: php artisan reverb:start --port=8081 ; php artisan queue:work
 # frontend
-npm run dev
+cd frontend && npm install && npm run dev
 ```

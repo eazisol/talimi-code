@@ -66,3 +66,6 @@ Thumbs.db
 *.sw?
 .cursor/
 .codex/
+
+# Vercel build output
+.vercel/
