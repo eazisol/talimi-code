@@ -6,6 +6,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiters();
         $this->configurePasswordResetUrl();
+
+        // Controllers type-hint `int $id`; a value like /courses/abc would otherwise throw a
+        // TypeError (HTTP 500). Constrain it at routing so it is an ordinary 404.
+        Route::pattern('id', '[0-9]+');
     }
 
     /**
