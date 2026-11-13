@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import logo from "@/assets/talimi-new.png.asset.json";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,13 @@ export function Logo({
 }) {
   const { t } = useAppT();
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  // The <img> is server-rendered, so it can fail before hydration and React never sees onError.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) setFailed(true);
+  }, []);
   return (
     <Link
       to={to}
@@ -36,6 +43,7 @@ export function Logo({
         </span>
       ) : (
         <img
+          ref={imgRef}
           src={logo.url}
           alt="Talimi"
           width={146}

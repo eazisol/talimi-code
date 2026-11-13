@@ -27,6 +27,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { useI18n } from "@/lib/i18n";
+import { ImageWithFallback } from "@/components/brand/ImageWithFallback";
 import heroPreview from "@/assets/home-hero.png.asset.json";
 import benefitsPreview from "@/assets/home-summary.png.asset.json";
 
@@ -93,7 +94,7 @@ function Home() {
 
           <div className="relative mx-auto mt-14 max-w-5xl">
             <div className="absolute inset-x-8 -bottom-4 h-24 rounded-full bg-primary/20 blur-2xl" />
-            <img
+            <ImageWithFallback
               src={heroPreview.url}
               alt={t.hero.imageAlt}
               width={1600}
@@ -208,7 +209,7 @@ function Home() {
               </div>
             </div>
             <Card className="overflow-hidden border-border/70 p-0 shadow-card">
-              <img
+              <ImageWithFallback
                 src={benefitsPreview.url}
                 alt={t.benefits.imageAlt}
                 loading="lazy"
