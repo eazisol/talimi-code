@@ -11,3 +11,4 @@ bun.lock
 routeTree.gen.ts
 *.min.js
 *.map
+.vercel
