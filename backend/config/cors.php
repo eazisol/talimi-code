@@ -99,7 +99,9 @@ return [
 
     'exposed_headers' => [],
 
-    'max_age' => 0,
+    // Seconds a browser may cache a preflight. 0 forced an extra OPTIONS round trip before every
+    // API call; browsers cap this (Chrome 2h, Firefox 24h), so 600 is a safe, short default.
+    'max_age' => (int) env('CORS_MAX_AGE', 600),
 
     'supports_credentials' => true,
 
