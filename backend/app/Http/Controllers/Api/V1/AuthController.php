@@ -101,11 +101,12 @@ class AuthController extends Controller
                 'status' => $user->latestStudentVerification->status,
                 'rejection_reason' => $user->latestStudentVerification->rejection_reason,
             ] : null,
-            'plan' => [
+            // Null when plans haven't been seeded: a session must still resolve, never 500.
+            'plan' => $plan ? [
                 'id' => $plan->id,
                 'code' => $plan->code,
                 'name' => $plan->name,
-            ],
+            ] : null,
             'usage' => $usage,
             // Present only during impersonation, so the UI can warn loudly.
             'impersonation' => $impersonatorId ? [
