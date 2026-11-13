@@ -6,17 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCourseRequest;
 use App\Http\Resources\CourseResource;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 
 class CourseController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $courses = $request->user()
-            ->courses()
-            ->withCount('lectures')
-            ->orderBy('name')
-            ->get();
+        $courses = ListCap::apply(
+            $request->user()->courses()->withCount('lectures')->orderBy('name'),
+            $request,
+        )->get();
 
         return response()->json([
             'data' => CourseResource::collection($courses),

@@ -17,6 +17,7 @@ use App\Services\AiUsageGuard;
 use App\Services\StudyActivityService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -33,8 +34,8 @@ class QuizController extends Controller
             ->quizzes()
             ->withCount('questions')
             ->withCount('attempts')
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->orderBy('created_at', 'desc');
+        $quizzes = ListCap::apply($quizzes, $request)->get();
 
         return response()->json([
             'data' => QuizResource::collection($quizzes),

@@ -219,9 +219,9 @@ function CommunityAdmin() {
             >
               <k.icon className="h-5 w-5" />
             </div>
-            <p className="mt-3 text-2xl font-extrabold">
+            <div className="mt-3 text-2xl font-extrabold">
               {stats.isLoading ? <Skeleton className="h-7 w-12" /> : k.value}
-            </p>
+            </div>
             <p className="text-sm text-muted-foreground">{k.label}</p>
           </Card>
         ))}

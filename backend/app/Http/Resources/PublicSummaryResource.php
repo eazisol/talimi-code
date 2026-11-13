@@ -13,6 +13,7 @@ class PublicSummaryResource extends JsonResource
             'title' => $this->title,
             'content_html' => $this->content_html,
             'content_markdown' => $this->content_markdown,
+            'language' => $this->language,
             'created_at' => $this->created_at,
         ];
     }

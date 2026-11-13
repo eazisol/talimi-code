@@ -5,7 +5,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useAvatarObjectUrl } from "@/lib/account-b5-api";
 import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import {
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/profile/")({
 
 function ProfilePage() {
   const auth = useAuth();
+  const avatarSrc = useAvatarObjectUrl(auth.user?.avatar_url);
   const { t } = useAppT();
   const [dashboard, setDashboard] = useState<DashboardDto | null>(null);
   const [error, setError] = useState("");
@@ -91,6 +93,7 @@ function ProfilePage() {
           <div className="px-6 pb-6">
             <div className="-mt-10 flex flex-wrap items-end gap-4">
               <Avatar className="h-20 w-20 border-4 border-background">
+                {avatarSrc && <AvatarImage src={avatarSrc} alt="" />}
                 <AvatarFallback className="bg-gradient-brand text-2xl font-bold text-primary-foreground">
                   {initials}
                 </AvatarFallback>

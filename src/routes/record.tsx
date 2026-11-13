@@ -59,6 +59,7 @@ import {
 } from "@/lib/upload-manager";
 import { toast } from "sonner";
 import { fill, useAppT, type AppDict, tx } from "@/lib/i18n-app";
+import { lectureFailureMessage } from "@/lib/i18n/lecture-errors-b5";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
 import { isVideoFile, readMediaDurationSeconds } from "@/lib/media-duration";
 import {
@@ -313,7 +314,11 @@ function RecordPage() {
     }
 
     if (activeJob.status === "failed") {
-      toast.error(activeJob.error ?? t.record.uploadFailed);
+      toast.error(
+        lectureFailureMessage(t, activeJob.errorCode) ??
+          tx(activeJob.error) ??
+          t.record.uploadFailed,
+      );
       dismissUpload(activeJob.id);
       setActiveJobId(null);
       return;

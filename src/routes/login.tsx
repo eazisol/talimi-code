@@ -1,3 +1,4 @@
+import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { tx } from "@/lib/i18n-app";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -145,7 +146,7 @@ function Login() {
       const me = await auth.login(email.trim(), password);
       navigate({ to: postLoginRoute(me.user), replace: true });
     } catch (cause) {
-      setError(cause instanceof ApiError ? tx(cause.message) : t.loginPage.failed);
+      setError(credentialErrorMessage(cause, t.loginPage.failed));
     } finally {
       setSubmitting(false);
     }

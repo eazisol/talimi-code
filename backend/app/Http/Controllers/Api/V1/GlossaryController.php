@@ -13,6 +13,7 @@ use App\Services\AiService;
 use App\Services\AiUsageGuard;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 
 class GlossaryController extends Controller
@@ -38,7 +39,7 @@ class GlossaryController extends Controller
             });
         }
 
-        $terms = $query->orderBy('term')->get();
+        $terms = ListCap::apply($query->orderBy('term'), $request)->get();
 
         return response()->json(['data' => GlossaryTermResource::collection($terms)]);
     }

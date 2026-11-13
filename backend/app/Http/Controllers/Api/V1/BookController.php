@@ -11,6 +11,7 @@ use App\Models\Book;
 use App\Models\Summary;
 use App\Services\FileService;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -25,8 +26,8 @@ class BookController extends Controller
             ->books()
             ->with('course')
             ->withCount(['lectures as summaries_count' => fn ($query) => $query->whereHas('summary')])
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->orderBy('created_at', 'desc');
+        $books = ListCap::apply($books, $request)->get();
 
         return response()->json([
             'data' => BookResource::collection($books),

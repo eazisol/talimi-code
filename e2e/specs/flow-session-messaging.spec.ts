@@ -144,7 +144,7 @@ test.describe("session -> messaging -> completion -> review -> earnings", () => 
     expect((await s.post(`/sessions/${sessionId}/review`, { rating: 0 })).status()).toBe(422);
     expect((await s.post(`/sessions/${sessionId}/review`, { rating: 6 })).status()).toBe(422);
     expect((await m.post(`/sessions/${sessionId}/review`, { rating: 5 })).status()).toBe(403);
-    expect((await o.post(`/sessions/${sessionId}/review`, { rating: 5 })).status()).toBe(403);
+    expect((await o.post(`/sessions/${sessionId}/review`, { rating: 5 })).status()).toBe(404); // outsider: same as a missing id
     const review = unwrap<Json>(
       await expectJson(
         await s.post(`/sessions/${sessionId}/review`, {

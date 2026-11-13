@@ -7,7 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_TYPES,
+  credentialErrorMessage,
+  useAccountB5,
+  useAvatarObjectUrl,
+} from "@/lib/account-b5-api";
 import { toast } from "sonner";
 import { ArrowLeft, Save, Globe, Check } from "lucide-react";
 import { LANGUAGES, useI18n, type Lang } from "@/lib/i18n";
@@ -47,6 +54,13 @@ function ProfileEditPage() {
   });
   const [prefLang, setPrefLang] = useState<Lang>(lang);
   const [avatar, setAvatar] = useState<File | null>(null);
+  const b5 = useAccountB5();
+  const avatarSrc = useAvatarObjectUrl(auth.user?.avatar_url, avatar);
+  function chooseAvatar(file: File | null) {
+    if (file && !AVATAR_TYPES.includes(file.type)) return void toast.error(b5.avatar.badType);
+    if (file && file.size > AVATAR_MAX_BYTES) return void toast.error(b5.avatar.tooLarge);
+    setAvatar(file);
+  }
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -102,7 +116,7 @@ function ProfileEditPage() {
       toast.success(t.profileEdit.updated);
       navigate({ to: "/profile" });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? tx(cause.message) : t.profileEdit.saveFailed);
+      toast.error(credentialErrorMessage(cause, t.profileEdit.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -122,20 +136,22 @@ function ProfileEditPage() {
         <Card className="border-border/70 p-6 shadow-soft">
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
+              {avatarSrc && <AvatarImage src={avatarSrc} alt={b5.avatar.photoAlt} />}
               <AvatarFallback className="bg-gradient-brand text-xl font-bold text-primary-foreground">
                 {initials}
               </AvatarFallback>
             </Avatar>
             <div>
               <h3 className="font-bold">{t.profileEdit.photo}</h3>
-              <p className="text-sm text-muted-foreground">{t.profileEdit.photoHint}</p>
+              <p className="text-sm text-muted-foreground">{b5.avatar.hint}</p>
               <label className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-input px-3 py-1.5 text-sm font-medium">
                 {avatar ? avatar.name : t.profileEdit.uploadNew}
                 <input
                   type="file"
-                  accept="image/png,image/jpeg"
+                  accept="image/png,image/jpeg,image/webp"
                   className="hidden"
-                  onChange={(e) => setAvatar(e.target.files?.[0] ?? null)}
+                  data-testid="avatar-input"
+                  onChange={(e) => chooseAvatar(e.target.files?.[0] ?? null)}
                 />
               </label>
             </div>

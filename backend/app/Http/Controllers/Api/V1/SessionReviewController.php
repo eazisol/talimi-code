@@ -31,9 +31,27 @@ class SessionReviewController extends Controller
         return response()->json(['data' => SessionReviewResource::collection($query->limit(100)->get())]);
     }
 
+    /** Published reviews of a publicly visible mentor; open to guests (the public profile page). */
+    public function forMentor(string $slug): JsonResponse
+    {
+        $profile = MentorProfile::query()->where('slug', $slug)->publiclyVisible()->firstOrFail();
+        $rows = SessionReview::query()->with(['student', 'mentorProfile'])
+            ->where('mentor_profile_id', $profile->id)->where('status', 'published')
+            ->latest()->limit(100)->get();
+
+        return response()->json(['data' => SessionReviewResource::collection($rows)]);
+    }
+
     /** Student leaves a review for a completed session. */
     public function store(Request $request, int $sessionId): JsonResponse
     {
+        // Non-participants get the same 404 as a missing id so session ids cannot be probed.
+        $session = MentorSession::find($sessionId);
+        abort_if($session === null, 404);
+        $uid = $request->user()->id;
+        abort_unless(in_array($uid, [$session->student_id, $session->mentor_id], true), 404);
+        abort_unless($session->student_id === $uid, 403);
+
         $data = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'recommend' => ['nullable', 'boolean'],
@@ -41,9 +59,6 @@ class SessionReviewController extends Controller
             'tags' => ['nullable', 'array', 'max:8'],
             'tags.*' => ['string', 'max:40'],
         ]);
-
-        $session = MentorSession::findOrFail($sessionId);
-        abort_unless($session->student_id === $request->user()->id, 403);
 
         if ($session->status !== 'completed') {
             throw ValidationException::withMessages(['session' => 'You can only review a completed session.']);

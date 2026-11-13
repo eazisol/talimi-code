@@ -1,7 +1,7 @@
 import { dateLocale } from "@/lib/i18n-lang";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +21,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api";
 import { connectGoogleDrive, driveApi, type DriveFile } from "@/lib/google-api";
 import { fill, tx, useAppT } from "@/lib/i18n-app";
 
@@ -93,11 +94,30 @@ function DrivePage() {
   const status = useQuery({ queryKey: ["drive", "status"], queryFn: driveApi.status });
   const connected = status.data?.connected ?? false;
 
-  const files = useQuery({
+  const pages = useInfiniteQuery({
     queryKey: ["drive", "files", query],
-    queryFn: () => driveApi.files(query || undefined),
+    queryFn: ({ pageParam }) => driveApi.page(query || undefined, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_page_token,
     enabled: connected,
+    retry: false,
   });
+  const files = {
+    data: pages.data?.pages.flatMap((p) => p.files),
+    isFetching: pages.isFetching,
+    refetch: pages.refetch,
+  };
+  const loadError = pages.error instanceof ApiError ? pages.error : null;
+  const loadErrorText =
+    loadError?.code === "GOOGLE_DRIVE_REAUTH_REQUIRED"
+      ? t.googleB5.reconnectNeeded
+      : loadError?.code === "GOOGLE_DRIVE_RATE_LIMITED"
+        ? t.googleB5.rateLimited
+        : loadError?.code === "GOOGLE_DRIVE_UNAVAILABLE"
+          ? t.googleB5.unavailable
+          : loadError?.code === "GOOGLE_DRIVE_FAILED"
+            ? t.googleB5.rejected
+            : t.drive.loadFailed;
 
   const connect = useMutation({
     mutationFn: connectGoogleDrive,
@@ -136,6 +156,8 @@ function DrivePage() {
           <div className="flex gap-2">
             <Button
               variant="hero"
+              data-testid="drive-connect"
+              aria-label={connected ? t.drive.sync : t.drive.connect}
               size="sm"
               className="gap-1.5"
               disabled={connect.isPending}
@@ -212,14 +234,16 @@ function DrivePage() {
               <span className="text-end">{t.drive.size}</span>
             </div>
 
-            {files.isLoading && (
+            {pages.isLoading && (
               <div className="flex items-center gap-2 px-5 py-8 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" /> {t.drive.loading}
               </div>
             )}
 
-            {files.isError && (
-              <p className="px-5 py-8 text-sm text-destructive">{t.drive.loadFailed}</p>
+            {pages.isError && (
+              <p role="alert" className="px-5 py-8 text-sm text-destructive">
+                {loadErrorText}
+              </p>
             )}
 
             {files.data?.length === 0 && (
@@ -271,6 +295,19 @@ function DrivePage() {
               );
             })}
           </Card>
+          {pages.hasNextPage && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pages.isFetchingNextPage}
+                onClick={() => void pages.fetchNextPage()}
+              >
+                {pages.isFetchingNextPage && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {t.googleB5.loadMore}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </AppShell>

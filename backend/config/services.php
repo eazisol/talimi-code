@@ -114,6 +114,14 @@ return [
     'summary_model' => env('SUMMARY_MODEL', 'gemini'),
 
     /*
+     | Hard size cap for a summary saved through PUT /summaries/{id} (characters of
+     | content_markdown; content_html gets twice that). Hardening only.
+     */
+    'summary' => [
+        'max_content_chars' => (int) env('SUMMARY_MAX_CONTENT_CHARS', 200000),
+    ],
+
+    /*
      | Payments. No real payment provider (PSP) is integrated yet.
      | - fake: when true, checkout orders are confirmed without taking money and
      |   grant the plan immediately. Off by default and NEVER honoured when
@@ -152,6 +160,9 @@ return [
      */
     'messaging' => [
         'restrict_new_conversations' => (bool) env('MESSAGING_RESTRICT_NEW_CONVERSATIONS', false),
+        // Long-poll hold time (seconds, max 20). Single-threaded dev servers (php artisan serve on
+        // Windows) stall every other request while a poll is open: set 1-2 there.
+        'poll_timeout' => (int) env('MESSAGING_POLL_TIMEOUT', 20),
     ],
 
 ];

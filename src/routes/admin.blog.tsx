@@ -74,13 +74,21 @@ const blogStatusLabel = (t: AppDict, status: string) =>
 
 type Draft = {
   title: string;
+  slug: string;
   category: string;
   status: BlogPostRow["status"];
   excerpt: string;
   body: string;
 };
 
-const EMPTY: Draft = { title: "", category: "Product", status: "draft", excerpt: "", body: "" };
+const EMPTY: Draft = {
+  title: "",
+  slug: "",
+  category: "Product",
+  status: "draft",
+  excerpt: "",
+  body: "",
+};
 
 function BlogAdmin() {
   const { t } = useAppT();
@@ -201,7 +209,9 @@ function BlogAdmin() {
                   <AdminActionsMenu
                     onView={() => setEdit(a)}
                     onEdit={() => setEdit(a)}
-                    onDelete={() => remove.mutate(a.id)}
+                    onDelete={() => {
+                      if (window.confirm(t.adminB5.confirmDelete)) remove.mutate(a.id);
+                    }}
                   />
                 </TableCell>
               </TableRow>
@@ -253,6 +263,7 @@ function ArticleForm({
       article
         ? {
             title: article.title,
+            slug: article.slug ?? "",
             category: article.category,
             status: article.status,
             excerpt: article.excerpt ?? "",
@@ -277,6 +288,17 @@ function ArticleForm({
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               placeholder={t.adminBlog.titlePlaceholder}
             />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="blog-slug">{t.adminB5.slug}</Label>
+            <Input
+              id="blog-slug"
+              dir="ltr"
+              value={form.slug}
+              onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
+              placeholder="my-article"
+            />
+            <p className="text-xs text-muted-foreground">{t.adminB5.slugHelp}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
@@ -327,7 +349,7 @@ function ArticleForm({
             {t.adminBlog.cancel}
           </Button>
           <Button variant="hero" disabled={!form.title || saving} onClick={() => onSave(form)}>
-            {isEdit ? t.adminBlog.save : t.adminBlog.publish}
+            {form.status === "published" && !isEdit ? t.adminBlog.publish : t.adminBlog.save}
           </Button>
         </DialogFooter>
       </DialogContent>

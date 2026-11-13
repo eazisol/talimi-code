@@ -21,6 +21,7 @@ class UserResource extends JsonResource
             'college_id' => $this->college_id,
             'major_id' => $this->major_id,
             'study_year' => $this->study_year,
+            'bio' => $this->bio,
             'avatar_path' => $this->avatar_path,
             'avatar_url' => $this->avatar_path ? route('profile.avatar', absolute: true) : null,
             'level' => $this->level,

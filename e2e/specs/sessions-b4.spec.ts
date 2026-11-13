@@ -75,7 +75,7 @@ test.describe("sessions api journeys", () => {
         headers: authHeaders(token),
         data: { rating, comment: "great" },
       });
-    expect((await review(rival.token, 5)).status()).toBe(403);
+    expect((await review(rival.token, 5)).status()).toBe(404); // outsider: same as a missing id
     expect((await review(student.token, 9)).status()).toBe(422);
     expect((await review(student.token, 5)).status()).toBe(201);
     expect((await review(student.token, 4)).status()).toBe(200);

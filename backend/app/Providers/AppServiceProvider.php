@@ -68,6 +68,49 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by('ai-interactive:'.($request->user()?->id ?: $request->ip()));
         });
 
+        // --- batch5 E begin --- credential endpoints: per IP+email so one attacker cannot lock out
+        // everybody behind a shared IP, plus a looser per-IP ceiling against address spraying.
+        RateLimiter::for('auth-login', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(10)->by('auth-login:'.$request->ip().'|'.$email),
+                Limit::perMinute(40)->by('auth-login-ip:'.$request->ip()),
+            ];
+        });
+        RateLimiter::for('auth-register', function (Request $request) {
+            return Limit::perMinute(30)->by('auth-register:'.$request->ip());
+        });
+        RateLimiter::for('auth-forgot', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(5)->by('auth-forgot:'.$request->ip().'|'.$email),
+                Limit::perMinute(30)->by('auth-forgot-ip:'.$request->ip()),
+            ];
+        });
+        RateLimiter::for('auth-reset', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(10)->by('auth-reset:'.$request->ip().'|'.$email),
+                Limit::perMinute(30)->by('auth-reset-ip:'.$request->ip()),
+            ];
+        });
+        // Own buckets: bare `throttle:10,1` shares one counter with every other API call, so a
+        // normal page load used up the budget before the first upload.
+        RateLimiter::for('student-verification', function (Request $request) {
+            return Limit::perMinute(10)->by('student-verification:'.($request->user()?->id ?: $request->ip()));
+        });
+        RateLimiter::for('support-reports', function (Request $request) {
+            return Limit::perMinute(10)->by('support-reports:'.($request->user()?->id ?: $request->ip()));
+        });
+        // Guessing the current password through an authenticated session.
+        RateLimiter::for('password-change', function (Request $request) {
+            return Limit::perMinute(5)->by('password-change:'.($request->user()?->id ?: $request->ip()));
+        });
+        // --- batch5 E end ---
+
         RateLimiter::for('lecture-chunks', function (Request $request) {
             return Limit::perMinute(600)->by('lecture-chunks:'.($request->user()?->id ?: $request->ip()));
         });

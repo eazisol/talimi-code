@@ -26,6 +26,7 @@ import {
 import { studentApi, type LectureDto } from "@/lib/student-api";
 import { toList } from "@/lib/api";
 import { fill, useAppT, type AppDict, errorMessage, tx } from "@/lib/i18n-app";
+import { lectureFailureMessage } from "@/lib/i18n/lecture-errors-b5";
 
 const stageLabels = (t: AppDict): Record<string, string> => ({
   transcribing: t.pending.stageTranscribing,
@@ -192,7 +193,9 @@ export function PendingLectures({ onFinished }: { onFinished?: () => void }) {
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                   {state === "failed"
-                    ? tx(lecture.failure_reason) || t.pending.failedBody
+                    ? lectureFailureMessage(t, lecture.failure_code) ||
+                      tx(lecture.failure_reason) ||
+                      t.pending.failedBody
                     : state === "stalled"
                       ? t.pending.stalledBody
                       : state === "waiting"

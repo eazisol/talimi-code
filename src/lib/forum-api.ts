@@ -1,4 +1,5 @@
 import { apiRequest, toItem, toList } from "@/lib/api";
+import { fetchEnvelope } from "@/lib/api-envelope";
 
 export type ForumAuthor = {
   id?: string | number;
@@ -67,7 +68,8 @@ export const forumApi = {
     if (params.page && params.page > 1) search.set("page", String(params.page));
     if (params.per_page) search.set("per_page", String(params.per_page));
     const qs = search.toString();
-    const payload = await apiRequest<Partial<ForumThreadPage>>(
+    // Raw envelope: apiRequest would drop current_page/last_page/total (no "Load more").
+    const payload = await fetchEnvelope<Partial<ForumThreadPage>>(
       `/forum/threads${qs ? `?${qs}` : ""}`,
     );
     const data = toList<ForumThreadDto>(payload as never);
@@ -208,7 +210,8 @@ export type AdminForumReport = {
 export type AdminForumReportAction = "none" | "hide" | "delete" | "ban";
 
 export const adminForumApi = {
-  stats: async () => (await apiRequest<{ data: AdminForumStats }>("/admin/forum/stats")).data,
+  // apiRequest already unwraps the `data` envelope.
+  stats: () => apiRequest<AdminForumStats>("/admin/forum/stats"),
   threads: async (params: { q?: string; status?: string } = {}) => {
     const search = new URLSearchParams();
     if (params.q?.trim()) search.set("q", params.q.trim());
@@ -227,7 +230,7 @@ export const adminForumApi = {
     if (params.type && params.type !== "all") search.set("type", params.type);
     if (params.page && params.page > 1) search.set("page", String(params.page));
     const qs = search.toString();
-    const payload = await apiRequest<Partial<ForumThreadPage>>(
+    const payload = await fetchEnvelope<Partial<ForumThreadPage>>(
       `/admin/forum/reports${qs ? `?${qs}` : ""}`,
     );
     const data = toList<AdminForumReport>(payload as never);

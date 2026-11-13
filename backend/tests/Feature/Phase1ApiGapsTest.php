@@ -400,7 +400,7 @@ class Phase1ApiGapsTest extends TestCase
             ->assertJsonMissingPath('lecture_id');
 
         $this->assertEqualsCanonicalizing(
-            ['title', 'content_html', 'content_markdown', 'created_at'],
+            ['title', 'content_html', 'content_markdown', 'language', 'created_at'],
             array_keys($response->json())
         );
     }

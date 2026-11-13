@@ -28,6 +28,7 @@ class GoogleSignupTest extends TestCase
         $googleUser->shouldReceive('getEmail')->andReturn($email);
         $googleUser->shouldReceive('getName')->andReturn($name);
         $googleUser->shouldReceive('getAvatar')->andReturn('https://example.com/a.png');
+        $googleUser->user = ['email_verified' => true];
         $googleUser->token = 'access-token';
         $googleUser->refreshToken = 'refresh-token';
         $googleUser->expiresIn = 3600;

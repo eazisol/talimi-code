@@ -59,10 +59,10 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Public routes
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:auth-register');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-forgot');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-reset');
 
 // Google OAuth (login + Drive consent)
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect']);
@@ -83,7 +83,13 @@ Route::get('/mentors', [MentorController::class, 'index']);
 Route::get('/mentors/filters', [MentorController::class, 'filters']);
 Route::get('/mentors/{slug}', [MentorController::class, 'show']);
 Route::get('/mentors/{slug}/slots', [MentorController::class, 'slots']);
+// --- batch5 b begin ---
+Route::get('/mentors/{slug}/reviews', [SessionReviewController::class, 'forMentor']);
+// --- batch5 b end ---
 Route::get('/public/summaries/{id}', [SummaryController::class, 'publicShow']);
+// --- batch4 h begin ---
+Route::get('/public/shared/{token}', [SummaryController::class, 'publicShowByToken'])->middleware('throttle:60,1');
+// --- batch4 h end ---
 
 // Signed file download for books (no auth header needed; link is signed & expires)
 Route::get('/books/{id}/file', [BookController::class, 'file'])
@@ -122,13 +128,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Student verification (proof of enrolment → student pricing)
     Route::get('/student/verification', [StudentVerificationController::class, 'show']);
-    Route::post('/student/verification', [StudentVerificationController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/student/verification', [StudentVerificationController::class, 'store'])->middleware('throttle:student-verification');
 
     // Profile
     Route::put('/profile', [ProfileController::class, 'update']);
     Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
     // Never reachable while an admin is impersonating — see BlockDuringImpersonation.
-    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('not-impersonating');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware(['not-impersonating', 'throttle:password-change']);
     Route::delete('/profile', [ProfileController::class, 'destroy'])->middleware('not-impersonating');
 
     // Notifications
@@ -145,7 +151,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/search', [SearchController::class, 'index']);
 
     // Problem reports from the in-app assistant
-    Route::post('/support/reports', [SupportReportController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/support/reports', [SupportReportController::class, 'store'])->middleware('throttle:support-reports');
 
     // Courses
     Route::get('/courses', [CourseController::class, 'index']);
@@ -190,6 +196,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/summaries/{id}', [SummaryController::class, 'destroy']);
     Route::post('/summaries/{id}/move', [SummaryController::class, 'move']);
     Route::post('/summaries/{id}/share', [SummaryController::class, 'share']);
+    // --- batch4 h begin ---
+    Route::delete('/summaries/{id}/share', [SummaryController::class, 'revokeShare']);
+    // --- batch4 h end ---
     Route::get('/summaries/{id}/pdf', [SummaryController::class, 'pdf']);
     // Saved "Ask AI" exchanges on a summary
     Route::get('/summaries/{id}/ai-history', [AskAiController::class, 'history']);

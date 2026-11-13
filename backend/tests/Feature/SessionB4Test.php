@@ -384,7 +384,7 @@ class SessionB4Test extends TestCase
         $done = $this->mkSession($p, $student, 'completed', '2026-11-19 08:00:00');
 
         $this->actingAs($student)->postJson("/api/v1/sessions/{$pending->id}/review", ['rating' => 5])->assertUnprocessable();
-        $this->actingAs($other)->postJson("/api/v1/sessions/{$done->id}/review", ['rating' => 5])->assertForbidden();
+        $this->actingAs($other)->postJson("/api/v1/sessions/{$done->id}/review", ['rating' => 5])->assertNotFound();
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$done->id}/review", ['rating' => 5])->assertForbidden();
         $this->actingAs($student)->postJson("/api/v1/sessions/{$done->id}/review", ['rating' => 0])->assertUnprocessable();
         $this->actingAs($student)->postJson("/api/v1/sessions/{$done->id}/review", ['rating' => 6])->assertUnprocessable();

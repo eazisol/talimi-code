@@ -168,13 +168,35 @@ class GoogleAuthController extends Controller
             return redirect()->away($callback.'?connected='.$state['intent']);
         }
 
-        $user = User::where('google_id', $googleUser->getId())
-            ->orWhere('email', $googleUser->getEmail())
-            ->first();
+        // Google vouches for the address only when it says so. Without that, an
+        // attacker could create a Google account that merely *claims* someone
+        // else's email and be signed in to (or sign up as) that person.
+        $emailVerified = filter_var(data_get($googleUser, 'user.email_verified'), FILTER_VALIDATE_BOOLEAN);
+
+        $user = User::where('google_id', $googleUser->getId())->first();
+        $linkedByEmail = false;
+
+        if (! $user && $googleUser->getEmail()) {
+            if (! $emailVerified) {
+                return redirect()->away($callback.'?error='.urlencode('Your Google email address is not verified, so it cannot be used to sign in.'));
+            }
+
+            $user = User::where('email', $googleUser->getEmail())->first();
+            $linkedByEmail = (bool) $user;
+
+            // The account is already tied to a different Google identity: never re-point it.
+            if ($user && $user->google_id && $user->google_id !== $googleUser->getId()) {
+                return redirect()->away($callback.'?error='.urlencode('This email is already linked to a different Google account.'));
+            }
+        }
 
         // No account yet: never create one silently. Park the Google identity and
         // send the person through registration with their name and email filled in.
         if (! $user) {
+            if (! $emailVerified) {
+                return redirect()->away($callback.'?error='.urlencode('Your Google email address is not verified, so it cannot be used to sign up.'));
+            }
+
             $signup = Str::random(48);
             Cache::put("google:signup:{$signup}", [
                 'google_id' => $googleUser->getId(),
@@ -192,6 +214,14 @@ class GoogleAuthController extends Controller
 
         if ($user->status === 'suspended') {
             return redirect()->away($callback.'?error='.urlencode('Account suspended.'));
+        }
+
+        // The local account was never email-verified, so whoever registered it may not
+        // own the address (pre-registration hijack). Proving ownership through Google
+        // takes it over: cut off any password and session set up beforehand.
+        if ($linkedByEmail && ! $user->email_verified_at) {
+            $user->forceFill(['password' => Str::random(64)])->save();
+            $user->tokens()->delete();
         }
 
         $user->forceFill([

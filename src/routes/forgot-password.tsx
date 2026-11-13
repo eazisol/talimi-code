@@ -1,4 +1,4 @@
-import { tx } from "@/lib/i18n-app";
+import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2, MailCheck } from "lucide-react";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/forgot-password")({
@@ -33,7 +33,7 @@ function ForgotPassword() {
       });
       setSent(true);
     } catch (cause) {
-      setError(cause instanceof ApiError ? tx(cause.message) : t.forgotPasswordPage.failed);
+      setError(credentialErrorMessage(cause, t.forgotPasswordPage.failed));
     } finally {
       setLoading(false);
     }

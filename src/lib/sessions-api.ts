@@ -128,6 +128,14 @@ export const reviewsApi = {
     if (params.mentor) search.set("mentor", params.mentor);
     if (params.mine) search.set("mine", "1");
     const query = search.toString();
+    // The public profile is rendered for guests (and on the server), so it uses the open endpoint.
+    if (params.mentor && !params.mine) {
+      return toList<ReviewDto>(
+        (await apiRequest<unknown>(
+          `/mentors/${encodeURIComponent(params.mentor)}/reviews`,
+        )) as never,
+      );
+    }
     return toList<ReviewDto>(
       (await apiRequest<unknown>(`/reviews${query ? `?${query}` : ""}`)) as never,
     );

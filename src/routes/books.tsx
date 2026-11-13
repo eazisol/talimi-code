@@ -205,6 +205,10 @@ function BooksPage() {
       setFormError(t.books.invalidFile);
       return;
     }
+    if (next.size > 100 * 1024 * 1024) {
+      setFormError(t.studyB5.fileTooLarge);
+      return;
+    }
     setFormError("");
     setFile(next);
     if (!title.trim()) setTitle(next.name.replace(/\.[^.]+$/, ""));
@@ -242,7 +246,13 @@ function BooksPage() {
       setOpen(false);
       resetForm();
     } catch (cause) {
-      const message = cause instanceof ApiError ? cause.message : t.books.uploadFailed;
+      // Server-side file rejections arrive as English text; show the localised hint instead.
+      const message =
+        cause instanceof ApiError
+          ? cause.status === 422 && cause.errors?.file
+            ? t.studyB5.fileRejected
+            : cause.message
+          : t.books.uploadFailed;
       setFormError(message);
       toast.error(message);
     } finally {

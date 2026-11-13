@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Table,
@@ -18,7 +16,6 @@ import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { ApprovalBadge } from "@/components/admin/PeopleAdmin";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAdminStats, fetchPeople } from "@/lib/admin-api";
-import { toast } from "sonner";
 import { fill, useAppT } from "@/lib/i18n-app";
 import {
   Users,
@@ -54,12 +51,17 @@ const subColor: Record<string, string> = {
   Free: "bg-secondary text-foreground",
 };
 
-const services = [
-  { name: "API", ok: true },
-  { name: "Transcription", ok: true },
-  { name: "AI Gateway", ok: false },
-  { name: "Payments", ok: true },
-];
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return `${value.toFixed(value < 10 ? 2 : 1)} ${units[i]}`;
+}
 
 function AdminDashboard() {
   const navigate = useNavigate();
@@ -111,15 +113,23 @@ function AdminDashboard() {
   }));
   const reports = stats?.reports ?? [];
   const goToMentors = () => navigate({ to: "/admin/mentors" });
-  const [approvals, setApprovals] = useState<Record<string, "Pending" | "Approved" | "Rejected">>(
-    {},
-  );
-  const getApproval = (id: string, initial?: "Pending" | "Approved" | "Rejected") =>
-    approvals[id] ?? initial ?? "Approved";
-  const decide = (id: string, name: string, status: "Approved" | "Rejected") => {
-    setApprovals((s) => ({ ...s, [id]: status }));
-    toast.success(`${name} ${status === "Approved" ? t.admin.approved : t.admin.rejected}`);
-  };
+  const system = stats?.system;
+  const services: { name: string; ok: boolean | null; okLabel?: string; badLabel?: string }[] = [
+    { name: t.adminB5.healthApi, ok: !statsQuery.isError },
+    { name: t.adminB5.healthQueue, ok: system?.queue_healthy ?? null },
+    {
+      name: t.adminB5.healthGemini,
+      ok: system ? system.gemini_configured : null,
+      okLabel: t.adminB5.configured,
+      badLabel: t.adminB5.notConfigured,
+    },
+    {
+      name: t.adminB5.healthOpenai,
+      ok: system ? system.openai_configured : null,
+      okLabel: t.adminB5.configured,
+      badLabel: t.adminB5.notConfigured,
+    },
+  ];
 
   return (
     <AppShell
@@ -127,9 +137,11 @@ function AdminDashboard() {
       role="admin"
       activeLabel="Overview"
       action={
-        <Button variant="hero" size="sm" className="gap-1.5">
-          <UserPlus className="h-4 w-4" />{" "}
-          <span className="hidden sm:inline">{t.admin.inviteAdmin}</span>
+        <Button asChild variant="hero" size="sm" className="gap-1.5">
+          <Link to="/admin/list">
+            <UserPlus className="h-4 w-4" />{" "}
+            <span className="hidden sm:inline">{t.admin.inviteAdmin}</span>
+          </Link>
         </Button>
       }
     >
@@ -201,7 +213,7 @@ function AdminDashboard() {
                   </TableRow>
                 )}
                 {mentors.map((m) => {
-                  const approval = getApproval(m.id, m.approvalStatus);
+                  const approval = m.approvalStatus ?? "Approved";
                   return (
                     <TableRow key={m.id}>
                       <TableCell>
@@ -250,20 +262,7 @@ function AdminDashboard() {
                         </span>
                       </TableCell>
                       <TableCell className="text-end">
-                        <AdminActionsMenu
-                          onView={goToMentors}
-                          onEdit={goToMentors}
-                          onAccept={
-                            approval !== "Approved"
-                              ? () => decide(m.id, m.name, "Approved")
-                              : undefined
-                          }
-                          onReject={
-                            approval !== "Rejected"
-                              ? () => decide(m.id, m.name, "Rejected")
-                              : undefined
-                          }
-                        />
+                        <AdminActionsMenu onView={goToMentors} onEdit={goToMentors} />
                       </TableCell>
                     </TableRow>
                   );
@@ -319,14 +318,18 @@ function AdminDashboard() {
                 <div key={s.name} className="flex items-center justify-between">
                   <span className="text-sm font-medium">{s.name}</span>
                   <span
-                    className={`flex items-center gap-1 text-xs font-medium ${s.ok ? "text-success" : "text-destructive"}`}
+                    className={`flex items-center gap-1 text-xs font-medium ${s.ok === null ? "text-muted-foreground" : s.ok ? "text-success" : "text-destructive"}`}
                   >
                     {s.ok ? (
                       <CheckCircle2 className="h-3.5 w-3.5" />
                     ) : (
                       <Clock className="h-3.5 w-3.5" />
                     )}
-                    {s.ok ? t.admin.operational : t.admin.degraded}
+                    {s.ok === null
+                      ? t.adminB5.unknown
+                      : s.ok
+                        ? (s.okLabel ?? t.admin.operational)
+                        : (s.badLabel ?? t.admin.degraded)}
                   </span>
                 </div>
               ))}
@@ -334,12 +337,11 @@ function AdminDashboard() {
           </Card>
 
           <Card className="border-border/70 p-5 shadow-soft">
-            <h3 className="font-bold">{t.admin.storageUsage}</h3>
-            <p className="mt-3 text-sm text-muted-foreground">{t.admin.storageBody}</p>
-            <Progress value={72} className="mt-2" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {fill(t.admin.storageUsed, { used: "1.44 TB", total: "2 TB" })}
+            <h3 className="font-bold">{t.adminB5.recordingsStored}</h3>
+            <p className="mt-3 text-2xl font-extrabold" data-testid="recordings-bytes">
+              {formatBytes(system?.recordings_bytes ?? 0)}
             </p>
+            <p className="mt-1 text-xs text-muted-foreground">{t.adminB5.recordingsBody}</p>
           </Card>
         </div>
       </div>

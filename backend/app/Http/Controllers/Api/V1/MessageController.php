@@ -102,7 +102,10 @@ class MessageController extends Controller
 
         // Optional ?limit=N returns only the newest N messages (still oldest-first);
         // ?before_id=X pages further back. Without ?limit the whole thread is returned.
-        $limit = $request->query('limit') !== null ? min(200, max(1, (int) $request->query('limit'))) : null;
+        // Without ?limit the thread is still bounded by the list cap (AUD-P2-003): newest N.
+        $limit = $request->query('limit') !== null
+            ? min(200, max(1, (int) $request->query('limit')))
+            : \App\Support\ListCap::max();
         $query = $conversation->messages()->with('sender');
         if ($before = (int) $request->query('before_id', 0)) {
             $query->where('id', '<', $before);
@@ -135,8 +138,10 @@ class MessageController extends Controller
         $conversation = $this->find($request, $id);
         $afterId = (int) $request->query('after_id', 0);
         $userId = $request->user()->id;
-        // ?timeout=N seconds (0-20, default 20) lets callers and tests poll without waiting.
-        $deadline = microtime(true) + min(20, max(0, (int) $request->query('timeout', 20)));
+        // ?timeout=N seconds (0-20) lets callers and tests poll without waiting; the default is
+        // MESSAGING_POLL_TIMEOUT (20) and a caller can never hold the request longer than that.
+        $hold = min(20, max(0, (int) config('services.messaging.poll_timeout', 20)));
+        $deadline = microtime(true) + min($hold, max(0, (int) $request->query('timeout', $hold)));
 
         do {
             $messages = $conversation->messages()

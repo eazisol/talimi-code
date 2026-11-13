@@ -3,7 +3,8 @@ import { z } from "zod";
 import { StudyLive } from "@/components/app/StudyLive";
 
 const studySearch = z.object({
-  deck: z.string().optional(),
+  // The router JSON-parses search values, so ?deck=12 arrives as the number 12: coerce it.
+  deck: z.coerce.string().optional(),
   tab: z.enum(["flashcards", "quiz", "glossary"]).optional(),
 });
 

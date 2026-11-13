@@ -48,7 +48,7 @@ class MentorProfileController extends Controller
             'tags.*' => ['string', 'max:40'],
             'chat_price' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
             'zoom_price' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
-            'timezone' => ['sometimes', 'string', 'max:64'],
+            'timezone' => ['sometimes', 'string', 'max:64', 'timezone:all'],
             'is_listed' => ['sometimes', 'boolean'],
         ]);
 

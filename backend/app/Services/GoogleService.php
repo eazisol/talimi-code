@@ -11,7 +11,6 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 class GoogleService
 {
@@ -198,36 +197,61 @@ class GoogleService
     }
 
     /**
-     * List Drive files for the user, optionally filtered by a search term or folder.
+     * Escape a value for use inside a single-quoted Drive query string.
+     * Backslashes are escaped first; otherwise a trailing backslash plus quote
+     * closes the literal early and lets the caller append their own clauses.
      */
-    public function listFiles(User $user, ?string $search = null, ?string $folderId = null, int $pageSize = 50): array
+    public static function escapeDriveQuery(string $value): string
+    {
+        $bs = chr(92);
+
+        // strtr replaces in one pass, so the added backslashes are not re-escaped.
+        return strtr($value, [$bs => $bs.$bs, "'" => $bs."'"]);
+    }
+
+    /**
+     * One page of the user's Drive files, optionally filtered by a search term or
+     * folder. Uses the same refresh-once-and-retry and failure classification as
+     * Calendar, scoped to the Drive permission.
+     *
+     * @return array{files: array<int, array<string, mixed>>, next_page_token: ?string}
+     */
+    public function listFilesPage(User $user, ?string $search = null, ?string $folderId = null, int $pageSize = 50, ?string $pageToken = null): array
     {
         $clauses = ['trashed = false'];
 
         if ($search) {
-            $clauses[] = "name contains '".str_replace("'", "\\'", $search)."'";
+            $clauses[] = "name contains '".self::escapeDriveQuery($search)."'";
         }
 
         if ($folderId) {
-            $clauses[] = "'".str_replace("'", "\\'", $folderId)."' in parents";
+            $clauses[] = "'".self::escapeDriveQuery($folderId)."' in parents";
         }
 
-        $response = Http::withToken($this->accessTokenFor($user))
-            ->connectTimeout(self::CONNECT_TIMEOUT)
-            ->timeout(self::REQUEST_TIMEOUT)
-            ->get(self::apiBase().'/drive/v3/files', [
+        $response = $this->googleCall(
+            $user,
+            fn (PendingRequest $http) => $http->get(self::apiBase().'/drive/v3/files', array_filter([
                 'q' => implode(' and ', $clauses),
                 'pageSize' => max(1, min($pageSize, 100)),
+                'pageToken' => $pageToken,
                 'orderBy' => 'folder,modifiedTime desc',
-                'fields' => 'files(id,name,mimeType,size,modifiedTime,iconLink,webViewLink,owners(displayName,me))',
-            ]);
+                'fields' => 'nextPageToken,files(id,name,mimeType,size,modifiedTime,iconLink,webViewLink,owners(displayName,me))',
+            ])),
+            feature: 'drive',
+        );
 
-        if (! $response->successful()) {
-            throw new RuntimeException('GOOGLE_DRIVE_ERROR: '.$response->body());
-        }
-
-        return array_map(fn (array $file) => $this->transformFile($file), $response->json('files', []));
+        return [
+            'files' => array_map(fn (array $file) => $this->transformFile($file), $response->json('files', [])),
+            'next_page_token' => $response->json('nextPageToken') ?: null,
+        ];
     }
+
+    /** First page only, kept for callers that do not page. */
+    public function listFiles(User $user, ?string $search = null, ?string $folderId = null, int $pageSize = 50): array
+    {
+        return $this->listFilesPage($user, $search, $folderId, $pageSize)['files'];
+    }
+
 
     /** Drops the shared Google grant. The account keeps its google_id for login. */
     private function forgetCredentials(User $user, bool $notify = false): void
@@ -250,7 +274,7 @@ class GoogleService
                     $user,
                     'google_disconnected',
                     'Google account disconnected',
-                    'Talimi lost access to your Google account, so calendar sync has stopped. Reconnect it from your calendar or settings.',
+                    'Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.',
                     '/calendar',
                 );
             } catch (\Throwable $e) {
@@ -261,6 +285,12 @@ class GoogleService
 
     /** A Calendar request with bounded time and a classified failure. */
     private function calendarCall(User $user, callable $send, array $allow = []): Response
+    {
+        return $this->googleCall($user, $send, $allow);
+    }
+
+    /** A Google request (Calendar or Drive) with bounded time and a classified failure. */
+    private function googleCall(User $user, callable $send, array $allow = [], string $feature = 'calendar'): Response
     {
         $attempt = function (bool $forceRefresh) use ($user, $send): Response {
             $request = Http::withToken($this->accessTokenFor($user, $forceRefresh))
@@ -290,17 +320,24 @@ class GoogleService
             return $response;
         }
 
-        throw $this->calendarFailure($user, $response);
+        throw $this->calendarFailure($user, $response, $feature);
     }
 
     /** Turns a Google error response into the right kind of failure. */
-    private function calendarFailure(User $user, Response $response): GoogleApiException
+    private function calendarFailure(User $user, Response $response, string $feature = 'calendar'): GoogleApiException
     {
         $status = $response->status();
         $reason = (string) $response->json('error.errors.0.reason', '');
 
         if ($status === 401 || in_array($reason, ['authError', 'insufficientPermissions'], true)) {
-            $this->forgetCredentials($user);
+            if ($feature === 'drive' && $status !== 401) {
+                // Only the Drive permission is missing; Calendar may still be fine.
+                $user->forceFill(['google_scopes' => array_values(array_diff($user->google_scopes ?? [], self::DRIVE_SCOPES))])->save();
+
+                return GoogleApiException::reconnectRequired();
+            }
+
+            $this->forgetCredentials($user, notify: $feature === 'drive');
 
             return GoogleApiException::reconnectRequired();
         }

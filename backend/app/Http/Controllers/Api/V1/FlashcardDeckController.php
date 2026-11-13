@@ -7,6 +7,7 @@ use App\Http\Requests\StoreFlashcardDeckRequest;
 use App\Http\Resources\FlashcardDeckResource;
 use App\Http\Resources\FlashcardResource;
 use Illuminate\Http\JsonResponse;
+use App\Support\ListCap;
 use Illuminate\Http\Request;
 
 class FlashcardDeckController extends Controller
@@ -23,7 +24,7 @@ class FlashcardDeckController extends Controller
             $query->where('lecture_id', $request->lecture_id);
         }
 
-        $decks = $query->withCount('flashcards')->orderBy('created_at', 'desc')->get();
+        $decks = ListCap::apply($query->withCount('flashcards')->orderBy('created_at', 'desc'), $request)->get();
 
         return response()->json([
             'data' => FlashcardDeckResource::collection($decks),
