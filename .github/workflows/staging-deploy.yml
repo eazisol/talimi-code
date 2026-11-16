@@ -1,0 +1,84 @@
+name: Staging Deploy
+
+# Every push/merge to `staging` runs: resolve SHA -> checks -> destructive-migration gate -> deploy (backend, then
+# frontend) -> live verification -> release record. workflow_dispatch = authorized manual redeploy/recovery.
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to deploy (must be on the staging branch). Blank = current head of staging."
+        required: false
+        default: ""
+      approve_destructive_migrations:
+        description: "I approve migrations that drop/truncate/delete data (a verified DB backup is taken first)"
+        type: boolean
+        default: false
+
+# One staging deployment at a time, shared with rollback. Newer pushes queue behind the running one.
+concurrency:
+  group: talimi-staging-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Resolve commit
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/staging'
+    outputs:
+      sha: ${{ steps.r.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+      - id: r
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha="${INPUT_SHA:-$GITHUB_SHA}"
+          sha="$(git rev-parse --verify "${sha}^{commit}")"
+          git merge-base --is-ancestor "$sha" origin/staging || { echo "::error::$sha is not on the staging branch"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha ($(git log -1 --format=%s "$sha"))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    name: CI checks
+    needs: prepare
+    uses: ./.github/workflows/checks.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+
+  gate:
+    name: Migration approval gate
+    needs: [prepare, checks]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Block unapproved destructive migrations
+        env:
+          DESTRUCTIVE: ${{ needs.checks.outputs.destructive_migrations }}
+          APPROVED: ${{ inputs.approve_destructive_migrations }}
+        run: |
+          if [ "$DESTRUCTIVE" = "true" ] && [ "$APPROVED" != "true" ]; then
+            echo "::error::A changed migration drops/truncates/deletes data. Re-run via 'Run workflow' with approve_destructive_migrations=true after review."
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy
+    needs: [prepare, checks, gate]
+    uses: ./.github/workflows/_deploy-staging.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      run_migrations: true
+      mode: deploy
+      migration_files: ${{ needs.checks.outputs.migration_files }}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write

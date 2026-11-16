@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": {
+    "deploymentEnabled": { "staging": false, "main": false }
+  },
   "installCommand": "npm ci",
   "buildCommand": "NITRO_PRESET=vercel npm run build",
   "headers": [

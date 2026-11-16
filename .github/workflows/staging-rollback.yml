@@ -1,0 +1,65 @@
+name: Staging Rollback
+
+# CODE-ONLY rollback of both staging deployments to an earlier release. Never touches the database:
+# no migrate:rollback, no restore. Schema is expected to be backward compatible (expand-then-contract);
+# if it is not, stop and ask the engineering owner (see docs/release/RELEASE.md).
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Release to restore. Blank = the release BEFORE the latest successful one (see tags staging-*)."
+        required: false
+        default: ""
+      components:
+        description: "What to roll back"
+        type: choice
+        options: [both, backend, frontend]
+        default: both
+
+concurrency:
+  group: talimi-staging-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Pick release to restore
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/staging'
+    outputs:
+      sha: ${{ steps.r.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+      - id: r
+        env:
+          TARGET: ${{ inputs.target_sha }}
+        run: |
+          git fetch --tags --force -q
+          if [ -n "$TARGET" ]; then sha="$(git rev-parse --verify "${TARGET}^{commit}")"
+          else
+            sha="$(git tag --list 'staging-*' --sort=-creatordate | sed -n 2p | xargs -r -I{} git rev-list -n1 {})"
+            [ -n "$sha" ] || { echo "::error::No earlier release tag found; pass target_sha"; exit 1; }
+          fi
+          git merge-base --is-ancestor "$sha" origin/staging || { echo "::error::$sha is not on staging"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Rolling back to $sha" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Restore
+    needs: prepare
+    uses: ./.github/workflows/_deploy-staging.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      run_migrations: false
+      mode: rollback
+      components: ${{ inputs.components }}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write

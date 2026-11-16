@@ -1,0 +1,216 @@
+# Final security gate (staging CI/CD)
+
+Status: **NOT approved to install, activate or deploy. Critical blocker: CPA isolation (section 6).** Nothing has been pushed, deployed, installed or enabled; no Windows ACL or CPA change was made. Checked 2026-11-16 against the live repository settings (read-only `gh api` calls) and GitHub's published documentation.
+
+## 1. GitHub Free private-repository limits (verified)
+
+Repository: `eazisol/talimi-code` (organisation-owned, **private**). It was `aqkhan070/talimi-code` earlier; every reference is now `eazisol/talimi-code`.
+
+| Feature | Evidence | Consequence |
+|---|---|---|
+| Branch protection / rulesets | `GET /repos/eazisol/talimi-code/rulesets` returned **403 "Upgrade to GitHub Pro or make this repository public"**; branch `staging` reports `protected:false` | No required reviews, no required status checks, no force-push block, no restricting who pushes to `staging`. **Anyone with write access can push to `staging` or edit workflow files.** |
+| Environment protection (required reviewers, deployment-branch rules) for private repos | GitHub documents these as available for public repos on all plans and for private repos only on Pro/Team/Enterprise. A `staging` environment with a custom branch policy and 3 secrets exists, but I **could not prove the plan enforces it** (org plan is not readable with this token) | Not relied on. Jobs no longer declare `environment:`; the three Vercel values must exist as **repository secrets** |
+| Artifact attestations (signed provenance) for private repos | GitHub: "only available for public repositories … private or internal repositories require GitHub Enterprise Cloud" | Not available; replaced by server-side provenance checks (section 2) |
+| Repository secrets and variables | Supported on every plan | Used |
+| Repository Actions permissions | `allowed_actions: all`, default workflow token `read` | Good default; keep `read` |
+
+### What changed in the workflow
+* `environment: staging` removed from all jobs; secrets are read as `secrets.VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (repository level). The existing environment secrets cannot be read back, so create the three repository secrets again.
+* New fail-closed **guard** job (first job in `_deploy-staging.yml`, everything depends on it): repository must be `eazisol/talimi-code`, ref must be `refs/heads/staging`, event must be `push` or `workflow_dispatch`, and the triggering actor must be listed in repository **variable** `DEPLOY_ALLOWED_ACTORS` (comma-separated GitHub logins). An empty variable blocks all deploys.
+* Default token `contents: read`. Write permission only where needed (`finalize`: release tag + failure issue). The backend build no longer needs `contents: write` (it uploads a run artifact instead of creating a release).
+* The caller workflows already refuse to run unless the ref is `staging`.
+
+**Limit that no workflow change can fix:** repository secrets are readable by any workflow a writer pushes on **any** branch (e.g. a temporary workflow that sends `${{ secrets.VERCEL_TOKEN }}` somewhere). Without environment protection or branch rules, `VERCEL_TOKEN` is exposed to everyone with write access. See prerequisites.
+
+## 2. Release provenance and artifact substitution
+
+Threats considered: forged release, swapped zip, replayed old release, release built from an unreviewed branch, fork/PR content.
+
+Previous design (release assets + hash in the release body) was **weak**: any writer can create a pre-release as `github-actions[bot]` from a branch workflow, edit its assets and put a matching hash in the body. Replaced by:
+
+| Control | Where it lives | Stops |
+|---|---|---|
+| Artifact is a **run artifact** (`actions/upload-artifact`), not an editable release asset | workflow | after-the-fact replacement of the zip |
+| Server finds work by listing **in-progress runs** on `staging` of exactly `staging-deploy.yml` / `staging-rollback.yml` (`run.path`, `head_branch`, `event`, same repo, not a fork) | `Invoke-PullDeploy.ps1` | releases from other branches, PRs, other workflows |
+| Triggering actor must be in `C:\Talimi-Admin\allowed-actors.txt` | **server** (not editable by repo writers) | an unlisted account pushing to `staging` |
+| Artifact must belong to that run id and head SHA; SHA-256 of the downloaded bytes must equal the **digest GitHub reports** for the artifact; inner `backend.zip` must equal `meta.json` | server | substitution in transit or storage |
+| Deploy mode: `meta.sha == run.head_sha`; all `CI checks / …` jobs and the migration gate must have `success` in that run | server (reads job conclusions via API) | deploying code that skipped or failed CI |
+| Rollback mode: target must be an ancestor of `staging` and carry a `staging-*` release tag that points at it | server | rolling back to an arbitrary/unverified commit |
+| Run must be `in_progress` and < 90 min old; each run id attempted once | server | replay |
+| Server never executes anything from the artifact except the PHP application itself; deploy logic comes from `C:\Talimi-Admin` | server | tampered deploy script |
+| Live check: post-deploy verification confirms `https://api-staging.talimi.co/version.json` and the frontend report the exact SHA | workflow | forged "success" commit status |
+
+Honest residual: a person who is **in `allowed-actors.txt` and can push to `staging`** can ship arbitrary code (that is what "authorized" means). A person with write access but not on the list cannot deploy the backend; they could still deploy the **frontend** by editing the workflow (the Vercel token is not protected on this plan).
+
+## 3. CPA file-read risk from deployed PHP code (not only deploy scripts)
+
+**Fact:** Per your ACL inspection, CPA's `web.config` grants `BUILTIN\Users` read. Every process on the machine, whatever account it runs as, holds `Users` (app-pool identities such as `IIS AppPool\Talimi-Staging`, local service accounts, and any account created by `Setup-Server.ps1`). Removing Users from the **Talimi** tree does not remove it from CPA's files.
+
+**Consequence:** any PHP that executes on this server as a Talimi identity can read those CPA files (which may contain SQL Server connection strings and API secrets) and anything else readable by Users. This covers, not only the deploy scripts:
+1. **The web application** running in the `Talimi-Staging` pool: any remote-code-execution, arbitrary file read / path traversal, SSRF-to-file, unsafe upload execution, or vulnerable/malicious Composer dependency in the Laravel app (`laravel/framework` had a critical advisory until the update in this change set; dependency advisories recur).
+2. **`php artisan migrate`, `package:discover`, `config:cache`** during deploy (run as `svc-talimi-deploy`): they execute application code and every dependency's service providers.
+3. **The queue worker and scheduler** (`svc-talimi-worker`): they execute the application's job code, including lecture/AI processing of user-supplied files.
+4. **A malicious commit** merged to `staging` (the deployer ships what the repo contains).
+
+Mitigations that do **not** touch CPA and do **not** weaken isolation (defence in depth, none is a hard boundary, all untested on this server):
+* Set `open_basedir=C:\Talimi-Staging;C:\Windows\Temp` (plus the PHP/temp dirs actually used) in the **Talimi PHP's** `php.ini` / FastCGI handler for the `Talimi-Staging` site, and `disable_functions` for process execution on the web handler. Blocks the common PHP-level file-read bugs; does not stop native code or a determined RCE.
+* Keep dependencies patched (CI now fails on `composer audit`).
+* Allow only listed people to push to `staging`.
+
+The only real fixes (outside this work): (a) the CPA owner removes `Users` read from CPA secrets and restricts them to the CPA pool identity, or (b) Talimi runs on a different VM/host/container than CPA. `Audit-Isolation.ps1 -OtherSitePaths <cpa web.config>` prints the exposure read-only so the CPA owner can decide. **This risk is accepted-or-fixed by the CPA/server owner; it is not removed by this pipeline.**
+
+## 4. Minimum safe deployment prerequisites
+
+Must all be true before enabling the pipeline:
+
+1. **Plan:** upgrade the organisation to GitHub Team (or make a plan decision to accept the risk below). Then enable: protection/ruleset on `staging` (PR required, 1+ review, required check `Checks`, block force-push, restrict who can push), `staging` environment with required reviewers and a branch rule, and move the three Vercel secrets back into that environment. Without this, **any repo writer can exfiltrate `VERCEL_TOKEN` and push to `staging`**.
+2. **Write access audit:** the repo has only trusted collaborators with write/maintain/admin (`gh api repos/eazisol/talimi-code/collaborators`). Fewer than needed.
+3. **Vercel token hygiene:** created from an account scoped to the single team, expiry set; rotate if write access was ever broader. (Vercel tokens cannot be limited to one project.)
+4. **Repository variable** `DEPLOY_ALLOWED_ACTORS` set; **server file** `C:\Talimi-Admin\allowed-actors.txt` set (same people).
+5. **Server hardening applied** per `SERVER-SECURITY.md` (dry-run reviewed, `-Apply`, `Audit-Isolation.ps1` clean for Talimi paths). Server token created with `Contents: read`, `Metadata: read`, `Actions: read`, `Commit statuses: read/write`, one repository only, with an expiry reminder.
+6. **Written decision on the CPA risk** (section 3) by the CPA/server owner: fix, separate host, or explicit acceptance. Optional but recommended: `open_basedir` in Talimi's php.ini, tested on staging.
+7. **`mysqldump.exe`** installed; tested restore of one dump into a scratch database.
+8. **QA account** for authenticated smoke checks (optional but recommended).
+
+## 5. Remaining blockers (exact)
+
+| # | Blocker | Owner | Type |
+|---|---|---|---|
+| B1 | No branch protection/rulesets possible on this plan (verified 403). `staging` is unprotected | Org owner: upgrade to Team, or accept | **Hard** until upgraded/accepted |
+| B2 | Repository secrets exposed to every writer's workflows; environment protection not provable on this plan | Org owner (same upgrade) | **Hard** for `VERCEL_TOKEN` |
+| B3 | Secrets must be re-created as repository secrets; `DEPLOY_ALLOWED_ACTORS` variable and `allowed-actors.txt` must be set | Repo admin / server admin | Setup |
+| B4 | CPA `web.config` readable by Users; PHP code in Talimi can read it (section 3) | CPA / server owner | **Hard** unless accepted in writing or Talimi moved |
+| B9 | `C:\inetpub\wwwroot\NOA` grants `BUILTIN\IIS_IUSRS` **Full control**; IIS adds IIS_IUSRS to pool worker tokens by default, so Talimi PHP can likely **modify CPA code and config**, not only read it (section 6) | CPA owner (ACL fix) or infra owner (separate VM) | **Critical, hard** |
+| B10 | `Talimi-Staging` `identityType` / `manualGroupMembership` and effective access not yet measured on the VPS | Server admin: `Audit-Isolation.ps1` (read-only) | Verify |
+| B5 | Server setup not applied; Pull-Deploy, Recycle task and accounts not created or tested on the VPS | Server admin | Setup |
+| B6 | `digest` field on Actions artifacts must be present for the deployer to accept anything (fails closed otherwise); unverified until the first run | Dry run on staging | Verify |
+| B7 | Not yet executed anywhere: Vercel prebuilt flow on Linux, full Actions workflows, the Windows scripts, queue/scheduler/Reverb | All | Verify |
+| B8 | Production infrastructure unspecified (workflow fails closed) | Product/infra owner | Out of scope |
+
+**Gate decision: NO-GO.** B9 (CPA writable through IIS_IUSRS) is the critical blocker and overrides everything else; B1+B2 (GitHub plan) are a separate, independent blocker. B3, B5–B7, B10 are ordinary setup/verification steps. See sections 6 and 7.
+
+## 6. Additional CPA finding: `IIS_IUSRS` Full control on the CPA folder (critical)
+
+Evidence supplied by the server owner: `C:\inetpub\wwwroot\NOA` grants `BUILTIN\IIS_IUSRS:(OI)(CI)(F)` in addition to `BUILTIN\Users` read. Nothing on the CPA side was changed or read for this review. The analysis below follows Microsoft's documented IIS behaviour; it is confirmed on the VPS only by the read-only audit in 6.6.
+
+### 6.1 Why it matters
+* `IIS_IUSRS` is the built-in group IIS uses for worker processes. For pools running as `ApplicationPoolIdentity`, IIS adds `BUILTIN\IIS_IUSRS` to the worker process token automatically **unless** `processModel.manualGroupMembership` is `true` (default `false`).
+* So with default settings **every** application pool on the machine, including `Talimi-Staging`, holds Full control over the CPA folder: it can read config and secrets, **and write or replace CPA files, plant a web shell in the CPA site, or delete files**. This is stronger than the Users-read finding in section 3: it is integrity and availability of CPA, not only confidentiality.
+* No attacker needs to be a person: any remote-code-execution bug or vulnerable dependency in the Talimi Laravel app inherits it (the same code paths as section 3).
+
+### 6.2 Effective access of the Talimi identities (model; confirm with the audit)
+| Identity | Token groups | CPA folder (`IIS_IUSRS` F + `Users` R) | CPA `web.config` |
+|---|---|---|---|
+| Talimi web worker (`IIS APPPOOL\Talimi-Staging`), `manualGroupMembership=false` (default) | Everyone, Users, Authenticated Users, **IIS_IUSRS**, pool SID | **READ + WRITE (Full)** | **READ + WRITE** (inherited) |
+| same, `manualGroupMembership=true` | no IIS_IUSRS | READ only (Users) | READ only |
+| `svc-talimi-deploy`, `svc-talimi-worker` (local standard users, not in IIS_IUSRS; `Setup-Server.ps1` never adds them) | Everyone, Users, Authenticated Users | READ only | READ only |
+| SYSTEM / Administrators | n/a | Full | Full |
+
+The two service accounts are read-exposed only through `Users`. They would become write-exposed if anyone added them to `IIS_IUSRS`; the audit prints their groups. No Talimi script in this repo references `IIS_IUSRS`.
+The actual `Talimi-Staging` `identityType` and `manualGroupMembership` values are **not yet verified** (this review ran on a developer machine without IIS). The audit assumes the IIS default (worst case) until it can read them.
+
+### 6.3 Is `manualGroupMembership=true` on `Talimi-Staging` enough?
+No. It is a setting on the **Talimi** pool only (an administrator applies it later, not now). It removes the automatic IIS_IUSRS membership from the Talimi pool token, so the Talimi web process drops from READ+WRITE to READ-only on CPA. Caveats: it must be tested on staging first (Talimi should not depend on IIS_IUSRS because `Setup-Server.ps1` grants the pool identity explicit rights, but that is untested); it does not close the Users-read exposure; it does not stop other pools or processes. **It reduces risk; it is not isolation and not a GO condition by itself.**
+
+### 6.4 Minimum owner-approved ACL correction (the CPA owner decides and executes; not done here)
+Goal: CPA keeps working; IIS site, bindings, certificate, pool and database are untouched; only file-system ACLs of the CPA folder change.
+1. Identify the CPA pool identity (read-only): `%windir%\system32\inetsrv\appcmd.exe list apppool "<cpa pool>" /text:processModel.identityType` and `/text:processModel.userName`.
+2. Back up first: `icacls C:\inetpub\wwwroot\NOA /save C:\Talimi-Admin\acl-backup\noa.acl /t /c` (restore with `icacls C:\inetpub\wwwroot /restore C:\Talimi-Admin\acl-backup\noa.acl`).
+3. **Add** the exact CPA pool identity (for example `IIS AppPool\<cpa pool>`, or its custom service account) with only what CPA needs: `(OI)(CI)RX` on the folder and `(OI)(CI)M` on CPA's own upload/cache/log subfolders. Test CPA now, while the old entries still exist.
+4. Only then **remove** the broad grants for that path: `icacls C:\inetpub\wwwroot\NOA /remove "BUILTIN\IIS_IUSRS"` and `/remove "BUILTIN\Users"`; keep SYSTEM and Administrators. If CPA serves static content anonymously through `IUSR`, grant `IUSR:(OI)(CI)RX` on its public subfolder only.
+5. Restrict secrets (`web.config`, any `.env`-style files) to the pool identity, SYSTEM and Administrators, inheritance off on those files.
+6. Smoke-test CPA, then run the audit (6.6): every Talimi identity must show `none`.
+7. Rollback is the saved ACL file.
+This is the only change that removes the exposure at its source. It needs the CPA owner's written approval and a CPA smoke test; this project must not perform it.
+
+### 6.5 If that is not approved: isolated server/VM (explicit recommendation)
+**If the CPA owner does not approve 6.4, do not host Talimi on this server. Run Talimi staging on its own VM (or separate Windows Server instance) and keep this host CPA-only.** Reasons: CPA is a tax application with its own database credentials; the IIS_IUSRS grant gives any other pool write access to it; Talimi runs PHP that processes user uploads and calls third-party providers; the systems have different owners and release cadence; and no Talimi-side control (`open_basedir`, `manualGroupMembership`, account design) is a security boundary against code on the same machine. The pipeline in this repo works unchanged on a new host (same `C:\Talimi-*` layout).
+
+### 6.6 How to prove it (read-only; server admin)
+```powershell
+cd <repo>\deploy\windows
+.\Audit-Isolation.ps1 -OtherSitePaths 'C:\inetpub\wwwroot\NOA','C:\inetpub\wwwroot\NOA\web.config' -OtherPools '<cpa pool name>'
+```
+It prints the IIS_IUSRS members, the `Talimi-Staging` `identityType` and `manualGroupMembership`, whether IIS will auto-add IIS_IUSRS, and a READ/WRITE verdict per Talimi identity per path. Exit code 2 = write exposure, 1 = read exposure, 0 = none. It uses only `Get-Acl`, `Get-LocalGroup*` and `appcmd list`. It was syntax-checked and run only against a throw-away temp folder on a developer machine (where it correctly reported READ+WRITE via IIS_IUSRS for the Talimi web worker); it has not run on the VPS. Deny entries are subtracted without ordering, so treat the result as a model.
+
+### 6.7 GitHub Free risks (separate)
+Missing branch protection, environment protection and attestations (sections 1-2) are independent of this finding: fixing GitHub does not reduce CPA exposure, and fixing CPA does not protect `VERCEL_TOKEN` or `staging`.
+
+## 7. Exact prerequisites for GO
+1. **CPA isolation (B9/B4)**, one of: (a) the CPA owner applies 6.4 and the audit shows `none` for all Talimi identities; (b) Talimi moves to its own VM; (c) the CPA and Talimi owners sign an explicit written acceptance naming the IIS_IUSRS Full-control and Users-read exposure (not recommended).
+2. `Audit-Isolation.ps1` output from the target host attached to that approval (B10).
+3. Optional, Talimi pool only: `manualGroupMembership=true` and `open_basedir`, tested on staging.
+4. GitHub (B1-B3): plan upgrade with `staging` protection and environment reviewers, or the owner's written acceptance; repository secrets, `DEPLOY_ALLOWED_ACTORS` and `allowed-actors.txt` set; collaborator access audited.
+5. Server setup dry run reviewed, `Setup-Server.ps1 -Apply` run by the admin, server token created, `mysqldump` restore test (B5).
+6. First dry run proves the artifact `digest` is reported, workflows are green, the Vercel prebuilt flow and background services behave (B6, B7).
+7. Only then enable `Pull-Deploy`. Production stays off (B8).
+
+## 8. Talimi-only hardening: `manualGroupMembership=true` (prepared, NOT applied)
+
+Verified by the server owner: pool `Talimi-Staging` runs as `ApplicationPoolIdentity` with `manualGroupMembership=false`. This is the case section 6 describes: IIS adds `BUILTIN\IIS_IUSRS` to the worker token, so Talimi PHP currently inherits CPA's `IIS_IUSRS` Full control.
+
+Prepared script: `deploy/windows/Harden-TalimiPool.ps1` (parse-checked; **never run**, because this review machine has no IIS). It touches only the pool `Talimi-Staging` and, with an explicit switch, the anonymous-authentication identity of the site `Talimi-Staging`. It changes no file ACL, no CPA object, and refuses to continue if any other application uses the Talimi pool.
+
+### 8.1 What it does
+| Step | Action | Effect |
+|---|---|---|
+| Preflight (read-only, default) | reads identityType, `manualGroupMembership`, applications using the pool, the owner of running `php-cgi.exe`, the site's anonymous identity, the `fastCgi` entries; models the pool's access **without** IIS_IUSRS for every path Talimi needs | prints OK/MISSING per path; refuses to apply if anything required is missing |
+| Apply (`-Apply -AcceptPoolRecycle`) | saves state to `C:\Talimi-Admin\iis-backup\pool-hardening-state.json` and exports the pool config; `appcmd set apppool "Talimi-Staging" /processModel.manualGroupMembership:true` | IIS recycles **only** the Talimi pool (a short Talimi restart) |
+| Health + auto-revert | `/up` and `/api/v1/plans`; on failure reverts automatically (disable with `-NoAutoRollback`) | a bad change cannot stay in place |
+| Rollback (`-Rollback -AcceptPoolRecycle`) | restores the recorded values | same one-pool recycle |
+
+`appcmd set apppool` edits the Talimi `<add name="Talimi-Staging">` entry in IIS's `applicationHost.config`. Every other entry, including CPA's, is untouched. IIS writes that shared file, so run it in a quiet window and keep the exported XML.
+
+### 8.2 Important catch: `IUSR` is a member of `IIS_IUSRS`
+`manualGroupMembership` only changes the **application-pool** token. If PHP is executed as `IUSR` (anonymous authentication identity `IUSR`, which IIS 7.5+ uses by default, combined with FastCGI `impersonate=true`), PHP keeps IIS_IUSRS rights regardless of the pool setting and the hardening would achieve nothing. The preflight therefore reads the owner of the running `php-cgi.exe` and the site's anonymous identity. If either shows `IUSR`, apply with `-AnonymousUsesPool`, which sets the **Talimi site's** anonymous identity to the pool identity (`userName=""`). That is a Talimi-site-level setting; the other site's authentication settings are not touched. Rollback restores the recorded value. **This must be checked on the real server; I could not verify it.** `Setup-Server.ps1` currently grants `IUSR` read on `public`; leave it until the change is proven, then it may be dropped.
+
+### 8.3 Exact Talimi permissions needed afterwards
+The pool worker keeps `Users`, `Authenticated Users` and `Everyone` in its token, plus its own virtual account. Required (all already produced by `Setup-Server.ps1`, only the pool SID row matters):
+
+| Path | Pool identity needs | Source of the right |
+|---|---|---|
+| `C:\Talimi-Staging` (tree) | Read/Execute | `IIS AppPool\Talimi-Staging:(OI)(CI)RX` |
+| `php83\php-cgi.exe`, `php.ini`, `ext\` | Read/Execute | same |
+| `backend\public`, `public\web.config` | Read/Execute (IIS reads `web.config` as the pool identity) | same |
+| `backend\vendor`, `app`, `config`, `routes`, `resources` | Read only; **no write** | same |
+| `backend\.env` | Read | explicit `pool:R` |
+| `backend\storage` (logs, cache, sessions, uploads) | Modify | explicit `pool:(OI)(CI)M` |
+| `backend\bootstrap\cache` | Modify | explicit `pool:(OI)(CI)M` |
+| MySQL | none on disk; TCP only | credentials in `.env` |
+
+Not needed any more (Talimi no longer relies on IIS_IUSRS): rights on `C:\Windows\Temp` still come from `Users`. Two things inherited from IIS_IUSRS are worth a quick look in staging, not worth widening ACLs for: the IIS dynamic-compression cache under `C:\inetpub\temp` (if it cannot be written, IIS just serves uncompressed) and any PHP `sys_temp_dir`/`upload_tmp_dir` pointing at a folder that only IIS_IUSRS could write. Safest PHP setting: create `C:\Talimi-Staging\tmp` with pool Modify and set both PHP directives to it (a Talimi-only change in Talimi's `php.ini`). The preflight models these paths and fails closed if the pool lacks any.
+
+**Verified:** the script's model, run against a throw-away folder, reports access correctly. **Not verified:** any of the permissions on the real VPS, FastCGI/`impersonate` behaviour, the compression cache, `Talimi-Staging` health after the change.
+
+### 8.4 Commands (administrator on the VPS, Talimi only; nothing has been run)
+```powershell
+cd <repo>\deploy\windows
+# 1. Read-only preflight + dry run (changes nothing). Send one request to the API first so php-cgi.exe is running.
+.\Harden-TalimiPool.ps1
+# 2. Only if the preflight is all OK and the owner approved; add -AnonymousUsesPool if the preflight said so.
+.\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle            # [-AnonymousUsesPool]
+# 3. Prove the effect (read-only):
+.\Audit-Isolation.ps1 -OtherSitePaths 'C:\inetpub\wwwroot\NOA','C:\inetpub\wwwroot\NOA\web.config'
+node deploy/scripts/post-deploy-verify.mjs
+# Rollback (also automatic if the health check fails):
+.\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
+# Manual rollback without the script:
+& "$env:windir\system32\inetsrv\appcmd.exe" set apppool "Talimi-Staging" /processModel.manualGroupMembership:false
+# Backup of what was there: C:\Talimi-Admin\iis-backup\apppool-before.xml, anonymous-before.txt, pool-hardening-state.json
+```
+Expected audit after step 2: the web worker line changes from `READ+WRITE via IIS_IUSRS` to `READ via Users`; `svc-talimi-deploy` and `svc-talimi-worker` stay `READ via Users`.
+
+### 8.5 Remaining CPA exposure after this change (honest)
+* **Read:** every Talimi identity (web, deploy, worker) still holds `BUILTIN\Users`, which can read CPA's folder and `web.config` (connection strings, secrets). PHP code running in Talimi (RCE, traversal, a malicious dependency or commit, `artisan`, queue jobs) can read them. This change does **not** fix that, and no Talimi-side control does (`open_basedir` helps only against PHP-level bugs).
+* **Write:** after the change the Talimi pool and the two service accounts lose CPA **write** through IIS_IUSRS. Any process that still runs as a member of IIS_IUSRS (for example `IUSR`, other pools, anything the CPA owner or other tenants run) keeps it; that is the CPA host's own exposure and unchanged by Talimi.
+* **Not a GO condition:** the CPA-side correction (section 6.4) or a separate VM (6.5) is still required. This hardening is a risk reduction that can be done on Talimi's own authority.
+
+### 8.6 Constraints kept
+GitHub-hosted build plus server pull deployment is unchanged; no self-hosted runner is installed, none is needed; no CPA, Production, push, deploy, ACL change or service restart is performed by this preparation.
+
+### 8.7 Minimum implementation order
+1. Server admin runs the dry run and sends the output (also proves B10: `identityType`, `manualGroupMembership`, PHP owner, anonymous identity).
+2. Fix anything marked MISSING by running `Setup-Server.ps1` (dry run first) for the Talimi tree only.
+3. Choose a quiet window; run `-Apply -AcceptPoolRecycle` (+ `-AnonymousUsesPool` if required).
+4. Run the audit and `post-deploy-verify.mjs`; archive output with the CPA-risk decision.
+5. Continue with section 7 (CPA owner decision, GitHub plan, server setup, dry run).

@@ -1,0 +1,2 @@
+# Keep shell scripts LF so they run on the Linux GitHub runners and Git Bash, regardless of core.autocrlf
+*.sh text eol=lf

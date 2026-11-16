@@ -1,0 +1,138 @@
+name: Checks
+
+# Reusable validation gate. Runs on pull requests and is called by staging-deploy.yml.
+# Focused checks only: the full 472-test browser regression lives in full-regression.yml.
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit SHA to validate (defaults to the triggering commit)
+        type: string
+        default: ""
+    outputs:
+      migrations_changed:
+        description: "true when backend/database/migrations changed vs. the previous commit"
+        value: ${{ jobs.migrations.outputs.changed }}
+      migration_files:
+        description: Newline separated list of added/changed migration files
+        value: ${{ jobs.migrations.outputs.files }}
+      destructive_migrations:
+        description: "true when a changed migration contains drop/truncate/delete operations"
+        value: ${{ jobs.migrations.outputs.destructive }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || inputs.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend typecheck + build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: TypeScript
+        run: npx tsc --noEmit -p .
+      - name: Lint (informational, does not block)
+        run: npm run lint --silent
+        continue-on-error: true
+      - name: Production build (Vercel preset)
+        env:
+          NITRO_PRESET: vercel
+          VITE_API_BASE_URL: https://api-staging.talimi.co/api/v1
+        run: npm run build
+
+  backend:
+    name: Backend tests (PHPUnit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, sqlite3, gd, zip, intl, bcmath, fileinfo
+          coverage: none
+          tools: composer:v2
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: cp .env.example .env && php artisan key:generate --ansi
+      - name: PHPUnit (in-memory SQLite, no external providers)
+        run: php artisan test --compact
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+      - name: npm audit (production deps, fail on critical)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=critical
+      - name: composer audit (production deps, fail on any advisory)
+        working-directory: backend
+        run: composer audit --no-dev --locked
+      - name: Secret scan of tracked files (simple patterns)
+        run: |
+          if git grep -nIE '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,})' -- . ':!*.lock' ':!*package-lock.json'; then
+            echo "::error::Possible secret committed (see matches above)"; exit 1
+          fi
+
+  migrations:
+    name: Detect migration changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+      files: ${{ steps.detect.outputs.files }}
+      destructive: ${{ steps.lint.outputs.destructive }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: detect
+        run: bash deploy/scripts/detect-migrations.sh
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
+          HEAD_SHA: ${{ inputs.sha || github.sha }}
+      - name: Migration safety lint
+        id: lint
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
+          HEAD_SHA: ${{ inputs.sha || github.sha }}
+        run: bash deploy/scripts/lint-migrations.sh

@@ -1,0 +1,288 @@
+name: _Deploy staging (reusable)
+
+# Internal. Called by staging-deploy.yml and staging-rollback.yml. Order: backend -> frontend -> live verification.
+# Backend first because migrations are additive and the new API stays compatible with the old frontend;
+# if the backend fails nothing else is touched, so both sides stay on the same previous version.
+on:
+  workflow_call:
+    inputs:
+      sha: { type: string, required: true }
+      run_migrations: { type: boolean, required: true }
+      mode: { type: string, required: true } # deploy | rollback
+      components: { type: string, default: both } # both | backend | frontend
+      migration_files: { type: string, default: "" }
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_CLI_VERSION: "59.11.2"
+  EXPECTED_VERCEL_PROJECT: talimi-staging
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  # Fail-closed guard. Free private repos have no branch protection, required reviewers or guaranteed environment
+  # protection, so these checks (plus the server-side checks in Invoke-PullDeploy.ps1) are the gate.
+  guard:
+    name: Guard (repo, ref, event, actor)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.triggering_actor }}
+          ALLOWED: ${{ vars.DEPLOY_ALLOWED_ACTORS }}
+          HEAD_REPO: ${{ github.event.repository.full_name }}
+        run: |
+          [ "$REPO" = "eazisol/talimi-code" ] || { echo "::error::Unexpected repository $REPO"; exit 1; }
+          [ "$REF" = "refs/heads/staging" ] || { echo "::error::Deploys run only from refs/heads/staging (got $REF)"; exit 1; }
+          case "$EVENT" in push|workflow_dispatch) ;; *) echo "::error::Event $EVENT may not deploy"; exit 1 ;; esac
+          [ -n "$ALLOWED" ] || { echo "::error::Repository variable DEPLOY_ALLOWED_ACTORS is empty (comma separated GitHub logins). Failing closed."; exit 1; }
+          echo ",$ALLOWED," | tr -d ' ' | grep -qiF ",$ACTOR," || { echo "::error::$ACTOR is not in DEPLOY_ALLOWED_ACTORS"; exit 1; }
+          echo "Guard OK: $ACTOR via $EVENT on $REF"
+
+  # No workflow code runs on the Windows server. A GitHub-hosted runner builds the backend artifact and uploads it as a
+  # run artifact; the server's own fixed, admin-owned deployer (Invoke-PullDeploy.ps1) verifies the run's provenance, pulls
+  # the artifact and reports progress back as commit status "talimi/staging-backend". See docs/release/SERVER-SECURITY.md.
+  backend_release:
+    name: Build backend artifact
+    needs: guard
+    if: inputs.components == 'both' || inputs.components == 'backend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, gd, zip, intl, bcmath, fileinfo
+          coverage: none
+          tools: composer:v2
+      - name: Install production dependencies (scripts disabled; the server runs package:discover itself)
+        working-directory: backend
+        run: composer install --no-dev --prefer-dist --optimize-autoloader --no-scripts --no-interaction --no-progress
+      - name: Package + provenance record
+        working-directory: backend
+        env:
+          SHA: ${{ inputs.sha }}
+          MODE: ${{ inputs.mode == 'rollback' && 'rollback' || 'deploy' }}
+        run: |
+          zip -qr ../backend.zip . -x ".env" ".env.*" "storage/*" "bootstrap/cache/*" "tests/*" "node_modules/*" ".git/*" "public/web.config" "public/version.json" "database/*.sqlite"
+          cd ..
+          jq -nc --arg sha "$SHA" --arg sha256 "$(sha256sum backend.zip | cut -d' ' -f1)" --arg mode "$MODE"             --arg run "$GITHUB_RUN_ID" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg wf "$GITHUB_WORKFLOW_REF"             '{sha:$sha,sha256:$sha256,mode:$mode,run:$run,actor:$actor,workflow_ref:$wf}' > meta.json
+          cat meta.json
+      - name: Upload run artifact (the server downloads THIS, bound to this run id; not an editable release asset)
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-release
+          path: |
+            backend.zip
+            meta.json
+          retention-days: 3
+          if-no-files-found: error
+
+  backend:
+    name: Backend -> IIS (server pulls and reports)
+    needs: backend_release
+    if: ${{ !cancelled() && needs.backend_release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      previous_sha: ${{ steps.wait.outputs.previous }}
+    steps:
+      - id: wait
+        name: Wait for the server to report this run's result (commit status talimi/staging-backend)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          deadline=$((SECONDS+1800))
+          while [ $SECONDS -lt $deadline ]; do
+            st="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/statuses?per_page=30" --jq "[.[] | select(.context==\"talimi/staging-backend\" and (.description|startswith(\"run=$GITHUB_RUN_ID \")))][0] | [.state, .description] | @tsv" 2>/dev/null || true)"
+            state="${st%%$'	'*}"; desc="${st#*$'	'}"
+            case "$state" in
+              success) echo "previous=$(sed -n 's/.*prev=\([^ ]*\).*/\1/p' <<<"$desc")" >> "$GITHUB_OUTPUT"; echo "Server: $desc" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure|error) echo "::error::Server deploy failed: $desc"; exit 1 ;;
+              *) echo "waiting... ($state)"; sleep 15 ;;
+            esac
+          done
+          echo "::error::Timed out: the server did not pick up the release in 30 min. Is the Pull-Deploy task enabled?"; exit 1
+
+  frontend:
+    name: Frontend -> Vercel (talimi-staging)
+    needs: [guard, backend]
+    # runs when the backend succeeded or was intentionally skipped; never after a backend failure
+    if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && (inputs.components == 'both' || inputs.components == 'frontend') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      deployment_id: ${{ steps.deploy.outputs.id }}
+      deployment_url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install Vercel CLI (pinned)
+        run: npm install --global vercel@${VERCEL_CLI_VERSION}
+      - name: Guard - target must be the talimi-staging project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] || { echo "::error::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID secrets are not all set"; exit 1; }
+          name="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID" | jq -r .name)"
+          [ "$name" = "$EXPECTED_VERCEL_PROJECT" ] || { echo "::error::Project id resolves to '$name', refusing to deploy (expected $EXPECTED_VERCEL_PROJECT)"; exit 1; }
+          echo "Vercel project verified: $name"
+      - name: Stamp version.json (served at /version.json)
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          printf '{"sha":"%s","builtAt":"%s","environment":"staging"}\n' "$SHA" "$(date -u +%FT%TZ)" > frontend/public/version.json
+      - name: Pull project settings + env (Root Directory = frontend)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=production
+      - name: Build (vercel.json sets NITRO_PRESET=vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --prod
+      - id: deploy
+        name: Deploy the exact tested commit (auto-assigns staging.talimi.co)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          url="$(vercel deploy --prebuilt --prod --meta talimiSha="$SHA" --meta talimiRun="$GITHUB_RUN_ID")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          id="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v13/deployments/${url#https://}?teamId=$VERCEL_ORG_ID" | jq -r .id)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Verify deployment state, SHA and domain assignment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SHA: ${{ inputs.sha }}
+          DEPLOY_ID: ${{ steps.deploy.outputs.id }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for i in $(seq 1 30); do
+            d="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v13/deployments/$DEPLOY_ID?teamId=$VERCEL_ORG_ID")"
+            state="$(jq -r .readyState <<<"$d")"
+            [ "$state" = READY ] && break
+            if [ "$state" = ERROR ] || [ "$state" = CANCELED ]; then echo "::error::Vercel deployment $state"; exit 1; fi
+            sleep 10
+          done
+          [ "$state" = READY ] || { echo "::error::Vercel deployment not READY (state=$state)"; exit 1; }
+          [ "$(jq -r .meta.talimiSha <<<"$d")" = "$SHA" ] || { echo "::error::Deployment SHA metadata mismatch"; exit 1; }
+          jq -e '(.alias // []) | index("staging.talimi.co")' <<<"$d" >/dev/null || { echo "::error::staging.talimi.co is not assigned to this deployment"; exit 1; }
+          echo "Vercel $DEPLOY_URL READY, staging.talimi.co assigned" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Live verification
+    needs: [backend, frontend]
+    if: ${{ !cancelled() && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && (needs.frontend.result == 'success' || needs.frontend.result == 'skipped') && (needs.backend.result == 'success' || needs.frontend.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Smoke-test https://staging.talimi.co and https://api-staging.talimi.co
+        env:
+          EXPECT_SHA: ${{ inputs.sha }}
+          SKIP_BACKEND: ${{ needs.backend.result == 'skipped' && '1' || '0' }}
+          SKIP_FRONTEND: ${{ needs.frontend.result == 'skipped' && '1' || '0' }}
+          QA_EMAIL: ${{ secrets.QA_EMAIL }}
+          QA_PASSWORD: ${{ secrets.QA_PASSWORD }}
+        run: |
+          set -o pipefail
+          node deploy/scripts/post-deploy-verify.mjs | tee verify.log
+          { echo '## Live verification'; echo '```'; cat verify.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  finalize:
+    name: Release record + notification
+    needs: [guard, backend, frontend, verify]
+    if: ${{ always() && needs.guard.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+      - id: s
+        name: Compute overall status (no false success)
+        env:
+          BE: ${{ needs.backend.result }}
+          FE: ${{ needs.frontend.result }}
+          VF: ${{ needs.verify.result }}
+          PREV: ${{ needs.backend.outputs.previous_sha }}
+          FE_URL: ${{ needs.frontend.outputs.deployment_url }}
+          SHA: ${{ inputs.sha }}
+          COMPONENTS: ${{ inputs.components }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          if ok "$BE" && ok "$FE" && [ "$VF" = success ]; then status=SUCCESS
+          elif [ "$BE" = success ] && [ "$FE" != success ] && [ "$COMPONENTS" = both ]; then status="PARTIAL (VERSION MISMATCH): backend is on the new release, frontend is still on the previous one"
+          elif [ "$FE" = success ] && ! ok "$BE"; then status="PARTIAL (VERSION MISMATCH): frontend deployed but backend did not"
+          else status=FAILED; fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Staging ${{ inputs.mode }}: $status"
+            echo "| Item | Value |"; echo "|---|---|"
+            echo "| Commit | \`$SHA\` |"
+            echo "| Backend (IIS) | $BE (previous release: \`${PREV:-n/a}\`) |"
+            echo "| Frontend (Vercel) | $FE $FE_URL |"
+            echo "| Live verification | $VF |"
+            echo "| Run | $RUN_URL |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" = SUCCESS ] || { echo "::error::$status"; exit 1; }
+      - name: Tag successful release (immutable; used by rollback lookup)
+        if: success() && inputs.mode == 'deploy' && inputs.components == 'both'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          git config user.name "talimi-release-bot"; git config user.email "release-bot@users.noreply.github.com"
+          tag="staging-$(date -u +%Y%m%d-%H%M%S)-${SHA:0:7}"
+          git tag -a "$tag" "$SHA" -m "Staging release verified by run $GITHUB_RUN_ID"
+          git push origin "refs/tags/$tag"
+      - name: Failure issue (traceability for the project manager)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          STATUS: ${{ steps.s.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --title "Staging ${{ inputs.mode }} failed for ${SHA:0:7}" \
+            --body "$(printf 'Status: %s\nCommit: %s\nRun: %s\nSee docs/release/RELEASE.md, section "If a release fails".' "${STATUS:-FAILED}" "$SHA" "$RUN_URL")" || true
+      - name: Notify (optional webhook, Slack/Teams compatible)
+        if: always()
+        env:
+          HOOK: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+          SHA: ${{ inputs.sha }}
+          STATUS: ${{ steps.s.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$HOOK" ] || exit 0
+          msg="Talimi staging ${{ inputs.mode }}: ${STATUS:-FAILED} - ${SHA:0:7} - $RUN_URL"
+          jq -n --arg t "$msg" '{text:$t}' | curl -fsS -X POST -H 'Content-Type: application/json' -d @- "$HOOK" || true

@@ -1,0 +1,44 @@
+name: Production Deploy (NOT ACTIVE)
+
+# Architecture placeholder. Production is NOT configured: no Production domains, Vercel project, server, database or
+# credentials have been provided or verified, so nothing here can deploy. The only job fails closed.
+# To activate (see docs/release/RELEASE.md, "Production"): upgrade the plan (environments with required reviewers are unavailable for private repos on Free), create the `production` GitHub Environment with required
+# reviewers, add its own secrets, fill in the TODO jobs, then set repository variable PRODUCTION_ENABLED=true.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Release SHA that passed Staging QA (must carry a staging-* release tag)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talimi-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fail closed unless Production is explicitly enabled
+        env:
+          ENABLED: ${{ vars.PRODUCTION_ENABLED }}
+        run: |
+          [ "$ENABLED" = "true" ] || { echo "::error::Production deployment is not activated (PRODUCTION_ENABLED != true). Infrastructure is not yet specified."; exit 1; }
+      - name: SHA must be a verified staging release (promote exactly what was tested)
+        run: |
+          git fetch --tags -q
+          git tag --points-at "${{ inputs.sha }}" | grep -q '^staging-' || { echo "::error::${{ inputs.sha }} has no staging-* release tag"; exit 1; }
+      - name: Production must never share staging data
+        run: |
+          echo "TODO: assert PROD_DB_HOST != staging DB host, PROD domains != *.talimi.co staging domains"; exit 1
+
+  # TODO (after infrastructure is verified): backup-and-migration-check -> deploy-backend -> deploy-frontend ->
+  # production-smoke, each `environment: production` (required reviewers = approval audit trail).

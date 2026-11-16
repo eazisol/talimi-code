@@ -69,3 +69,4 @@ Thumbs.db
 
 # Vercel build output
 .vercel/
+frontend/public/version.json
