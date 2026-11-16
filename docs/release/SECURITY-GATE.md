@@ -162,7 +162,7 @@ Prepared script: `deploy/windows/Harden-TalimiPool.ps1` (parse-checked; **never 
 `appcmd set apppool` edits the Talimi `<add name="Talimi-Staging">` entry in IIS's `applicationHost.config`. Every other entry, including CPA's, is untouched. IIS writes that shared file, so run it in a quiet window and keep the exported XML.
 
 ### 8.2 Important catch: `IUSR` is a member of `IIS_IUSRS`
-`manualGroupMembership` only changes the **application-pool** token. If PHP is executed as `IUSR` (anonymous authentication identity `IUSR`, which IIS 7.5+ uses by default, combined with FastCGI `impersonate=true`), PHP keeps IIS_IUSRS rights regardless of the pool setting and the hardening would achieve nothing. The preflight therefore reads the owner of the running `php-cgi.exe` and the site's anonymous identity. If either shows `IUSR`, apply with `-AnonymousUsesPool`, which sets the **Talimi site's** anonymous identity to the pool identity (`userName=""`). That is a Talimi-site-level setting; the other site's authentication settings are not touched. Rollback restores the recorded value. **This must be checked on the real server; I could not verify it.** `Setup-Server.ps1` currently grants `IUSR` read on `public`; leave it until the change is proven, then it may be dropped.
+`manualGroupMembership` only changes the **application-pool** token. If PHP is executed as `IUSR` (anonymous authentication identity `IUSR`, which IIS 7.5+ uses by default, combined with FastCGI `impersonate=true`), PHP keeps IIS_IUSRS rights regardless of the pool setting and the hardening would achieve nothing. The preflight therefore reads the owner of the running `php-cgi.exe` and the site's anonymous identity. The real VPS dry run confirmed the site's anonymous identity is `IUSR`, so `-Apply` now sets the **Talimi site's** anonymous identity to the pool identity (`userName=""`) automatically (the `-AnonymousUsesPool` switch no longer exists). That is a Talimi-site-level setting; the other site's authentication settings are not touched. Rollback restores `IUSR`. See section 9. `Setup-Server.ps1` currently grants `IUSR` read on `public`; leave it until the change is proven, then it may be dropped.
 
 ### 8.3 Exact Talimi permissions needed afterwards
 The pool worker keeps `Users`, `Authenticated Users` and `Everyone` in its token, plus its own virtual account. Required (all already produced by `Setup-Server.ps1`, only the pool SID row matters):
@@ -187,8 +187,8 @@ Not needed any more (Talimi no longer relies on IIS_IUSRS): rights on `C:\Window
 cd <repo>\deploy\windows
 # 1. Read-only preflight + dry run (changes nothing). Send one request to the API first so php-cgi.exe is running.
 .\Harden-TalimiPool.ps1
-# 2. Only if the preflight is all OK and the owner approved; add -AnonymousUsesPool if the preflight said so.
-.\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle            # [-AnonymousUsesPool]
+# 2. Only if the preflight passed (exit 0) and the owner approved. Also switches the site's anonymous identity IUSR -> pool identity.
+.\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle
 # 3. Prove the effect (read-only):
 .\Audit-Isolation.ps1 -OtherSitePaths 'C:\inetpub\wwwroot\NOA','C:\inetpub\wwwroot\NOA\web.config'
 node deploy/scripts/post-deploy-verify.mjs
@@ -211,6 +211,64 @@ GitHub-hosted build plus server pull deployment is unchanged; no self-hosted run
 ### 8.7 Minimum implementation order
 1. Server admin runs the dry run and sends the output (also proves B10: `identityType`, `manualGroupMembership`, PHP owner, anonymous identity).
 2. Fix anything marked MISSING by running `Setup-Server.ps1` (dry run first) for the Talimi tree only.
-3. Choose a quiet window; run `-Apply -AcceptPoolRecycle` (+ `-AnonymousUsesPool` if required).
+3. Choose a quiet window; run `-Apply -AcceptPoolRecycle` (only after `Setup-Server.ps1 -Apply` has been approved and the preflight passes; see section 9).
 4. Run the audit and `post-deploy-verify.mjs`; archive output with the CPA-risk decision.
 5. Continue with section 7 (CPA owner decision, GitHub plan, server setup, dry run).
+
+## 9. Real VPS dry-run findings and preflight corrections (supersedes section 8 where it differs)
+
+### 9.1 What the Windows dry run showed (reported by the server admin; no server change was applied)
+| Finding | Meaning |
+|---|---|
+| `Talimi-Staging`: ApplicationPoolIdentity, `manualGroupMembership=false` | IIS adds `IIS_IUSRS` to the worker token today, so the pool inherits CPA's `IIS_IUSRS` Full control (sections 6, 8) |
+| Anonymous authentication identity = `IUSR` | `IUSR` is itself a member of `IIS_IUSRS`: the pool setting alone would not have helped (section 8.2) |
+| Only `Talimi-Staging` uses the pool | Scope guard satisfied |
+| Required Laravel read/write directories OK | `storage` and `bootstrap\cache` are writable by the pool, so Laravel works today |
+| **`backend\app`: WRITE!** | **The Talimi pool identity can modify application code. This is a security defect in the current server ACLs, not only a CPA question.** The dry-run output did not name the granting principal. The earlier ACL inspection (Users inherit create-folder rights on the Talimi tree) and the missing removal of `IIS_IUSRS`/pool Modify grants are the likely sources; the corrected preflight now prints exactly which ACE grants it |
+
+### 9.2 Fixes made in the scripts
+* `Harden-TalimiPool.ps1`: helper `Ac` renamed to **`Invoke-TalimiAppCmd`** everywhere (`Ac` is the built-in alias of `Add-Content`, and aliases beat functions, so the old calls wrote text to files instead of running `appcmd`). A scan of all ten scripts found no other function that collides with an alias or cmdlet (`Run` in `Deploy-Backend.ps1` only shadows an external `run.cmd`, which functions override).
+* **Fail-closed code-write check** (preflight, also in dry run, exit code 3; `-Apply` refuses): for today's worker token (including `IIS_IUSRS`) and for the token after the change, the pool must not be able to write, create, delete, change permissions or take ownership of: `C:\Talimi-Staging`, `php83` (`php.ini`, `php-cgi.exe`, `ext`), `source`, `backend`, `artisan`, `composer.json/lock`, `.env`, `public\index.php`, `public\web.config`, `bootstrap\app.php`, `vendor`, and recursively every directory under `app`, `config`, `database`, `routes`, `resources`, `public`, `bootstrap` (except `bootstrap\cache`). It also fails if the pool identity, `Users` or `Everyone` **own** those objects (an owner can rewrite the ACL). Each problem prints the principal and right responsible.
+* Required-access check: the pool must have Read everywhere above and Read+Write on `storage` and `bootstrap\cache`; a missing writable directory is a failure.
+* **Anonymous identity**: if the site identity is `IUSR`, `-Apply` sets it to the pool identity; a custom account is refused (its password cannot be restored). After the change the script validates: `/up`, `/api/v1/plans`, a static file (`robots.txt` if present) and that `php-cgi.exe` runs as `IIS APPPOOL\Talimi-Staging` (not `IUSR`); any failure triggers the automatic revert.
+* **State handling**: the original values are saved to `C:\Talimi-Admin\iis-backup\pool-hardening-state.json` before any change; an interrupted earlier run keeps its original values; older state files are archived, never overwritten. `-Site` and `-Pool` accept only `Talimi-Staging`.
+* `-SelfTest`: offline test of the permission model with synthetic ACLs (no ACL on the machine is read or changed, no IIS needed): 12/12 pass, including Users create-folder, Modify, Deny, ownership and the IIS_IUSRS today/after difference.
+* `Setup-Server.ps1`: (a) removes `IIS_IUSRS` and `IUSR` from the Talimi tree in addition to Users/Authenticated Users/Everyone (`IUSR` read on `public` is re-granted afterwards, read only); (b) sets the owner of the Talimi tree to `Administrators`; (c) **fixed a dry-run defect**: one statement wrote `allowed-actors.txt` outside the `-Apply` guard, so a dry run could fail or write a file; (d) `Harden-TalimiPool.ps1` reports a dry run that changes nothing.
+
+### 9.3 Exact Talimi-only NTFS permissions (what `Setup-Server.ps1 -Apply` produces)
+| Principal | Where | Right | Why |
+|---|---|---|---|
+| `IIS AppPool\Talimi-Staging` | `C:\Talimi-Staging` (tree, `grant:r` replaces any earlier explicit grant such as Modify) | **Read/Execute** | run PHP, read code, IIS reads `web.config` |
+| same | `backend\storage`, `backend\bootstrap\cache` | **Modify** | logs, cache, sessions, uploads, framework cache |
+| same | `backend\.env` | Read | secrets; no write |
+| same | `backend\app`, `config`, `routes`, `database`, `resources`, `vendor`, `public`, `php83` | **no write** (Read/Execute only) | pool must never change code |
+| `svc-talimi-worker` | tree RX; `storage`, `bootstrap\cache`, `logs` Modify | | queue worker |
+| `svc-talimi-deploy` | `backend` Modify (replaces code), `releases`, `deploy-logs`, `logs`, `backups` | | only the deployer changes code; `web.config` has an explicit deny-write for it |
+| `SYSTEM`, `Administrators` | tree Full; owner of the tree = Administrators | | |
+| `IUSR` | `backend\public` Read/Execute only | | harmless once anonymous = pool identity; can be dropped after validation |
+| `Users`, `Authenticated Users`, `Everyone`, `IIS_IUSRS` | **removed from the Talimi tree** | | |
+`Audit-Isolation.ps1` and the preflight re-check this model after the change. Nothing here touches CPA.
+
+### 9.4 Required server commands, in this order (administrator; each needs separate approval; none was run)
+```powershell
+cd <repo>\deploy\windows
+.\Harden-TalimiPool.ps1 -SelfTest                  # offline, safe
+.\Harden-TalimiPool.ps1                            # preflight: expected to FAIL (exit 3) today because of backend\app WRITE; it prints who grants it
+.\Setup-Server.ps1                                 # dry run: review the icacls list (Talimi paths only)
+.\Setup-Server.ps1 -Apply                          # ONLY after approval: fixes the Talimi ACLs, saves the old ACLs first
+.\Audit-Isolation.ps1                              # read-only confirmation
+.\Harden-TalimiPool.ps1                            # preflight must now pass (exit 0)
+.\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle  # ONLY after approval: manualGroupMembership=true + anonymous = pool identity
+# Rollback of the IIS part:  .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
+# Rollback of the ACLs:      icacls C:\Talimi-Staging /restore C:\Talimi-Admin\acl-backup\<file>.acl
+```
+Caveat for the ACL step: `Setup-Server.ps1 -Apply` removes `IIS_IUSRS`/`IUSR` from the Talimi tree and replaces the pool's explicit grants. It has not been run on the VPS; take the `icacls /save` backup (done by the script) and run it in a quiet window.
+
+### 9.5 Validation and rollback summary
+* Before: preflight (read-only, fail closed). During: state file written first, `appcmd` calls named for Talimi only. After: health, static file, PHP owner. Failure at any point: automatic revert of `manualGroupMembership` and the anonymous identity; file ACLs are restored from the `icacls /save` backup by an administrator.
+* The IIS change recycles only the Talimi pool and edits only Talimi's entries in `applicationHost.config`.
+
+### 9.6 Remaining risks (unchanged by this work)
+* **Users-read exposure of CPA remains.** Every Talimi identity (pool, deploy, worker) still holds `BUILTIN\Users`, which can read CPA's folder and `web.config`. PHP code running in Talimi can read them. **Full CPA isolation is NOT achieved.** The CPA-side ACL correction (6.4) or a separate VM (6.5) is still required.
+* Write access to CPA through `IIS_IUSRS` is removed for the Talimi pool and `IUSR`-as-PHP only after the hardening is applied and validated on the VPS; any other `IIS_IUSRS` member (other pools) keeps it. That is CPA's own exposure.
+* Nothing in this section has run on the VPS beyond the admin's dry run; the model is verified offline only. GitHub Free risks (sections 1-2) are separate and unchanged. Verdict remains NO-GO.

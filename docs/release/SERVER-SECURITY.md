@@ -53,7 +53,7 @@ Setup-Server.ps1 refuses any ACL target outside `C:\Talimi-Staging` and `C:\Tali
 |---|---|---|
 | `C:\Talimi-Staging` (inheritance off) | SYSTEM, Administrators | Full |
 | | `IIS AppPool\Talimi-Staging`, svc-talimi-deploy, svc-talimi-worker | Read+Execute |
-| | **Users, Authenticated Users, Everyone** | **removed** (fixes inherited create-folder rights on `.git`, `tools`, `php83`, `git`) |
+| | **Users, Authenticated Users, Everyone, IIS_IUSRS, IUSR** | **removed** (fixes inherited create-folder rights on `.git`, `tools`, `php83`, `git`, and any write on application code; `IUSR` gets Read/Execute on `public` only). Owner of the tree = Administrators. The pool never has write on code, only on `storage` and `bootstrap\cache` (see SECURITY-GATE.md section 9) |
 | `backend\storage`, `backend\bootstrap\cache` | pool, deploy, worker | Modify |
 | `backend` (code) | deploy | Modify (pool and worker cannot change code) |
 | `backend\.env` (inheritance off) | SYSTEM, Administrators Full; pool, deploy, worker **Read** | nobody else |

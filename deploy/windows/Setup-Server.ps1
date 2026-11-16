@@ -49,16 +49,16 @@ if ($Apply) {
 } else { Write-Host "[00] New-LocalUser $DeployUser, svc-talimi-worker (standard users, random 40-char passwords, shown once)" -ForegroundColor Cyan }
 
 if ($Apply) { New-Item -ItemType Directory -Force -Path "$Root\releases", "$Root\backups", "$Root\deploy-logs", "$Root\logs", "$Admin\secrets", "$Admin\acl-backup" | Out-Null }
-  if (-not (Test-Path "$Admin\allowed-actors.txt")) { Set-Content "$Admin\allowed-actors.txt" "# GitHub logins allowed to trigger staging backend deploys (one per line, admin-edited only)" -Encoding ascii }
 
 # 1. Safety net: save current ACLs
 Step 'Save current ACLs of the Talimi tree (undo: icacls C:\Talimi-Staging /restore <file>)' icacls.exe @($Root, '/save', "$Admin\acl-backup\talimi-staging-$(Get-Date -Format yyyyMMdd-HHmmss).acl", '/T', '/C')
 
 # 2. Close the broad inheritance: no Users / Authenticated Users / Everyone anywhere under the Talimi root
 Step 'Stop inheriting from C:\ (keep copies of current entries first)' icacls.exe @($Root, '/inheritance:d')
-foreach ($grp in 'BUILTIN\Users', 'NT AUTHORITY\Authenticated Users', 'Everyone') {
+foreach ($grp in 'BUILTIN\Users', 'NT AUTHORITY\Authenticated Users', 'Everyone', 'BUILTIN\IIS_IUSRS', 'NT AUTHORITY\IUSR') {
   Step "Remove $grp from the Talimi tree (read, create, write, everything)" icacls.exe @($Root, '/remove:g', $grp, '/T', '/C')
 }
+Step 'Owner of the Talimi tree = Administrators (an owner can rewrite ACLs, so neither the pool nor Users may own application code)' icacls.exe @($Root, '/setowner', 'BUILTIN\Administrators', '/T', '/C')
 Step 'Base rights: SYSTEM+Administrators full; IIS pool, deploy and worker accounts read/execute only' icacls.exe @($Root, '/grant:r',
   'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${pool}:(OI)(CI)RX", "${DeployUser}:(OI)(CI)RX", 'svc-talimi-worker:(OI)(CI)RX')
 # tools, php83, git, runner folders: nobody but Administrators can write (already true after the above)
