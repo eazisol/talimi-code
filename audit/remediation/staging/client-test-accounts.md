@@ -1,0 +1,97 @@
+# Client testing accounts on staging (runbook, no secrets)
+
+Written for: the owner/ops person who will run this on the Windows staging VPS and hand the logins to the client.
+
+Status on 2026-11-16: **the command and the verification script are ready and tested locally. The accounts do NOT exist on staging yet**, because nobody has run the command on the VPS. Nothing here has been verified on the real staging server.
+
+| Account | Role | What it gets |
+|---|---|---|
+| `student@talimi.co` | student | verified e-mail, active, country Israel, language English, free plan |
+| `mentor@talimi.co` | provider | provider plan on, profile **approved and listed**, Sunday-Thursday 09:00-17:00 (60 min slots, Asia/Jerusalem), chat $5 and Zoom $10 placeholder prices |
+| `admin@talimi.co` | admin | role `admin` (the app has no finer admin permissions: the admin middleware checks the role) |
+
+## 1. What the command does (`php artisan talimi:create-test-accounts`)
+- Refuses to run unless `--staging-host` equals the host of `APP_URL` and that host is local or contains `staging`. The production hosts (`talimi.co`, `www.`, `api.`, `beta.`, `app.`) are always refused.
+- Looks at all three e-mails first and prints a plan. An existing account is **never changed** (no password reset, no role change, no profile change).
+  - `CONFLICT`: the e-mail belongs to a user with a different role. **Nothing at all is created** while any conflict exists (exit code 1), with or without `--skip-existing`.
+  - `EXISTS`: the e-mail already is a user with the right role (for example the seeded `admin@talimi.co`). The report gives its id, status and creation date and says that no password will be issued. If other accounts are still missing, **nothing is created** (exit code 2) unless you pass `--skip-existing`, which creates only the missing ones and still leaves the existing ones to the owner (exit code 2).
+  - All three already exist: "nothing to do" (exit code 0).
+- Generates a separate random 20-character password per new account (lower, upper, digit, symbol). Passwords are printed **once** to the console, stored only as hashes, never written to a file or the log. Passwords are not in the repository and are not in this document.
+- `--dry-run` prints the same plan plus exactly what a real run would do (create, refuse, or nothing to do) and the same exit code, creates nothing and prints no password. Run it first: it shows every existing-account conflict before any account is created.
+- `--only=student,mentor,admin` limits the roles. Exit codes: 0 done or nothing to do, 1 refused or role conflict, 2 existing accounts need an owner decision.
+
+## 2. Before you run it
+1. The command is new code. It must be on the VPS first (normal deploy of the `staging` branch, or copy `backend/app/Console/Commands/CreateTestAccounts.php`). It is currently uncommitted in the working tree, so committing and deploying needs the owner's approval. The command uses only the old tables (`users`, `mentor_profiles`, `mentor_availability`), so no migration is needed for it.
+2. Check that `APP_URL` in the staging `.env` is the staging API host (prints only that line):
+   `Select-String -Path C:\Talimi-Staging\source\backend\.env -Pattern '^APP_URL='`
+3. **Known conflict to expect:** `database/seeders/AdminSeeder.php` creates `admin@talimi.co` by default (`ADMIN_SEED_EMAIL`). If the staging admin was seeded, the dry run reports `EXISTS: admin@talimi.co is already registered with role admin (id ..., status ..., created ...)` and says that no password will be issued. The command will not create, overwrite or reset that account. The owner then decides: use that admin's existing password (the `ADMIN_SEED_PASSWORD` the server was set up with), or choose another admin address (that needs a small change to the command and is not done automatically). Until then run with `--skip-existing` to create only the student and provider.
+4. Notification e-mails: these addresses are on the real `talimi.co` domain. If staging has working mail or CRM e-mail, booking and message notifications for these accounts will be delivered to those mailboxes. Confirm that is acceptable.
+
+## 3. Commands to run on the Windows VPS (interactive console, as the deploy user)
+```powershell
+cd C:\Talimi-Staging\source\backend
+
+# 1) preview: lists every existing account / conflict, creates nothing, prints no password
+& C:\Talimi-Staging\php83\php.exe artisan talimi:create-test-accounts --staging-host=api-staging.talimi.co --dry-run
+
+# 2a) all three are missing: create them (passwords appear once on screen)
+& C:\Talimi-Staging\php83\php.exe artisan talimi:create-test-accounts --staging-host=api-staging.talimi.co
+
+# 2b) some already exist (for example the seeded admin): create only the missing ones
+& C:\Talimi-Staging\php83\php.exe artisan talimi:create-test-accounts --staging-host=api-staging.talimi.co --skip-existing
+
+# 3) after copying the passwords into the password manager
+Clear-Host
+```
+Run it in an interactive window only (not as a scheduled task, not with output redirected to a file, and with PowerShell transcription off), so the passwords never reach a log. The command does not change server permissions, services or CI/CD.
+
+## 4. Delivering the passwords privately
+- Copy each password straight into a password manager item (for example a shared vault item in Bitwarden or 1Password) and share that item with the client. Alternatively use a view-once, expiring secret link, one link per password.
+- Send the usernames and the link or vault invitation through different channels than the passwords. Never e-mail or chat the passwords in plain text, never put them in a ticket, the repository, or this progress file.
+- They are temporary: ask the client to change them after the first login (Profile, change password), and suspend or remove the three accounts when testing ends (admin Users page, or the owner removes the rows).
+
+## 5. Verify on real staging (after the command has run)
+The script logs in, reads, and logs out (deleting its tokens). It creates no data. Passwords come from the environment only and are not printed.
+```powershell
+cd <repo root>
+function Get-Plain($label) { $s = Read-Host $label -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)) }
+$env:VERIFY_API_URL = 'https://api-staging.talimi.co/api/v1'
+$env:VERIFY_WEB_URL = 'https://staging.talimi.co'
+$env:TEST_STUDENT_PASSWORD = Get-Plain 'student password'
+$env:TEST_MENTOR_PASSWORD  = Get-Plain 'mentor password'
+$env:TEST_ADMIN_PASSWORD   = Get-Plain 'admin password'
+# if the admin already existed and its password is not one of the new ones: $env:VERIFY_ROLES = 'student,mentor'
+node e2e\smoke\verify-test-accounts.mjs
+Remove-Item Env:TEST_STUDENT_PASSWORD, Env:TEST_MENTOR_PASSWORD, Env:TEST_ADMIN_PASSWORD
+```
+It checks: each login and role; student dashboard data; provider profile approved and listed, earnings and sessions, listed publicly; admin stats, users and provider queue; that students and providers are refused the admin API and students are refused the provider API; and that the web app shell answers. The role-based redirect to `/dashboard`, `/mentor` or `/admin` happens in the browser and is covered by the local unit test of `postLoginRoute`; checking it on the real site needs a browser login with the real passwords.
+
+## 6. What was verified (2026-11-16)
+| Check | Result | Evidence |
+|---|---|---|
+| Command rules: refuses without confirmation, on a mismatched, production or non-staging host; dry run lists every existing account and conflict before anything is created (exit 2 for an existing admin, exit 1 for a role conflict); nothing is created on a conflict or when some accounts exist unless `--skip-existing`; an existing admin keeps its hash, name and role; creates 3 roles with distinct strong hashed passwords; provider approved, listed, plan active, 5 availability rules; logins; role permissions (admin 200, others 403); idempotent re-run; `--only` | PASS | `php artisan test --filter CreateTestAccountsTest` 8/8 (109 assertions, in-memory DB) |
+| Full flow on a scratch copy of the local database with a local API: create, then log in as each account and run the verification script | PASS 20/20 checks | Local API on 127.0.0.1 with a disposable copy of the DB; the copy already contained a seeded `admin@talimi.co`, which the command correctly left untouched; the admin was then created in the scratch copy to verify its checks. Passwords were never displayed, and the scratch files and server were removed |
+| Original local database | unchanged | hash `73921c45a05bb25a` before and after |
+| **Real staging: accounts created** | **NOT DONE** | needs the VPS run in section 3 |
+| **Real staging: login, dashboards, permissions** | **NOT VERIFIED** | needs the accounts and the passwords (section 5) |
+
+## 7. What the client can test, and what cannot be tested yet
+"Ready" means complete in the tracker and verified in the repository's tests on a local or disposable setup. It has **not** been verified on the real staging site with these accounts.
+
+**Ready to test (no external service needed):**
+- Student: sign up and log in, onboarding, profile, dashboard, courses, books upload and signed download, flashcards and spaced repetition, glossary (manual), study streak and weekly goal, forum, calendar page (manual events), provider directory and profiles, booking a session, reviews, internal chat, issue reporting, search, EN/AR/HE and RTL, share links.
+- Provider: dashboard with real figures, availability, prices, accepting or declining requests, completing sessions, reviews, students, chat and sharing a meeting link in chat (G1), earnings This month and Pending.
+- Admin: users (suspend/activate), student verification queue, provider approval queue, reviews and feedback screens, issue-report triage, forum moderation, blog, colleges and majors, processing queue view.
+
+**Needs a live service that may not be configured on staging (ask before testing):**
+- AI summaries, Ask AI, question generation, glossary AI, assistant free-text answers, audio/video processing: need a Gemini or OpenAI key, a running queue worker and a spend approval.
+- Google sign-in, Google Calendar sync and Google Drive: need the Google Cloud staging project.
+- Password-reset e-mail and notification e-mails: need a real mail transport and the rotated CRM key.
+- Live realtime chat via Reverb (the app falls back to polling).
+- Video-to-MP3 in the browser needs internet access to load its converter.
+
+**Not built, excluded or waiting for client decisions (do not expect these to work):**
+- Payments, checkout, paid plans, paid consultation offers, commission and ILS: excluded or not approved. The pricing page still lists prices and checkout returns an error.
+- Earnings balance and lifetime are hidden; Withdraw and Export are disabled.
+- Two-way ratings (provider rating students), private anonymous feedback to admins, the AI personal assistant (deadlines, reminders, wellbeing, provider recommendations), WhatsApp summaries (the page shows static sample data), Drive import, account deletion (it only suspends), tables in summaries.
+- The provider onboarding wizard no longer asks for a transcript, CV or phone OTP (owner decision); the certificate is required.
