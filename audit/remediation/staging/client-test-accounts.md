@@ -24,7 +24,7 @@ Status on 2026-11-16: **the command and the verification script are ready and te
 1. The command is new code. It must be on the VPS first (normal deploy of the `staging` branch, or copy `backend/app/Console/Commands/CreateTestAccounts.php`). It is currently uncommitted in the working tree, so committing and deploying needs the owner's approval. The command uses only the old tables (`users`, `mentor_profiles`, `mentor_availability`), so no migration is needed for it.
 2. Check that `APP_URL` in the staging `.env` is the staging API host (prints only that line):
    `Select-String -Path C:\Talimi-Staging\source\backend\.env -Pattern '^APP_URL='`
-3. **Known conflict to expect:** `database/seeders/AdminSeeder.php` creates `admin@talimi.co` by default (`ADMIN_SEED_EMAIL`). If the staging admin was seeded, the dry run reports `EXISTS: admin@talimi.co is already registered with role admin (id ..., status ..., created ...)` and says that no password will be issued. The command will not create, overwrite or reset that account. The owner then decides: use that admin's existing password (the `ADMIN_SEED_PASSWORD` the server was set up with), or choose another admin address (that needs a small change to the command and is not done automatically). Until then run with `--skip-existing` to create only the student and provider.
+3. **Known conflict to expect:** `database/seeders/AdminSeeder.php` creates `admin@talimi.co` by default (`ADMIN_SEED_EMAIL`). If the staging admin was seeded, the dry run reports `EXISTS: admin@talimi.co is already registered with role admin (id ..., status ..., created ...)` and says that no password will be issued. The command will not create, overwrite or reset that account. The owner then decides: use that admin's existing password (the `ADMIN_SEED_PASSWORD` the server was set up with), or choose another admin address (that needs a small change to the command and is not done automatically). Until then run with `--skip-existing` to create only the student and provider. **The real staging dry run (2026-11-16) found that `admin@talimi.co` belongs to an existing Mentor with id 4**: see section 8 for the approved-by-the-owner way to free that address without deleting anything.
 4. Notification e-mails: these addresses are on the real `talimi.co` domain. If staging has working mail or CRM e-mail, booking and message notifications for these accounts will be delivered to those mailboxes. Confirm that is acceptable.
 
 ## 3. Commands to run on the Windows VPS (interactive console, as the deploy user)
@@ -95,3 +95,59 @@ It checks: each login and role; student dashboard data; provider profile approve
 - Earnings balance and lifetime are hidden; Withdraw and Export are disabled.
 - Two-way ratings (provider rating students), private anonymous feedback to admins, the AI personal assistant (deadlines, reminders, wellbeing, provider recommendations), WhatsApp summaries (the page shows static sample data), Drive import, account deletion (it only suspends), tables in summaries.
 - The provider onboarding wizard no longer asks for a transcript, CV or phone OTP (owner decision); the certificate is required.
+
+## 8. `admin@talimi.co` belongs to existing Mentor ID 4: freeing the address (owner approval required)
+
+Situation reported by the real staging dry run: `student@talimi.co` and `mentor@talimi.co` are free; `admin@talimi.co` is the e-mail of an existing Mentor, id 4. The client needs three completely new accounts, so that address must move to the old account without deleting it or anything related to it.
+
+### 8.1 The command: `php artisan talimi:release-account-email`
+- Staging only (same host guard as the account command).
+- **Reports by default.** It changes nothing unless `--apply` is given, and `--apply` also needs `--confirm-disposable` and the owner's exact approval phrase, which the report prints for that account and host.
+- The account must match `--user-id`, `--expect-email` and `--expect-role` exactly. Accounts with role `admin` are never moved.
+- It refuses automatically when the account shows real use: any order, any completed session, any review. Code cannot prove that an account is a throw-away test account, so it also prints the account details and counts of related data (sessions, chats, posts, files, tokens ...) for the owner to judge. **Nothing is moved until the owner has read that report and typed the approval phrase.**
+- It changes only `users.email`, to `archived-user-<id>-<hex of the original address>@archive.invalid` (the `.invalid` domain can never receive mail). The account is not deleted, suspended, renamed or re-roled; its password, profile, availability, sessions, chats and every other record are untouched. Because the original address is encoded in the new one, the rollback needs only the account id.
+- Side effects to know: e-mails for that old account (notifications) go to the unreachable archive address; existing login tokens of that account keep working; the account can no longer log in with the old address (it logs in with the archive address and its old password).
+
+### 8.2 Exact VPS commands (interactive console, deploy user; nothing here is run automatically)
+```powershell
+cd C:\Talimi-Staging\source\backend
+$php = 'C:\Talimi-Staging\php83\php.exe'
+
+# 1) Inspect Mentor ID 4: read only. Read the account details and the counts of related data.
+& $php artisan talimi:release-account-email --staging-host=api-staging.talimi.co --user-id=4 --expect-email=admin@talimi.co --expect-role=mentor
+#    It prints the plan, the approval phrase, the exact --apply command and the exact rollback command.
+#    Exit code 1 means REFUSED (real-use evidence, wrong account, ...): stop and tell the engineer.
+
+# 2) Only after the owner has approved: free the address (copy the --apply line printed in step 1).
+& $php artisan talimi:release-account-email --staging-host=api-staging.talimi.co --user-id=4 --expect-email=admin@talimi.co --expect-role=mentor --confirm-disposable --apply --approval="I APPROVE RELEASING admin@talimi.co FROM USER 4 ON api-staging.talimi.co"
+
+# 3) Check the three addresses are free, then create all three new accounts (passwords appear once)
+& $php artisan talimi:create-test-accounts --staging-host=api-staging.talimi.co --dry-run
+& $php artisan talimi:create-test-accounts --staging-host=api-staging.talimi.co
+Clear-Host
+```
+Then copy the passwords into a password manager (section 4) and run the verification script (section 5) from a machine that can reach staging.
+
+### 8.3 Rollback
+The old account's address can come back only if the new account is not holding it, because an e-mail is unique. The restore command therefore refuses while another account has the address and never touches that account by itself.
+```powershell
+# a) Report only: shows who holds admin@talimi.co now
+& $php artisan talimi:release-account-email --staging-host=api-staging.talimi.co --user-id=4 --restore --restore-email=admin@talimi.co
+
+# b) If the NEW admin holds it: the owner decides what to do with the new account. One reversible way is to give it a different address
+#    (check first that the id is the NEW admin's, not 4):
+& $php artisan tinker --execute="echo App\Models\User::where('email','admin@talimi.co')->first(['id','role'])"
+& $php artisan tinker --execute="App\Models\User::where('email','admin@talimi.co')->where('id','!=',4)->update(['email'=>'new-admin-archived@archive.invalid']);"
+
+# c) Restore Mentor ID 4's original address (exact approval phrase is printed by step a)
+& $php artisan talimi:release-account-email --staging-host=api-staging.talimi.co --user-id=4 --restore --restore-email=admin@talimi.co --apply --approval="I APPROVE RESTORING admin@talimi.co TO USER 4 ON api-staging.talimi.co"
+```
+Restoring never deletes the new accounts; whether to keep, suspend or remove them is a separate owner decision.
+
+### 8.4 Verification status (2026-11-16)
+| Check | Result | Evidence |
+|---|---|---|
+| Release and restore rules: staging-only; report by default; exact account match; admin never moved; refuses on completed session or order; apply needs the confirmation flag and the exact phrase; only the e-mail changes, all other fields, profile, availability, chats and the password stay; all three new accounts can be created afterwards; restore refused while the address is taken, works once free, only for a matching archive address | PASS | `php artisan test --filter "ReleaseAccountEmailTest|CreateTestAccountsTest"` 17/17 (182 assertions, in-memory DB) |
+| Report format on a scratch copy of the local database (an admin row set to a mentor role to mimic staging) | PASS, nothing changed | original DB hash unchanged (`73921c45a05bb25a`) |
+| **Inspection of the real Mentor ID 4** | **NOT DONE** | needs the VPS (step 1); no server access from this workstation |
+| **Real staging: release, creation of the three accounts, login, permissions and dashboards** | **NOT DONE** | needs the owner's approval and the VPS run; then the verification script |

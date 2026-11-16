@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\RequiresStagingHost;
 use App\Models\MentorAvailability;
 use App\Models\MentorProfile;
 use App\Models\User;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateTestAccounts extends Command
 {
+    use RequiresStagingHost;
+
     protected $signature = 'talimi:create-test-accounts
         {--staging-host= : Host of APP_URL, repeated to confirm this is the staging server (e.g. api-staging.talimi.co)}
         {--only= : Comma-separated roles to handle: student,mentor,admin (default all three)}
@@ -41,13 +44,9 @@ class CreateTestAccounts extends Command
         'admin' => ['email' => 'admin@talimi.co', 'name' => 'Client Test Admin'],
     ];
 
-    /** Production hosts that must never be used, even if they happen to contain "staging". */
-    private const PRODUCTION_HOSTS = ['talimi.co', 'www.talimi.co', 'api.talimi.co', 'beta.talimi.co', 'app.talimi.co'];
-
     public function handle(): int
     {
-        $host = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
-        if (! $this->hostIsAllowed($host)) {
+        if (! $this->stagingHostIsConfirmed()) {
             return self::FAILURE;
         }
 
@@ -148,35 +147,6 @@ class CreateTestAccounts extends Command
             'exists' => 'EXISTS with the same role: left untouched, no password issued',
             default => "CONFLICT: exists with role '{$p['existing']->role}': left untouched",
         };
-    }
-
-    private function hostIsAllowed(string $host): bool
-    {
-        $confirmed = strtolower(trim((string) $this->option('staging-host')));
-
-        if ($confirmed === '') {
-            $this->error('Refusing to run: pass --staging-host=<host of APP_URL> to confirm this is the staging server.');
-
-            return false;
-        }
-        if ($host === '' || $confirmed !== $host) {
-            $this->error("Refusing to run: --staging-host '{$confirmed}' does not match the host of APP_URL ('{$host}').");
-
-            return false;
-        }
-        if (in_array($host, self::PRODUCTION_HOSTS, true)) {
-            $this->error("Refusing to run: '{$host}' is a production host.");
-
-            return false;
-        }
-        $isLocal = in_array($host, ['localhost', '127.0.0.1'], true);
-        if (! $isLocal && ! str_contains($host, 'staging')) {
-            $this->error("Refusing to run: '{$host}' is not a staging host (its name must contain 'staging').");
-
-            return false;
-        }
-
-        return true;
     }
 
     /** @param array{email: string, name: string} $spec */
