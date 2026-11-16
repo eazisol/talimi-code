@@ -118,6 +118,12 @@ export const sessionsApi = {
     extra: { reason?: string; meeting_url?: string } = {},
   ) => apiRequest<SessionDto>(`/sessions/${id}`, { method: "POST", body: { action, ...extra } }),
   get: (id: number | string) => apiRequest<SessionDto>(`/sessions/${id}`),
+  /** The provider sends the session's meeting link (or a pasted https link) to the student in chat. */
+  shareLink: (id: number, meetingUrl?: string) =>
+    apiRequest<{ conversation_id: number; message: MessageDto; session: SessionDto }>(
+      `/sessions/${id}/share-link`,
+      { method: "POST", body: meetingUrl ? { meeting_url: meetingUrl } : {} },
+    ),
   students: async () =>
     toList<MentorStudentDto>((await apiRequest<unknown>("/mentor/students")) as never),
 };

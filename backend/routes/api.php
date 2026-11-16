@@ -375,6 +375,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/sessions', [SessionController::class, 'store']);
     Route::get('/sessions/{id}', [SessionController::class, 'show']);
     Route::post('/sessions/{id}', [SessionController::class, 'update']);
+    Route::post('/sessions/{id}/share-link', [SessionController::class, 'shareLink']);
     Route::get('/mentor/students', [SessionController::class, 'students']);
 
     // Reviews

@@ -7,9 +7,18 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Video, MessageSquare, Clock, CalendarDays, CheckCircle2, X, Loader2 } from "lucide-react";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import {
   AVATAR_TINTS,
   formatSession,
@@ -113,6 +122,49 @@ function SessionsPage() {
           action === "cancel" ? t.mentorB5.sessions.cancelFailed : t.mentorSessions.updateError,
         ),
       );
+    }
+  }
+
+  // ---- manual sharing of the meeting link in the student chat -----------------------------------------
+  const [shareFor, setShareFor] = useState<SessionDto | null>(null);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareError, setShareError] = useState("");
+  const [sharing, setSharing] = useState(false);
+
+  function openShare(session: SessionDto) {
+    setShareUrl(session.meeting_url ?? "");
+    setShareError("");
+    setShareFor(session);
+  }
+
+  async function submitShare() {
+    if (!shareFor) return;
+    const url = shareUrl.trim();
+    if (!/^https:\/\/\S+$/i.test(url)) {
+      setShareError(t.mentorSessions.linkInvalid);
+      return;
+    }
+    setSharing(true);
+    setShareError("");
+    try {
+      const result = await sessionsApi.shareLink(shareFor.id, url);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === shareFor.id ? { ...s, ...result.session } : s)),
+      );
+      toast.success(
+        fill(t.mentorSessions.linkShared, {
+          name: shareFor.student.name ?? t.mentorSessions.student,
+        }),
+      );
+      setShareFor(null);
+    } catch (cause) {
+      setShareError(
+        cause instanceof ApiError && cause.status === 422
+          ? t.mentorSessions.linkInvalid
+          : t.mentorSessions.shareFailed,
+      );
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -243,10 +295,23 @@ function SessionsPage() {
                           </a>
                         </Button>
                       ) : (
-                        <Button asChild size="sm" variant="hero">
-                          <Link to="/mentor/messages">{t.mentorSessions.openChat}</Link>
-                        </Button>
+                        <>
+                          <Badge variant="outline" className="gap-1">
+                            {t.mentorSessions.meetingPending}
+                          </Badge>
+                          <Button asChild size="sm" variant="hero">
+                            <Link to="/mentor/messages">{t.mentorSessions.openChat}</Link>
+                          </Button>
+                        </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        onClick={() => openShare(s)}
+                      >
+                        <MessageSquare className="h-4 w-4" /> {t.mentorSessions.shareLink}
+                      </Button>
                       <Button size="sm" variant="outline" onClick={() => act(s, "complete")}>
                         {t.mentorSessions.markComplete}
                       </Button>
@@ -266,6 +331,43 @@ function SessionsPage() {
           )}
         </div>
       )}
+      <Dialog open={shareFor !== null} onOpenChange={(open) => !open && setShareFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.mentorSessions.shareTitle}</DialogTitle>
+            <DialogDescription>
+              {fill(t.mentorSessions.shareBody, {
+                name: shareFor?.student.name ?? t.mentorSessions.student,
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="share-link-url" className="text-sm font-medium">
+              {t.mentorSessions.linkLabel}
+            </label>
+            <Input
+              id="share-link-url"
+              type="url"
+              dir="ltr"
+              inputMode="url"
+              value={shareUrl}
+              onChange={(e) => setShareUrl(e.target.value)}
+              placeholder={t.mentorSessions.linkPlaceholder}
+            />
+            {shareError && (
+              <p role="alert" className="text-sm text-destructive">
+                {shareError}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="brand" onClick={() => void submitShare()} disabled={sharing}>
+              {sharing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{" "}
+              {t.mentorSessions.shareSend}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

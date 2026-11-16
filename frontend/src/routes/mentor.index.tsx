@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AppShell, ProviderStatusCard } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -27,13 +28,25 @@ import {
   CheckCircle2,
   ArrowRight,
   TrendingUp,
-  FileText,
   Pencil,
   Eye,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, useAppT, errorMessage } from "@/lib/i18n-app";
+import { mentorApi } from "@/lib/mentor-api";
+import {
+  AVATAR_TINTS,
+  formatSession,
+  initialsOf,
+  messagesApi,
+  reviewsApi,
+  sessionsApi,
+  type SessionDto,
+} from "@/lib/sessions-api";
+import { fetchMentorEarningsSummary } from "@/lib/admin-api";
+import { zonedDateString, zonedParts } from "@/lib/timezone";
 
 export const Route = createFileRoute("/mentor/")({
   head: () => ({
@@ -48,113 +61,180 @@ export const Route = createFileRoute("/mentor/")({
   component: MentorDashboard,
 });
 
-const stats = (t: AppDict) => [
-  {
-    label: t.mentor.activeStudents,
-    value: "24",
-    icon: Users,
-    tint: "bg-chart-1",
-    delta: fill(t.mentor.thisWeek, { count: 3 }),
-  },
-  {
-    label: t.mentor.sessionsThisMonth,
-    value: "38",
-    icon: Video,
-    tint: "bg-chart-3",
-    delta: "+12%",
-  },
-  {
-    label: t.mentor.avgRating,
-    value: "4.9",
-    icon: Star,
-    tint: "bg-chart-2",
-    delta: fill(t.mentor.reviewsCount, { count: 132 }),
-  },
-  {
-    label: t.mentor.earningsMtd,
-    value: "$2,840",
-    icon: DollarSign,
-    tint: "bg-chart-4",
-    delta: "+$420",
-  },
-];
+const DASH = "—";
+const monthKey = (iso: string) => {
+  const p = zonedParts(new Date(iso));
+  return p.year * 100 + p.month;
+};
 
-const upcoming = [
-  {
-    student: "Yusuf Karim",
-    topic: "Quantum Mechanics — Ch. 4",
-    time: "Today · 3:00 PM",
-    initials: "YK",
-    color: "bg-chart-4",
-    type: "zoom",
-    status: "Confirmed",
-  },
-  {
-    student: "Mia Johnson",
-    topic: "Constitutional Law review",
-    time: "Today · 5:30 PM",
-    initials: "MJ",
-    color: "bg-chart-5",
-    type: "zoom",
-    status: "Confirmed",
-  },
-  {
-    student: "Aisha Noor",
-    topic: "Quick question: hypothesis testing",
-    time: "Chat · 2h ago",
-    initials: "AN",
-    color: "bg-chart-1",
-    type: "chat",
-    status: "Pending",
-  },
-];
-
-const requests = [
-  {
-    student: "Liam Park",
-    topic: "Algorithms crash course",
-    when: "Zoom · 2h ago",
-    initials: "LP",
-    color: "bg-chart-2",
-    type: "zoom",
-  },
-  {
-    student: "Noa Ben",
-    topic: "Organic chemistry — quick question",
-    when: "Chat · 5h ago",
-    initials: "NB",
-    color: "bg-chart-3",
-    type: "chat",
-  },
-];
-
-const reviews = [
-  {
-    student: "Yusuf K.",
-    rating: 5,
-    text: "Explained a tough topic so clearly. Best mentor I've had!",
-  },
-  { student: "Mia J.", rating: 5, text: "Super patient and always well prepared for sessions." },
-];
-
+/**
+ * The provider home. Everything on it comes from the provider's own API data (profile, sessions,
+ * students, reviews, availability, conversations, earnings summary). While a request is loading or
+ * has failed a figure shows a dash, and an empty list shows an empty state: no figure is invented.
+ */
 function MentorDashboard() {
   const { t } = useAppT();
   const auth = useAuth();
-  const [chatPrice, setChatPrice] = useState(8);
-  const [zoomPrice, setZoomPrice] = useState(25);
-  const [pricingOpen, setPricingOpen] = useState(false);
-  const [draftChat, setDraftChat] = useState("8");
-  const [draftZoom, setDraftZoom] = useState("25");
-  const [availDays, setAvailDays] = useState<number[]>([1, 2, 3, 4]);
+  const queryClient = useQueryClient();
+  const q = { retry: false, staleTime: 30_000 } as const;
+  const profileQ = useQuery({
+    queryKey: ["mentor", "dash", "profile"],
+    queryFn: mentorApi.myProfile,
+    ...q,
+  });
+  const sessionsQ = useQuery({
+    queryKey: ["mentor", "dash", "sessions"],
+    queryFn: () => sessionsApi.list({ scope: "mentor" }),
+    ...q,
+  });
+  const studentsQ = useQuery({
+    queryKey: ["mentor", "dash", "students"],
+    queryFn: sessionsApi.students,
+    ...q,
+  });
+  const reviewsQ = useQuery({
+    queryKey: ["mentor", "dash", "reviews"],
+    queryFn: () => reviewsApi.list({ mine: true }),
+    ...q,
+  });
+  const availabilityQ = useQuery({
+    queryKey: ["mentor", "dash", "availability"],
+    queryFn: mentorApi.myAvailability,
+    ...q,
+  });
+  const conversationsQ = useQuery({
+    queryKey: ["mentor", "dash", "conversations"],
+    queryFn: messagesApi.conversations,
+    ...q,
+  });
+  const earningsQ = useQuery({
+    queryKey: ["mentor", "earnings", "summary"],
+    queryFn: fetchMentorEarningsSummary,
+    ...q,
+  });
 
-  function savePricing() {
-    setChatPrice(Number(draftChat) || 0);
-    setZoomPrice(Number(draftZoom) || 0);
-    setPricingOpen(false);
+  const profile = profileQ.data;
+  const sessions = sessionsQ.data ?? [];
+  const students = studentsQ.data ?? [];
+  const money = (n?: number) => `$${(n ?? 0).toFixed(2)}`;
+
+  // ---- derived figures (all from the data above) ---------------------------------------------
+  const now = new Date();
+  const thisMonth = monthKey(now.toISOString());
+  const today = zonedDateString(now);
+  const monthSessions = sessions.filter(
+    (s) =>
+      (s.status === "upcoming" || s.status === "completed") &&
+      monthKey(s.scheduled_at) === thisMonth,
+  );
+  const completedThisMonth = monthSessions.filter((s) => s.status === "completed").length;
+  const todayCount = sessions.filter(
+    (s) => s.status === "upcoming" && zonedDateString(new Date(s.scheduled_at)) === today,
+  ).length;
+  const pendingRequests = sessions.filter((s) => s.status === "pending");
+  const agenda = sessions
+    .filter((s) => s.status === "upcoming" || s.status === "pending")
+    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+    .slice(0, 5);
+  const conversations = conversationsQ.data ?? [];
+  const unread = conversations.reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
+  const chatsWaiting = conversations.filter((c) => (c.unread_count ?? 0) > 0).length;
+  const latestReviews = (reviewsQ.data ?? [])
+    .filter((r) => r.status === "published")
+    .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))
+    .slice(0, 2);
+  const availableDays = new Set((availabilityQ.data?.data ?? []).map((r) => r.weekday));
+  const ready = (query: { isSuccess: boolean }) => query.isSuccess;
+
+  const stats = [
+    {
+      label: t.mentor.activeStudents,
+      value: ready(studentsQ) ? String(students.length) : DASH,
+      icon: Users,
+      tint: "bg-chart-1",
+      delta: ready(studentsQ)
+        ? fill(t.mentor.withUpcoming, { count: students.filter((s) => s.next_session_at).length })
+        : "",
+    },
+    {
+      label: t.mentor.sessionsThisMonth,
+      value: ready(sessionsQ) ? String(monthSessions.length) : DASH,
+      icon: Video,
+      tint: "bg-chart-3",
+      delta: ready(sessionsQ) ? fill(t.mentor.completedCount, { count: completedThisMonth }) : "",
+    },
+    {
+      label: t.mentor.avgRating,
+      value:
+        ready(profileQ) && (profile?.reviews ?? 0) > 0 ? (profile?.rating ?? 0).toFixed(1) : DASH,
+      icon: Star,
+      tint: "bg-chart-2",
+      delta: ready(profileQ) ? fill(t.mentor.reviewsCount, { count: profile?.reviews ?? 0 }) : "",
+    },
+    {
+      label: t.mentor.earningsMtd,
+      value: ready(earningsQ) ? money(earningsQ.data?.this_month) : DASH,
+      icon: DollarSign,
+      tint: "bg-chart-4",
+      delta: ready(earningsQ)
+        ? `${t.mentorEarnings.pending}: ${money(earningsQ.data?.pending)}`
+        : "",
+    },
+  ];
+
+  // ---- pricing editor (saves through the same profile endpoint as Settings) ------------------
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [draftChat, setDraftChat] = useState("0");
+  const [draftZoom, setDraftZoom] = useState("0");
+  const [savingPricing, setSavingPricing] = useState(false);
+
+  async function savePricing() {
+    setSavingPricing(true);
+    try {
+      const next = await mentorApi.updateMyProfile({
+        chat_price: Number(draftChat) || 0,
+        zoom_price: Number(draftZoom) || 0,
+      });
+      queryClient.setQueryData(["mentor", "dash", "profile"], { ...profile, ...next });
+      toast.success(t.mentorB4.saved);
+      setPricingOpen(false);
+    } catch (cause) {
+      toast.error(errorMessage(cause, t.mentorB4.saveFailed));
+    } finally {
+      setSavingPricing(false);
+    }
   }
-  function toggleDay(i: number) {
-    setAvailDays((d) => (d.includes(i) ? d.filter((x) => x !== i) : [...d, i].sort()));
+
+  // ---- accept / decline a request ------------------------------------------------------------
+  const [acting, setActing] = useState<number | null>(null);
+  async function actOn(session: SessionDto, action: "accept" | "decline") {
+    setActing(session.id);
+    try {
+      const updated = await sessionsApi.act(session.id, action);
+      queryClient.setQueryData<SessionDto[]>(["mentor", "dash", "sessions"], (prev) =>
+        (prev ?? []).map((s) => (s.id === session.id ? { ...s, ...updated } : s)),
+      );
+      toast.success(action === "accept" ? t.mentorSessions.accepted : t.mentorSessions.declined);
+    } catch (cause) {
+      toast.error(errorMessage(cause, t.mentorSessions.updateError));
+    } finally {
+      setActing(null);
+    }
   }
+
+  const whenLabel = (s: SessionDto) => {
+    const f = formatSession(s.scheduled_at);
+    return `${f.date} · ${f.time}`;
+  };
+  const prices = [
+    {
+      icon: MessageSquare,
+      name: t.mentor.chat,
+      hint: t.mentor.chatHint,
+      value: profile?.chat_price,
+    },
+    { icon: Video, name: t.mentor.zoomCall, hint: t.mentor.zoomHint, value: profile?.zoom_price },
+  ];
 
   return (
     <AppShell
@@ -177,13 +257,23 @@ function MentorDashboard() {
 
       {/* Welcome */}
       <div className="mb-6 overflow-hidden rounded-2xl bg-gradient-cta p-6 text-primary-foreground shadow-glow sm:p-8">
-        <Badge className="mb-2 bg-background/20 text-primary-foreground">Psychologist</Badge>
+        {profile?.profession && (
+          <Badge className="mb-2 bg-background/20 text-primary-foreground">
+            {profile.profession}
+          </Badge>
+        )}
         <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
-          {fill(t.mentor.welcome, { name: auth.user?.name ?? "Dr. Chen" })}
+          {fill(t.mentor.welcome, { name: auth.user?.name ?? "" })}
         </h2>
-        <p className="mt-2 max-w-xl text-primary-foreground/85">
-          {fill(t.mentor.heroBody, { sessions: 2, chats: 1, requests: 2 })}
-        </p>
+        {ready(sessionsQ) && ready(conversationsQ) && (
+          <p className="mt-2 max-w-xl text-primary-foreground/85">
+            {fill(t.mentor.heroBody, {
+              sessions: todayCount,
+              chats: chatsWaiting,
+              requests: pendingRequests.length,
+            })}
+          </p>
+        )}
         <Button
           asChild
           size="lg"
@@ -197,7 +287,7 @@ function MentorDashboard() {
 
       {/* Stats */}
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats(t).map((s) => (
+        {stats.map((s) => (
           <Card key={s.label} className="border-border/70 p-5 shadow-soft">
             <div
               className={`grid h-11 w-11 place-items-center rounded-xl ${s.tint} text-primary-foreground`}
@@ -206,16 +296,18 @@ function MentorDashboard() {
             </div>
             <p className="mt-3 text-2xl font-extrabold">{s.value}</p>
             <p className="text-sm text-muted-foreground">{s.label}</p>
-            <p className="mt-1 flex items-center gap-1 text-xs font-medium text-success">
-              <TrendingUp className="h-3 w-3" /> {s.delta}
-            </p>
+            {s.delta && (
+              <p className="mt-1 flex items-center gap-1 text-xs font-medium text-success">
+                <TrendingUp className="h-3 w-3" /> {s.delta}
+              </p>
+            )}
           </Card>
         ))}
       </div>
 
       {/* Services & pricing + Availability */}
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
-        <Card className="border-border/70 p-6 shadow-soft">
+        <Card className="min-w-0 border-border/70 p-6 shadow-soft">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold">{t.mentor.servicesPricing}</h3>
             <Dialog
@@ -223,13 +315,13 @@ function MentorDashboard() {
               onOpenChange={(o) => {
                 setPricingOpen(o);
                 if (o) {
-                  setDraftChat(String(chatPrice));
-                  setDraftZoom(String(zoomPrice));
+                  setDraftChat(String(profile?.chat_price ?? 0));
+                  setDraftZoom(String(profile?.zoom_price ?? 0));
                 }
               }}
             >
               <DialogTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" disabled={!profile}>
                   <Pencil className="h-4 w-4" /> {t.mentor.edit}
                 </Button>
               </DialogTrigger>
@@ -263,7 +355,7 @@ function MentorDashboard() {
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="brand" onClick={savePricing}>
+                  <Button variant="brand" onClick={savePricing} disabled={savingPricing}>
                     {t.mentor.savePricing}
                   </Button>
                 </DialogFooter>
@@ -271,55 +363,58 @@ function MentorDashboard() {
             </Dialog>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border/70 p-4">
-              <p className="flex items-center gap-2 font-semibold">
-                <MessageSquare className="h-4 w-4 text-primary" /> {t.mentor.chat}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">{t.mentor.chatHint}</p>
-              <p className="mt-3 font-display text-2xl font-bold">${chatPrice}</p>
-            </div>
-            <div className="rounded-xl border border-border/70 p-4">
-              <p className="flex items-center gap-2 font-semibold">
-                <Video className="h-4 w-4 text-primary" /> {t.mentor.zoomCall}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">{t.mentor.zoomHint}</p>
-              <p className="mt-3 font-display text-2xl font-bold">${zoomPrice}</p>
-            </div>
+            {prices.map((p) => (
+              <div key={p.name} className="rounded-xl border border-border/70 p-4">
+                <p className="flex items-center gap-2 font-semibold">
+                  <p.icon className="h-4 w-4 text-primary" /> {p.name}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{p.hint}</p>
+                <p className="mt-3 font-display text-2xl font-bold">
+                  {ready(profileQ) ? `$${p.value ?? 0}` : DASH}
+                </p>
+              </div>
+            ))}
           </div>
         </Card>
 
-        <Card className="border-border/70 p-6 shadow-soft">
+        <Card className="min-w-0 border-border/70 p-6 shadow-soft">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-5 w-5 text-primary" />
             <h3 className="text-lg font-bold">{t.mentor.weeklyAvailability}</h3>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">{t.mentor.availabilityHint}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {ready(availabilityQ) && availableDays.size === 0
+              ? t.mentor.noAvailability
+              : t.mentor.availabilityHintLive}
+          </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {t.mentor.weekdays.map((d, i) => {
-              const on = availDays.includes(i);
+              const on = availableDays.has(i);
               return (
-                <button
+                <div
                   key={d}
-                  onClick={() => toggleDay(i)}
                   className={cn(
-                    "flex h-16 w-14 flex-col items-center justify-center rounded-xl border text-xs font-medium transition-colors",
-                    on
-                      ? "border-primary bg-secondary"
-                      : "border-border text-muted-foreground hover:bg-secondary/50",
+                    "flex h-16 w-14 flex-col items-center justify-center rounded-xl border text-xs font-medium",
+                    on ? "border-primary bg-secondary" : "border-border text-muted-foreground",
                   )}
                 >
                   {d}
                   {on && <CheckCircle2 className="mt-1 h-4 w-4 text-success" />}
-                </button>
+                </div>
               );
             })}
           </div>
+          <Button asChild variant="outline" size="sm" className="mt-4">
+            <Link to="/mentor/settings">
+              {t.mentorSettings.pageTitle} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+            </Link>
+          </Button>
         </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Upcoming sessions */}
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-lg font-bold">{t.mentor.upcomingPending}</h3>
             <Link
@@ -330,87 +425,115 @@ function MentorDashboard() {
             </Link>
           </div>
           <div className="space-y-3">
-            {upcoming.map((u) => (
-              <Card
-                key={u.student + u.time}
-                className="flex items-center gap-4 border-border/70 p-4 shadow-soft"
-              >
+            {agenda.length === 0 && (
+              <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
+                {t.mentorSessions.empty}
+              </Card>
+            )}
+            {agenda.map((s, i) => (
+              <Card key={s.id} className="flex items-center gap-4 border-border/70 p-4 shadow-soft">
                 <Avatar className="h-11 w-11 shrink-0">
-                  <AvatarFallback className={`${u.color} font-bold text-primary-foreground`}>
-                    {u.initials}
+                  <AvatarFallback
+                    className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} font-bold text-primary-foreground`}
+                  >
+                    {initialsOf(s.student.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{u.student}</p>
-                  <p className="truncate text-sm text-muted-foreground">{u.topic}</p>
+                  <p className="truncate font-semibold">
+                    {s.student.name ?? t.mentorSessions.student}
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {s.topic || t.mentorSessions.defaultTopic}
+                  </p>
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                    {u.type === "zoom" ? (
+                    {s.type === "zoom" ? (
                       <Video className="h-3 w-3" />
                     ) : (
                       <MessageSquare className="h-3 w-3" />
                     )}{" "}
-                    {u.time}
+                    {whenLabel(s)}
                   </p>
                 </div>
                 <Badge
-                  variant={u.status === "Confirmed" ? "secondary" : "outline"}
+                  variant={s.status === "upcoming" ? "secondary" : "outline"}
                   className="shrink-0 gap-1"
                 >
-                  {u.status === "Confirmed" ? (
+                  {s.status === "upcoming" ? (
                     <CheckCircle2 className="h-3 w-3 text-success" />
                   ) : (
                     <Clock className="h-3 w-3" />
                   )}
-                  {u.status === "Confirmed" ? t.mentor.confirmed : t.mentor.pending}
+                  {s.status === "upcoming" ? t.mentor.confirmed : t.mentor.pending}
                 </Badge>
-                <Button variant="soft" size="sm" className="shrink-0 gap-1">
-                  {u.type === "zoom" ? (
-                    <>
+                {s.type === "zoom" && !s.meeting_url && s.status === "upcoming" && (
+                  <Badge variant="outline" className="shrink-0">
+                    {t.mentorSessions.meetingPending}
+                  </Badge>
+                )}
+                {s.type === "zoom" && s.meeting_url && s.status === "upcoming" && (
+                  <Button asChild variant="soft" size="sm" className="shrink-0 gap-1">
+                    <a href={s.meeting_url} target="_blank" rel="noreferrer">
                       <Video className="h-4 w-4" /> {t.mentor.join}
-                    </>
-                  ) : (
-                    <>
+                    </a>
+                  </Button>
+                )}
+                {s.type === "chat" && s.status === "upcoming" && (
+                  <Button asChild variant="soft" size="sm" className="shrink-0 gap-1">
+                    <Link to="/mentor/messages">
                       <MessageSquare className="h-4 w-4" /> {t.mentor.reply}
-                    </>
-                  )}
-                </Button>
+                    </Link>
+                  </Button>
+                )}
               </Card>
             ))}
           </div>
 
           <h3 className="mb-3 mt-8 text-lg font-bold">{t.mentor.studentReviews}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            {reviews.map((r) => (
-              <Card key={r.student} className="border-border/70 p-4 shadow-soft">
+            {latestReviews.length === 0 && (
+              <Card className="border-dashed p-6 text-center text-sm text-muted-foreground sm:col-span-2">
+                {t.mentorReviews.empty}
+              </Card>
+            )}
+            {latestReviews.map((r) => (
+              <Card key={r.id} className="min-w-0 border-border/70 p-4 shadow-soft">
                 <div className="flex items-center gap-1 text-chart-2">
                   {Array.from({ length: r.rating }).map((_, i) => (
                     <Star key={i} className="h-4 w-4 fill-current" />
                   ))}
                 </div>
-                <p className="mt-2 text-sm">{r.text}</p>
-                <p className="mt-2 text-xs font-medium text-muted-foreground">— {r.student}</p>
+                {r.comment && <p className="mt-2 text-sm">{r.comment}</p>}
+                <p className="mt-2 text-xs font-medium text-muted-foreground">
+                  — {r.student.name ?? t.mentorReviews.student}
+                </p>
               </Card>
             ))}
           </div>
         </div>
 
         {/* Right rail */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card className="border-border/70 p-5 shadow-soft">
             <h3 className="font-bold">{t.mentor.incomingRequests}</h3>
             <div className="mt-4 space-y-4">
-              {requests.map((rq) => (
-                <div key={rq.student} className="flex items-start gap-3">
+              {pendingRequests.length === 0 && (
+                <p className="text-sm text-muted-foreground">{t.mentorSessions.empty}</p>
+              )}
+              {pendingRequests.map((rq, i) => (
+                <div key={rq.id} className="flex items-start gap-3">
                   <Avatar className="h-9 w-9 shrink-0">
                     <AvatarFallback
-                      className={`${rq.color} text-sm font-bold text-primary-foreground`}
+                      className={`${AVATAR_TINTS[i % AVATAR_TINTS.length]} text-sm font-bold text-primary-foreground`}
                     >
-                      {rq.initials}
+                      {initialsOf(rq.student.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold">{rq.student}</p>
+                      <p className="truncate text-sm font-semibold">
+                        {rq.student.name ?? t.mentorSessions.student}
+                      </p>
                       <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[10px]">
                         {rq.type === "zoom" ? (
                           <Video className="h-2.5 w-2.5" />
@@ -420,13 +543,27 @@ function MentorDashboard() {
                         {rq.type === "zoom" ? t.mentor.zoomCall : t.mentor.chat}
                       </Badge>
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">{rq.topic}</p>
-                    <p className="text-xs text-muted-foreground">{rq.when}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {rq.topic || t.mentorSessions.defaultTopic}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{whenLabel(rq)}</p>
                     <div className="mt-2 flex gap-2">
-                      <Button size="sm" variant="hero" className="h-7 px-3 text-xs">
+                      <Button
+                        size="sm"
+                        variant="hero"
+                        className="h-7 px-3 text-xs"
+                        disabled={acting === rq.id}
+                        onClick={() => void actOn(rq, "accept")}
+                      >
                         {t.mentor.accept}
                       </Button>
-                      <Button size="sm" variant="outline" className="h-7 px-3 text-xs">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-3 text-xs"
+                        disabled={acting === rq.id}
+                        onClick={() => void actOn(rq, "decline")}
+                      >
                         {t.mentor.decline}
                       </Button>
                     </div>
@@ -438,19 +575,25 @@ function MentorDashboard() {
 
           <Card className="border-border/70 p-5 shadow-soft">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold">{t.mentor.monthlyGoal}</h3>
-              <Badge className="bg-gradient-brand text-primary-foreground">Gold</Badge>
+              <h3 className="font-bold">{t.mentor.earningsPayouts}</h3>
+              <Wallet className="h-5 w-5 text-primary" />
             </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              {fill(t.mentor.sessionsTarget, { count: 40 })}
-            </p>
-            <Progress value={95} className="mt-2" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {fill(t.mentor.completedOf, { done: 38, target: 40 })}
-            </p>
+            <dl className="mt-3 space-y-1.5 text-sm">
+              {[
+                [t.mentorEarnings.pending, earningsQ.data?.pending],
+                [t.mentorEarnings.thisMonth, earningsQ.data?.this_month],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-semibold">
+                    {ready(earningsQ) ? money(value as number) : DASH}
+                  </dd>
+                </div>
+              ))}
+            </dl>
             <Button asChild variant="outline" size="sm" className="mt-4 w-full">
               <Link to="/mentor/earnings">
-                {t.mentor.earningsPayouts} <ArrowRight className="h-4 w-4" />
+                {t.mentor.earningsPayouts} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
               </Link>
             </Button>
           </Card>
@@ -459,7 +602,7 @@ function MentorDashboard() {
             <MessageSquare className="h-6 w-6 text-primary" />
             <h3 className="mt-2 font-bold">{t.mentor.unreadMessages}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              {fill(t.mentor.unreadBody, { count: 5 })}
+              {unread > 0 ? fill(t.mentor.unreadBody, { count: unread }) : t.mentor.unreadNone}
             </p>
             <Button asChild variant="soft" size="sm" className="mt-3 gap-1">
               <Link to="/mentor/messages">

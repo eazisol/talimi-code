@@ -159,9 +159,14 @@ export function MySessions() {
                         </a>
                       </Button>
                     ) : (
-                      <Button asChild size="sm" variant="hero">
-                        <Link to="/messages">{t.sessions.openChat}</Link>
-                      </Button>
+                      <>
+                        <Badge variant="outline" className="gap-1">
+                          {t.sessions.meetingPending}
+                        </Badge>
+                        <Button asChild size="sm" variant="hero">
+                          <Link to="/messages">{t.sessions.openChat}</Link>
+                        </Button>
+                      </>
                     ))}
                   {(s.status === "upcoming" || s.status === "pending") && (
                     <Button size="sm" variant="outline" className="gap-1" onClick={() => cancel(s)}>

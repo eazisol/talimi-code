@@ -143,7 +143,7 @@ function Dashboard() {
             ))}
           </div>
           <div className="mb-8 grid gap-4 lg:grid-cols-2">
-            <Card className="border-border/70 p-5 shadow-soft">
+            <Card className="min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold">
                   <Flame className="h-5 w-5 text-primary" /> {t.student.streak}
@@ -181,7 +181,7 @@ function Dashboard() {
                 )}
               </div>
             </Card>
-            <Card className="border-border/70 p-5 shadow-soft">
+            <Card className="min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold">
                   <Target className="h-5 w-5 text-primary" /> {t.student.weeklyGoal}
@@ -240,7 +240,7 @@ function Dashboard() {
             <UpcomingSessionsCalendar />
           </div>
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
+            <div className="min-w-0 lg:col-span-2">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-lg font-bold">{t.student.recentSummaries}</h2>
                 <Link to="/summaries" className="text-sm font-medium text-primary hover:underline">
@@ -278,7 +278,12 @@ function Dashboard() {
               <h2 className="mb-3 mt-8 text-lg font-bold">{t.student.myCourses}</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 {(data?.courses ?? []).map((course) => (
-                  <Link key={course.id} to="/summaries" search={{ course: String(course.id) }}>
+                  <Link
+                    key={course.id}
+                    to="/summaries"
+                    search={{ course: String(course.id) }}
+                    className="min-w-0"
+                  >
                     <Card className="flex h-full items-center gap-3 border-border/70 p-4 shadow-soft transition-all active:scale-[0.99] hover:-translate-y-0.5 hover:shadow-card">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
                         <FolderOpen className="h-5 w-5" />
@@ -297,7 +302,7 @@ function Dashboard() {
                 )}
               </div>
             </div>
-            <Card className="h-fit border-border/70 p-5 shadow-soft">
+            <Card className="h-fit min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold">{t.student.subscription}</h2>
                 <Badge>{auth.me?.plan?.name ? tx(auth.me.plan.name) : t.student.free}</Badge>

@@ -225,6 +225,11 @@ const base = {
     unreadBody:
       "You have {count} unread messages from students. Reply quickly to keep your response rate high.",
     openInbox: "Open inbox",
+    availabilityHintLive: "Days you currently accept sessions. Change them in Settings.",
+    noAvailability: "No weekly availability set yet.",
+    unreadNone: "No unread messages.",
+    withUpcoming: "{count} with an upcoming session",
+    completedCount: "{count} completed",
   },
   admin: {
     pageTitle: "Admin Dashboard",
@@ -467,6 +472,11 @@ const baseAr: BaseDict = {
     unreadBody:
       "لديك {count} رسائل غير مقروءة من الطلاب. ردّ بسرعة للحفاظ على معدل استجابتك مرتفعًا.",
     openInbox: "فتح صندوق الوارد",
+    availabilityHintLive: "الأيام التي تقبل فيها الجلسات حاليًا. يمكنك تغييرها من الإعدادات.",
+    noAvailability: "لم تحدّد توفرًا أسبوعيًا بعد.",
+    unreadNone: "لا توجد رسائل غير مقروءة.",
+    withUpcoming: "{count} لديهم جلسة قادمة",
+    completedCount: "{count} مكتملة",
   },
   admin: {
     pageTitle: "لوحة المشرف",
@@ -706,6 +716,11 @@ const baseHe: BaseDict = {
     unreadBody:
       "יש לך {count} הודעות שלא נקראו מסטודנטים. השב במהירות כדי לשמור על שיעור תגובה גבוה.",
     openInbox: "פתח תיבת דואר",
+    availabilityHintLive: "הימים שבהם אתם מקבלים כרגע מפגשים. אפשר לשנות אותם בהגדרות.",
+    noAvailability: "עדיין לא הוגדרה זמינות שבועית.",
+    unreadNone: "אין הודעות שלא נקראו.",
+    withUpcoming: "{count} עם מפגש קרוב",
+    completedCount: "{count} הושלמו",
   },
   admin: {
     pageTitle: "לוח בקרה למנהל",
@@ -830,6 +845,43 @@ const WEEKDAY_INDEX: Record<string, number> = {
   Fri: 5,
   Sat: 6,
 };
+
+const MONTH_INDEX: Record<string, number> = {
+  Jan: 0,
+  Feb: 1,
+  Mar: 2,
+  Apr: 3,
+  May: 4,
+  Jun: 5,
+  Jul: 6,
+  Aug: 7,
+  Sep: 8,
+  Oct: 9,
+  Nov: 10,
+  Dec: 11,
+};
+
+/** Plan names are stored in English; only the rendered label changes. */
+export function planLabel(t: AppDict, plan: string) {
+  const tp = t.adminPeople;
+  return plan === "Free"
+    ? tp.free
+    : plan === "Pro"
+      ? tp.pro
+      : plan === "Premium"
+        ? tp.premium
+        : plan;
+}
+
+/** The API labels chart months with English abbreviations ("Jul"); show them in the UI language. */
+export function monthLabel(english: string, lang: Lang = currentLang()): string {
+  const index = MONTH_INDEX[english];
+  if (index === undefined || lang === "en") return english;
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : "he", {
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2024, index, 1)));
+}
 
 /** Translates an English short weekday ("Mon") coming from the API. */
 export function weekdayLabel(t: AppDict, english: string) {

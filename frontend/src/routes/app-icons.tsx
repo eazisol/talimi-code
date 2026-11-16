@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { PageHeader } from "@/components/marketing/PageHeader";
 import { Card } from "@/components/ui/card";
+import { ImageWithFallback } from "@/components/brand/ImageWithFallback";
 
 import logoFull from "@/assets/talimi-logo-full.png.asset.json";
 import iconSilver from "@/assets/talimi-icon-silver.png.asset.json";
@@ -65,13 +66,15 @@ function AppIconsPage() {
                     className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring inline-block"
                   >
                     {isFullLogo ? (
-                      <img
+                      <ImageWithFallback
                         src={icon.src}
                         alt={icon.title}
-                        className="mx-auto max-h-64 w-auto object-contain"
+                        width={480}
+                        height={160}
+                        className="mx-auto max-h-64 w-full max-w-md object-contain"
                       />
                     ) : (
-                      <img
+                      <ImageWithFallback
                         src={icon.src}
                         alt={icon.title}
                         width={180}

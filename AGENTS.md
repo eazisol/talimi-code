@@ -10,3 +10,7 @@ Monorepo layout: `frontend/` (React 19 + TanStack Start SSR), `backend/` (Larave
 - Tests that touch data must use a disposable database copy (`node e2e/run-all.mjs` does this); never write to
   `backend/database/database.sqlite` from tests.
 - No real provider calls (AI, Google, payments, email) from tests — use the stubs in `e2e/support/`.
+- After EVERY completed task, update `docs/TALIMI_PROJECT_PROGRESS.md` with: Task | Changes | Tests | Status | Blockers | Next.
+  Keep it factual and concise; never mark a test as passed without evidence (the command or spec that ran, and its result).
+  If a task explicitly prohibits all file changes, give the proposed update in the reply instead of writing it.
+  Do not treat new or conflicting scope as approved; record it for client clarification.

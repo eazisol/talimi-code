@@ -16,7 +16,7 @@ import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { ApprovalBadge } from "@/components/admin/PeopleAdmin";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAdminStats, fetchPeople } from "@/lib/admin-api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { fill, monthLabel, planLabel, useAppT } from "@/lib/i18n-app";
 import {
   Users,
   GraduationCap,
@@ -65,7 +65,7 @@ function formatBytes(bytes: number) {
 
 function AdminDashboard() {
   const navigate = useNavigate();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const statsQuery = useQuery({ queryKey: ["admin", "stats"], queryFn: fetchAdminStats });
   const mentorsQuery = useQuery({
     queryKey: ["admin", "people", "mentor"],
@@ -178,7 +178,7 @@ function AdminDashboard() {
                     className="w-full rounded-t-lg bg-gradient-brand transition-all"
                     style={{ height: `${g.value}%` }}
                   />
-                  <span className="text-xs text-muted-foreground">{g.month}</span>
+                  <span className="text-xs text-muted-foreground">{monthLabel(g.month, lang)}</span>
                 </div>
               ))}
             </div>
@@ -242,7 +242,7 @@ function AdminDashboard() {
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">
                         <Badge className={subColor[m.subscription ?? "Free"]}>
-                          {m.subscription}
+                          {planLabel(t, m.subscription ?? "Free")}
                         </Badge>
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">

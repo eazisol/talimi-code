@@ -41,27 +41,33 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
 
   // 3 details (country required)
   await expect(
-    page.getByText(w.stepCounter.replace("{step}", "3").replace("{total}", "6")),
+    page.getByText(w.stepCounter.replace("{step}", "3").replace("{total}", "5")),
   ).toBeVisible();
   await page.locator("#country").fill("Israel");
   await page.locator("#year").fill("MSc");
+  // the phone number is a plain optional field: no fake verification / OTP
+  await expect(page.locator("#phone")).toBeVisible();
+  await expect(page.locator("#otp")).toHaveCount(0);
   await next.click();
 
-  // 4 expertise and pricing
+  // 4 expertise, pricing and the degree certificate (the only document the application takes)
   await page.locator("#expertise").fill("Physics, Mechanics");
   await page.locator("#chat-price").fill("7");
   await page.locator("#zoom-price").fill("25");
+  await expect(page.locator("#transcript")).toHaveCount(0);
+  await expect(page.locator("#cv")).toHaveCount(0);
+  // the certificate is required: continuing without it shows an error and stays on the step
   await next.click();
-
-  // 5 documents
+  await expect(page.getByText(w.certificateRequired)).toBeVisible();
   await page.locator("#certificate").setInputFiles(CERT);
+  await expect(page.getByText(w.certificateRequired)).toHaveCount(0);
   await next.click();
 
-  // 6 submit
-  await shot(page, `b5-wizard-step6-${lang}`);
+  // 5 submit
+  await shot(page, `b5-wizard-step5-${lang}`);
   await next.click();
 
-  // 7 pending review screen
+  // 6 pending review screen
   await expect(page.getByRole("heading", { name: w.reviewTitle })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
   await shot(page, `b5-wizard-done-${lang}`);
@@ -77,7 +83,7 @@ async function apiLogin(request: APIRequestContext, email: string) {
 }
 
 test.describe("mentor sign-up wizard (UI)", () => {
-  test("EN desktop: six steps create a pending unlisted applicant with certificate; admin approval + plan make it public", async ({
+  test("EN desktop: five steps create a pending unlisted applicant with certificate; admin approval + plan make it public", async ({
     page,
     request,
   }) => {
@@ -91,6 +97,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
     expect(dto.verification_status ?? dto.verification).toBe("pending");
     expect(dto.is_listed ?? dto.listed).toBeFalsy();
     expect(JSON.stringify(dto)).toContain("Mechanics");
+    expect(dto.has_certificate).toBe(true); // the certificate reached the server
     // not public while pending
     expect((await request.get(`${API_URL}/mentors/${dto.id}`)).status()).toBe(404);
 
@@ -167,7 +174,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.locator("#country").fill("Jordan");
     await next.click();
     await page.locator("#expertise").fill("Math");
-    await next.click();
+    await page.locator("#certificate").setInputFiles(CERT);
     await next.click();
     await next.click();
     await expect(page.getByRole("alert")).toBeVisible();

@@ -46,7 +46,7 @@ import { Search, Plus, Pencil, UserPlus, RotateCcw, UserCog } from "lucide-react
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { updatePerson, type AdminPersonRow as AdminPerson } from "@/lib/admin-api";
 import { errorMessage } from "@/lib/api";
-import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { fill, planLabel, useAppT, type AppDict } from "@/lib/i18n-app";
 
 type Variant = "student" | "mentor" | "admin";
 
@@ -573,18 +573,6 @@ export function ProviderPlanBadge({ active }: { active: boolean }) {
       {active ? t.adminPeople.providerPlanOn : t.adminPeople.providerPlanOff}
     </Badge>
   );
-}
-
-/** Plan names are stored in English; only the rendered label changes. */
-function planLabel(t: AppDict, plan: string) {
-  const tp = t.adminPeople;
-  return plan === "Free"
-    ? tp.free
-    : plan === "Pro"
-      ? tp.pro
-      : plan === "Premium"
-        ? tp.premium
-        : plan;
 }
 
 function permissionLabel(t: AppDict, permission: string) {

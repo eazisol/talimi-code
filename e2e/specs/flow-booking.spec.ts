@@ -99,7 +99,8 @@ test.describe("availability -> booking -> acceptance", () => {
       await expectJson(await mentorApi.post(`/sessions/${booked.id}`, { action: "accept" }), 200),
     );
     expect(accepted.status).toBe("upcoming");
-    expect(accepted.meeting_url ?? "").toBeDefined();
+    // accepting without a link no longer invents one: the link stays pending until the provider adds a real one
+    expect(accepted.meeting_url ?? null).toBeNull();
     await waitForSessionStatus(api1, Number(booked.id), "upcoming");
 
     // Booking the same slot again after acceptance is still rejected.

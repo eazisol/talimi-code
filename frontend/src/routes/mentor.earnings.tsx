@@ -11,18 +11,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  DollarSign,
-  Wallet,
-  Clock,
-  TrendingUp,
-  Download,
-  Video,
-  MessageSquare,
-} from "lucide-react";
+import { Wallet, Clock, TrendingUp, Download, Video, MessageSquare } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchMentorEarnings, fetchMentorEarningsSummary } from "@/lib/admin-api";
-import { useAppT } from "@/lib/i18n-app";
+import { monthLabel, useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentor/earnings")({
   head: () => ({
@@ -38,7 +30,7 @@ export const Route = createFileRoute("/mentor/earnings")({
 });
 
 function EarningsPage() {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const rowsQuery = useQuery({ queryKey: ["mentor", "earnings"], queryFn: fetchMentorEarnings });
   const summaryQuery = useQuery({
     queryKey: ["mentor", "earnings", "summary"],
@@ -51,13 +43,9 @@ function EarningsPage() {
   const max = Math.max(1, ...monthly.map((m) => m.value));
 
   const money = (n?: number) => `$${(n ?? 0).toFixed(2)}`;
+  // "Available balance" and "Lifetime" are hidden until real payment tracking exists: no session can
+  // become paid yet, so both would always read $0.00. This month and Pending come from the sessions.
   const kpis = [
-    {
-      label: t.mentorEarnings.availableBalance,
-      value: money(summary?.available),
-      icon: Wallet,
-      tint: "bg-chart-4",
-    },
     {
       label: t.mentorEarnings.pending,
       value: money(summary?.pending),
@@ -70,12 +58,6 @@ function EarningsPage() {
       icon: TrendingUp,
       tint: "bg-success",
     },
-    {
-      label: t.mentorEarnings.lifetime,
-      value: money(summary?.lifetime),
-      icon: DollarSign,
-      tint: "bg-chart-3",
-    },
   ];
 
   return (
@@ -84,13 +66,13 @@ function EarningsPage() {
       role="mentor"
       activeLabel="Earnings"
       action={
-        <Button variant="hero" size="sm" className="gap-1.5">
+        <Button variant="hero" size="sm" className="gap-1.5" disabled>
           <Wallet className="h-4 w-4" />{" "}
           <span className="hidden sm:inline">{t.mentorEarnings.withdraw}</span>
         </Button>
       }
     >
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
             <div
@@ -116,7 +98,7 @@ function EarningsPage() {
                 className="w-full rounded-t-lg bg-gradient-brand transition-all"
                 style={{ height: `${(m.value / max) * 100}%` }}
               />
-              <span className="text-xs text-muted-foreground">{m.month}</span>
+              <span className="text-xs text-muted-foreground">{monthLabel(m.month, lang)}</span>
             </div>
           ))}
         </div>
@@ -125,7 +107,7 @@ function EarningsPage() {
       <Card className="border-border/70 shadow-soft">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
           <h3 className="font-bold">{t.mentorEarnings.transactions}</h3>
-          <Button variant="outline" size="sm" className="gap-1.5">
+          <Button variant="outline" size="sm" className="gap-1.5" disabled>
             <Download className="h-4 w-4" /> {t.mentorEarnings.export}
           </Button>
         </div>

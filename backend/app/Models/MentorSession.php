@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -16,6 +17,22 @@ class MentorSession extends Model
         'meeting_url', 'price_cents', 'payment_status', 'cancel_reason',
         'completed_at', 'cancelled_at',
     ];
+
+    /** Accepting a session used to store this made-up lookup URL, which is not a real meeting. */
+    private const LEGACY_PLACEHOLDER_URL = 'https://meet.google.com/lookup/talimi-';
+
+    /**
+     * The meeting link, or null while the provider has not given a real one. Rows saved with the old
+     * placeholder read as "no link yet" everywhere (API, calendar, sharing) without touching the data.
+     */
+    protected function meetingUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value !== null && str_starts_with($value, self::LEGACY_PLACEHOLDER_URL)
+                ? null
+                : $value,
+        );
+    }
 
     protected static function booted(): void
     {

@@ -145,7 +145,18 @@ function ProcessingAdmin() {
             <p className="font-medium">
               {queue.healthy === false ? tp.queueUnhealthy : tp.queueWorker}
             </p>
-            <p className="text-sm text-muted-foreground">{queue.message}</p>
+            <p className="text-sm text-muted-foreground">
+              {!queue.observable
+                ? tp.queueUnobservable
+                : queue.healthy === false
+                  ? fill(tp.queueStarved, { pending: queue.pending ?? 0 })
+                  : (queue.pending ?? 0) === 0
+                    ? tp.queueEmpty
+                    : fill(tp.queueBusy, {
+                        pending: queue.pending ?? 0,
+                        reserved: queue.reserved ?? 0,
+                      })}
+            </p>
           </div>
           {queue.observable && (
             <div className="flex gap-4 text-sm">

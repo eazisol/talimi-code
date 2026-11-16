@@ -268,22 +268,20 @@ test.describe("guest journey: mentor sign-up wizard -> pending application -> ad
       await step1(page, "Mona", `Wizard${suffix}`, email);
       await chooseRole(page, "provider");
       await fillDetails(page, "BSc");
-      // Step 4: expertise + prices.
+      // Step 4: expertise, prices and the degree certificate.
       await page.locator("#expertise").fill("Physics, Mathematics");
       await page.locator("#chat-price").fill("8");
       await page.locator("#zoom-price").fill("30");
-      await page.locator("form button[type='submit']").click();
-      // Step 5: documents (certificate is uploaded; the others stay empty in this test).
       await page.locator("#certificate").setInputFiles({
         name: "certificate.png",
         mimeType: "image/png",
         buffer: PNG_1PX,
       });
       await page.locator("form button[type='submit']").click();
-      // Step 6: submit the application.
+      // Step 5: submit the application.
       await page.locator("form button[type='submit']").click();
 
-      // Step 7: pending review screen (the email is echoed back).
+      // Step 6: pending review screen (the email is echoed back).
       await expect(page.getByText(email)).toBeVisible({ timeout: 30_000 });
       const token = await readToken(page);
       expect(token).toBeTruthy();

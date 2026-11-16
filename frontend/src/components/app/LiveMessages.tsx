@@ -23,6 +23,34 @@ function clockOf(iso?: string) {
   return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
+/** Splits a chat message into plain text and http(s) links so a shared meeting link is clickable. */
+function MessageText({ body, linkClass }: { body: string; linkClass?: string }) {
+  const parts = body.split(/(https?:\/\/[^\s<>"']+)/gi);
+  return (
+    <p className="whitespace-pre-wrap">
+      {parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        // Trailing punctuation belongs to the sentence, not to the link.
+        const tail = /[.,;:!?)\]]+$/.exec(part)?.[0] ?? "";
+        const url = tail ? part.slice(0, -tail.length) : part;
+        return (
+          <span key={index}>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn("break-all underline underline-offset-2", linkClass)}
+            >
+              {url}
+            </a>
+            {tail}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
 function mergeMessages(current: MessageDto[], incoming: MessageDto[]) {
   const byId = new Map(current.map((message) => [message.id, message]));
   incoming.forEach((message) => byId.set(message.id, message));
@@ -347,9 +375,12 @@ export function LiveMessages({
   if (error)
     return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
 
+  // minmax(0, 1fr): a long name or unbroken word can never widen the column past the screen.
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-      <Card className={cn("border-border/70 p-0 shadow-soft", mobileOpen && "hidden lg:block")}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <Card
+        className={cn("min-w-0 border-border/70 p-0 shadow-soft", mobileOpen && "hidden lg:block")}
+      >
         <div className="border-b border-border/70 p-3">
           <div className="relative">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -402,7 +433,7 @@ export function LiveMessages({
 
       <Card
         className={cn(
-          "flex min-h-[60vh] flex-col border-border/70 p-0 shadow-soft",
+          "flex min-h-[60vh] min-w-0 flex-col border-border/70 p-0 shadow-soft",
           !mobileOpen && "hidden lg:flex",
         )}
       >
@@ -456,7 +487,7 @@ export function LiveMessages({
                             : "bg-secondary text-foreground",
                         )}
                       >
-                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        <MessageText body={m.body} />
                         <p
                           className={cn(
                             "mt-1 text-[10px]",

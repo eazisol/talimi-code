@@ -148,7 +148,7 @@ class SessionController extends Controller
         $data = $request->validate([
             'action' => ['required', 'in:accept,decline,cancel,complete'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'meeting_url' => ['nullable', 'url', 'max:500'],
+            'meeting_url' => ['nullable', 'string', 'max:500', 'url', 'regex:/^https:\/\/\S+$/i'],
         ]);
 
         $session = $this->findForUser($request, $id);
@@ -171,7 +171,8 @@ class SessionController extends Controller
         match ($data['action']) {
             'accept' => $this->guard($isMentor) && $session->update([
                 'status' => 'upcoming',
-                'meeting_url' => $data['meeting_url'] ?? $session->meeting_url ?? $this->fallbackMeetingUrl($session),
+                // No link is made up: without a real https link the session stays accepted with a pending link.
+                'meeting_url' => $data['meeting_url'] ?? $session->meeting_url,
             ]),
             'decline' => $this->guard($isMentor) && $session->update([
                 'status' => 'declined',
@@ -248,18 +249,74 @@ class SessionController extends Controller
         }
     }
 
+    /**
+     * The provider manually sends a meeting link (Zoom, Google Meet or any https link) to the session's
+     * student through the internal chat. Nothing is posted automatically and no meeting is created.
+     *
+     * Only the session's provider may call this, only for an accepted (upcoming) session, and the message
+     * goes to the conversation between that provider and that student. If `meeting_url` is sent it becomes
+     * the session's link; otherwise the link already on the session is used. A session without a real
+     * link cannot be shared.
+     */
+    public function shareLink(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'meeting_url' => ['nullable', 'string', 'max:500', 'url', 'regex:/^https:\/\/\S+$/i'],
+        ]);
+
+        $session = $this->findForUser($request, $id);
+        $user = $request->user();
+        $this->guard($session->mentor_id === $user->id);
+        $this->access->assertActive($user);
+
+        if ($session->status !== 'upcoming') {
+            throw ValidationException::withMessages(['session' => 'A meeting link can be shared for an accepted upcoming session only.']);
+        }
+
+        $url = $data['meeting_url'] ?? $session->meeting_url;
+        if (! $url) {
+            throw ValidationException::withMessages(['meeting_url' => 'Add a meeting link first.']);
+        }
+
+        if ($url !== $session->meeting_url) {
+            $session->update(['meeting_url' => $url]);
+            SyncSessionToCalendarJob::dispatch($session->fresh());
+        }
+
+        $conversation = Conversation::firstOrCreate(
+            ['student_id' => $session->student_id, 'mentor_id' => $session->mentor_id],
+            ['mentor_profile_id' => $session->mentor_profile_id]
+        );
+
+        $when = $session->scheduled_at->copy()->setTimezone($session->timezone ?: 'UTC')->format('Y-m-d H:i');
+        $intro = match ($user->locale) {
+            'ar' => 'رابط الاجتماع لجلستنا بتاريخ '.$when.': ',
+            'he' => 'קישור לפגישה שלנו בתאריך '.$when.': ',
+            default => 'Meeting link for our session on '.$when.': ',
+        };
+        $message = $conversation->messages()->create(['sender_id' => $user->id, 'body' => $intro.$url]);
+        $conversation->update(['last_message_at' => now()]);
+        $this->notifications->messageReceived($message);
+        try {
+            broadcast(new \App\Events\ConversationMessageSent($message));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json([
+            'data' => [
+                'conversation_id' => $conversation->id,
+                'message' => new \App\Http\Resources\ConversationMessageResource($message->load('sender')),
+                'session' => new MentorSessionResource($session->fresh()->load(['mentor', 'student', 'mentorProfile'])),
+            ],
+        ], 201);
+    }
+
     private function guard(bool $allowed): bool
     {
         abort_unless($allowed, 403, 'Only the mentor can perform this action.');
 
         return true;
-    }
-
-    private function fallbackMeetingUrl(MentorSession $session): ?string
-    {
-        return $session->type === 'zoom'
-            ? 'https://meet.google.com/lookup/talimi-'.$session->id
-            : null;
     }
 
     private function findForUser(Request $request, int $id): MentorSession

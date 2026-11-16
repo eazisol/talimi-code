@@ -22,7 +22,6 @@ import {
   CheckCircle2,
   ArrowLeft,
   ArrowRight,
-  Phone,
   ShieldCheck,
   FileText,
   Wallet,
@@ -115,7 +114,7 @@ function GoogleButton({ onSignup }: { onSignup: (prefill: GoogleSignupPrefill) =
 type Role = "student" | "provider";
 
 const STUDENT_STEPS = 4; // account, role, details, verify
-const PROVIDER_STEPS = 6; // account, role, details, expertise, docs, review
+const PROVIDER_STEPS = 5; // account, role, details, expertise + certificate, submit
 
 function StepBar({ step, total }: { step: number; total: number }) {
   return (
@@ -246,16 +245,10 @@ function Signup() {
 
   // Provider only
   const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState("");
   const [pricing, setPricing] = useState({ chat: "", zoom: "" });
   const [expertise, setExpertise] = useState("");
-  const [docs, setDocs] = useState<Record<string, File | null>>({
-    certificate: null,
-    transcript: null,
-    cv: null,
-    license: null,
-  });
+  const [certificate, setCertificate] = useState<File | null>(null);
+  const [certificateError, setCertificateError] = useState(false);
 
   // Student verify
   const [verify, setVerify] = useState(false);
@@ -359,9 +352,9 @@ function Signup() {
           zoom_price: Number(pricing.zoom) || 0,
         },
       });
-      if (docs.certificate) {
+      if (certificate) {
         const form = new FormData();
-        form.append("certificate", docs.certificate);
+        form.append("certificate", certificate);
         await apiRequest("/mentor/profile/certificate", { method: "POST", body: form });
       }
       const me = await auth.refresh();
@@ -665,45 +658,16 @@ function Signup() {
           </div>
 
           {role === "provider" && (
-            <div className="space-y-3 rounded-lg border border-border bg-secondary/40 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Phone className="h-4 w-4 text-primary" /> {t.signupPage.verifyPhone}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                <Input
-                  type="tel"
-                  className="h-11"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+972 5x xxx xxxx"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11"
-                  disabled={!phone}
-                  onClick={() => setOtpSent(true)}
-                >
-                  {otpSent ? t.signupPage.resendCode : t.signupPage.sendCode}
-                </Button>
-              </div>
-              {otpSent && (
-                <div className="space-y-2">
-                  <Label htmlFor="otp" className="text-xs">
-                    {t.signupPage.otpLabel}
-                  </Label>
-                  <Input
-                    id="otp"
-                    inputMode="numeric"
-                    maxLength={6}
-                    className="h-11 tracking-[0.4em]"
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                    placeholder="••••••"
-                  />
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">{t.signupPage.phoneNote}</p>
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t.signupPage.phoneOptional}</Label>
+              <Input
+                id="phone"
+                type="tel"
+                className="h-11"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+972 5x xxx xxxx"
+              />
             </div>
           )}
 
@@ -783,6 +747,10 @@ function Signup() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!certificate) {
+              setCertificateError(true);
+              return;
+            }
             next();
           }}
         >
@@ -822,66 +790,47 @@ function Signup() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{t.signupPage.pricingNote}</p>
+          <div className="space-y-2">
+            <Label htmlFor="certificate">{t.signupPage.docs.certificate.label}</Label>
+            <p className="text-xs text-muted-foreground">{t.signupPage.certificateIntro}</p>
+            <label
+              htmlFor="certificate"
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground transition-colors hover:border-primary/50"
+            >
+              {certificate ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-primary" />
+                  <span className="truncate text-foreground">{certificate.name}</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4" />
+                  {t.signupPage.docs.certificate.upload}
+                </>
+              )}
+            </label>
+            <input
+              id="certificate"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              className="hidden"
+              onChange={(e) => {
+                setCertificate(e.target.files?.[0] ?? null);
+                setCertificateError(false);
+              }}
+            />
+            {certificateError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t.signupPage.certificateRequired}
+              </p>
+            )}
+          </div>
           <StepFooter onBack={back} />
         </form>
       )}
 
-      {/* ---------- STEP 5 (Provider): Documents ---------- */}
+      {/* ---------- STEP 5 (Provider): Payout placeholder + submit ---------- */}
       {step === 5 && role === "provider" && (
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            next();
-          }}
-        >
-          <p className="text-sm text-muted-foreground">{t.signupPage.docsIntro}</p>
-          {(
-            [
-              { key: "certificate", ...t.signupPage.docs.certificate, required: true },
-              { key: "transcript", ...t.signupPage.docs.transcript, required: true },
-              { key: "cv", ...t.signupPage.docs.cv, required: true },
-              { key: "license", ...t.signupPage.docs.license, required: false },
-            ] as const
-          ).map(({ key, label, upload, required }) => (
-            <div key={key} className="space-y-2">
-              <Label htmlFor={key}>
-                {label}{" "}
-                {!required && (
-                  <span className="text-xs text-muted-foreground">{t.signupPage.optional}</span>
-                )}
-              </Label>
-              <label
-                htmlFor={key}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground transition-colors hover:border-primary/50"
-              >
-                {docs[key] ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                    <span className="truncate text-foreground">{docs[key]!.name}</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-4 w-4" />
-                    {upload}
-                  </>
-                )}
-              </label>
-              <input
-                id={key}
-                type="file"
-                accept="image/*,.pdf,.doc,.docx"
-                className="hidden"
-                onChange={(e) => setDocs((d) => ({ ...d, [key]: e.target.files?.[0] ?? null }))}
-              />
-            </div>
-          ))}
-          <StepFooter onBack={back} />
-        </form>
-      )}
-
-      {/* ---------- STEP 6 (Provider): Payout placeholder + submit ---------- */}
-      {step === 6 && role === "provider" && (
         <form className="space-y-5" onSubmit={finishProviderSignup}>
           <div className="rounded-lg border border-border bg-secondary/40 p-4">
             <div className="flex items-start gap-3">
@@ -908,8 +857,8 @@ function Signup() {
         </form>
       )}
 
-      {/* ---------- STEP 7 (Provider): Pending review ---------- */}
-      {step === 7 && role === "provider" && (
+      {/* ---------- STEP 6 (Provider): Pending review ---------- */}
+      {step === 6 && role === "provider" && (
         <div className="space-y-6 text-center">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-primary/10 text-primary">
             <Clock className="h-8 w-8" />
