@@ -87,6 +87,26 @@ function Test-CodeObject([string]$label, $aces, [string]$ownerSid, [string[]]$to
   if ($ownerSid -and $tokenSids -contains $ownerSid) { $out += ("OWNER of {0} is in the pool token ({1}): an owner can rewrite the ACL" -f $label, $ownerSid) }
   $out
 }
+# ---- safe static asset for the HTTP health check ----
+# Only a plain, visible, allow-listed asset may be requested: never .htaccess, dot-files, configuration, scripts, keys or env files.
+# (A previous run picked public\.htaccess; IIS correctly answers 404 for it, which triggered a needless rollback.)
+$STATIC_HEALTH_NAME = 'talimi-health.txt'; $STATIC_HEALTH_CONTENT = 'talimi-static-health-ok'
+function Test-SafeStaticName([string]$name) {
+  if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(txt|ico|png|jpg|jpeg|gif|svg|webp|css|js|woff2?)$') { return $false }       # no leading dot, no spaces/odd characters
+  if ($name -match '(?i)(htaccess|htpasswd|\.env|config|secret|password|credential|\.key|\.pem|\.sql|\.bak|\.log|\.php|\.ini)') { return $false }
+  $true
+}
+# Returns the asset to request: the dedicated health file first (exact content check), then favicon.ico / robots.txt, then any other safe file.
+function Get-SafeStaticAsset([string]$PublicDir) {
+  if (-not (Test-Path -LiteralPath $PublicDir)) { return $null }
+  $files = @(Get-ChildItem -LiteralPath $PublicDir -File -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::Hidden) -and -not ($_.Attributes -band [IO.FileAttributes]::System) -and (Test-SafeStaticName $_.Name) })
+  $h = $files | Where-Object { $_.Name -eq $STATIC_HEALTH_NAME } | Select-Object -First 1
+  if ($h) { return [pscustomobject]@{ Name = $h.Name; ExpectedContent = $STATIC_HEALTH_CONTENT; Dedicated = $true } }
+  foreach ($pref in 'favicon.ico', 'robots.txt') { $f = $files | Where-Object { $_.Name -eq $pref -and $_.Length -gt 0 } | Select-Object -First 1; if ($f) { return [pscustomobject]@{ Name = $f.Name; ExpectedContent = $null; Dedicated = $false } } }
+  $f = $files | Where-Object { $_.Length -gt 0 } | Sort-Object Name | Select-Object -First 1
+  if ($f) { return [pscustomobject]@{ Name = $f.Name; ExpectedContent = $null; Dedicated = $false } }
+  $null
+}
 function Get-LiveAces([string]$p) { $acl = Get-Acl -LiteralPath $p; [pscustomobject]@{ Aces = @($acl.Access); Owner = (ConvertTo-SidValue (New-Object Security.Principal.NTAccount($acl.Owner))) } }
 
 # ======================= self test (offline, synthetic ACLs, no ACL is touched) =======================
@@ -113,6 +133,20 @@ if ($SelfTest) {
   Expect 'Administrators owner + SYSTEM Full -> clean' (@(Test-CodeObject 'app' @($rx, (New-Ace 'S-1-5-18' 'FullControl')) 'S-1-5-32-544' $tokenAfter).Count -eq 0)
   $st = @($rx, (New-Ace $poolSidT 'Modify'))
   Expect 'storage Modify gives the pool read+write (needed)' ((((Get-EffectiveBits $st $tokenAfter) -band $WRITE) -ne 0) -and (((Get-EffectiveBits $st $tokenAfter) -band $READ) -ne 0))
+  # static health asset selection (synthetic folder under %TEMP%, deleted afterwards)
+  $sd = Join-Path ([IO.Path]::GetTempPath()) ('talimi-static-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $sd | Out-Null
+  try {
+    foreach ($n in '.htaccess', '.env', 'web.config', 'index.php', 'composer.json', 'secret.txt', 'id_rsa.pem', 'app.log', 'x y.txt') { Set-Content -LiteralPath "$sd\$n" 'x' }
+    [IO.File]::WriteAllBytes("$sd\robots.txt", [byte[]]@()); $h1 = Get-SafeStaticAsset $sd      # empty robots.txt is not a usable asset
+    Expect 'only sensitive/hidden/config/script files present -> NO asset selected (never .htaccess)' ($null -eq $h1)
+    Expect 'name filter rejects .htaccess, dot-files, web.config, .env, php, keys, logs' (-not (Test-SafeStaticName '.htaccess') -and -not (Test-SafeStaticName 'web.config') -and -not (Test-SafeStaticName '.env') -and -not (Test-SafeStaticName 'index.php') -and -not (Test-SafeStaticName 'id_rsa.pem') -and -not (Test-SafeStaticName 'app.log') -and -not (Test-SafeStaticName '.hidden.txt'))
+    Set-Content -LiteralPath "$sd\favicon.ico" 'ico'; $h2 = Get-SafeStaticAsset $sd
+    Expect 'favicon.ico is selected over unsafe files' ($h2.Name -eq 'favicon.ico' -and -not $h2.Dedicated)
+    Set-Content -LiteralPath "$sd\robots.txt" 'User-agent: *'; Set-Content -LiteralPath "$sd\talimi-health.txt" $STATIC_HEALTH_CONTENT; $h3 = Get-SafeStaticAsset $sd
+    Expect 'dedicated talimi-health.txt wins and carries an exact expected content' ($h3.Name -eq 'talimi-health.txt' -and $h3.Dedicated -and $h3.ExpectedContent -eq 'talimi-static-health-ok')
+    $hid = Get-Item -LiteralPath "$sd\talimi-health.txt"; $hid.Attributes = $hid.Attributes -bor [IO.FileAttributes]::Hidden; [IO.File]::Delete("$sd\favicon.ico")
+    Expect 'a Hidden-attribute file is never selected' ((Get-SafeStaticAsset $sd).Name -eq 'robots.txt')
+  } finally { Get-ChildItem -LiteralPath $sd -Force | ForEach-Object { $_.Attributes = 'Normal' }; [IO.Directory]::Delete($sd, $true) }
   Write-Host ("`nSelf test: {0}" -f $(if ($fail) { "$fail FAILED" } else { 'all passed' }))
   exit $(if ($fail) { 1 } else { 0 })
 }
@@ -211,11 +245,16 @@ foreach ($n in $need) {
   Write-Host ("  {0,-8} {1,-52} {2}" -f $(if ($ok) { 'OK' } else { 'MISSING' }), $n.P, $n.Why) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
 }
 
+Write-Host "`n== 5b. Static asset for the post-change HTTP check ==" -ForegroundColor Cyan
+$asset = Get-SafeStaticAsset "$B\public"
+if ($asset) { Write-Host ("  will request /{0} and expect HTTP 200{1}" -f $asset.Name, $(if ($asset.Dedicated) { " with the exact content '$($asset.ExpectedContent)'" } else { ' (no dedicated health file yet; deploy one so the check verifies content)' })) -ForegroundColor Green }
+else { $failures.Add("No safe static asset in $B\public. Create the harmless health file: Set-Content -Path '$B\public\$STATIC_HEALTH_NAME' -Value '$STATIC_HEALTH_CONTENT' -Encoding ascii (or deploy the release that contains it). .htaccess, dot-files and config files are never used.") ; Write-Host '  none found (fail closed)' -ForegroundColor Red }
+
 Write-Host "`n== 6. Commands that -Apply would run (Talimi only) ==" -ForegroundColor Cyan
 Write-Host "  appcmd list apppool `"$Pool`" /config /xml        (export to $stateDir\apppool-before.xml)"
 if ($anonNeedsChange) { Write-Host "  appcmd set config `"$Site`" -section:$anonSection /userName:`"`" /commit:apphost" }
 if (-not $AnonymousOnly) { Write-Host "  appcmd set apppool `"$Pool`" /processModel.manualGroupMembership:true" }
-Write-Host "  validate: GET $ApiUrl/up, /api/v1/plans, a static file; php-cgi.exe owner must be IIS APPPOOL\$Pool; automatic revert on any failure"
+Write-Host "  validate: GET $ApiUrl/up, /api/v1/plans, a safe static asset (never .htaccess); php-cgi.exe owner must be IIS APPPOOL\$Pool; automatic revert on any failure"
 Write-Host "  rollback: .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle"
 if ($mgm -eq 'true' -and -not $anonNeedsChange) { Write-Host "`nAlready hardened (manualGroupMembership=true, anonymous identity is the pool)." -ForegroundColor Green }
 
@@ -257,10 +296,17 @@ try {
     } catch { Start-Sleep -Seconds 10 }
   }
   if (-not $ok) { throw 'Health check failed after the change (/up or /api/v1/plans).' }
-  # static files must still be served now that anonymous requests run as the pool identity (not IUSR)
-  $static = @(Get-ChildItem "$B\public" -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -notin '.php', '.config' -and $_.Length -gt 0 } | Select-Object -First 1)
-  if ($static.Count) { $r3 = Invoke-WebRequest "$ApiUrl/$($static[0].Name)" -UseBasicParsing -TimeoutSec 20; if ($r3.StatusCode -ne 200) { throw "Static file $($static[0].Name) is not served (HTTP $($r3.StatusCode))." }; Write-Host "  static file OK: $($static[0].Name)" }
-  else { Write-Host '  Warning: no static file in public to test; check one manually.' -ForegroundColor Yellow }
+  # static files must still be served now that anonymous requests run as the pool identity (not IUSR).
+  # Only a safe, visible, allow-listed asset is requested (never .htaccess / dot-files / config); the dedicated health file must return its exact content.
+  $asset = Get-SafeStaticAsset "$B\public"
+  if (-not $asset) { throw 'No safe static asset in public (see preflight).' }
+  $r3 = Invoke-WebRequest "$ApiUrl/$($asset.Name)" -UseBasicParsing -TimeoutSec 20
+  if ($r3.StatusCode -ne 200) { throw "Static asset $($asset.Name) returned HTTP $($r3.StatusCode), expected 200." }
+  if ($asset.Dedicated) {
+    $body = if ($r3.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r3.Content) } else { [string]$r3.Content }
+    if ($body.Trim() -ne $asset.ExpectedContent) { throw "Static asset $($asset.Name) returned unexpected content." }
+  }
+  Write-Host "  static asset OK: $($asset.Name) (HTTP 200$(if ($asset.Dedicated) { ', exact content' }))"
   $after = @(Get-CimInstance Win32_Process -Filter "Name='php-cgi.exe'" | Where-Object { $_.ExecutablePath -like "$Root\*" })
   foreach ($p in $after) { $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner; if ("$($o.Domain)\$($o.User)" -notlike "IIS APPPOOL\$Pool") { throw "php-cgi.exe still runs as $($o.Domain)\$($o.User), not the pool identity." } }
   if (-not $after.Count) { Write-Host 'Warning: no php-cgi.exe visible to confirm its owner; check manually.' -ForegroundColor Yellow }
