@@ -1,113 +1,188 @@
 <#
 .SYNOPSIS
   ONE-TIME hardening + install for the Talimi staging pull-deployer. Run as Administrator, after review.
-  DEFAULT IS A DRY RUN: it only prints the exact commands. Nothing changes unless -Apply is passed.
+  DEFAULT IS A DRY RUN: it only reads state and prints the exact commands. Nothing changes unless -Apply is passed.
 
 .DESCRIPTION
-  Design (see docs/release/SERVER-SECURITY.md):
+  Design (see docs/release/SERVER-SECURITY.md and SECURITY-GATE.md):
    * No GitHub runner on the VPS. GitHub-hosted runners build/test; this server PULLS a verified artifact.
    * svc-talimi-deploy (standard user) runs only the fixed scripts in C:\Talimi-Admin, which it cannot modify.
    * Pool recycling = one parameterless SYSTEM task that can only recycle 'Talimi-Staging'.
-   * Every ACL change is confined to C:\Talimi-Staging and C:\Talimi-Admin. CPA paths, pool, bindings, certificate
-     and database are never referenced, read or modified. A guard rejects any target outside those two roots.
-   * ACLs are saved first (icacls /save) so every change can be undone with icacls /restore.
+   * Every ACL change is confined to C:\Talimi-Staging and C:\Talimi-Admin (guard in AclTools.ps1). CPA paths, pool,
+     bindings, certificate and database are never referenced, read or modified.
+
+  Safety properties (all fail closed: any error stops the script, nothing continues after a failed step):
+   * IDEMPOTENT. Existing local accounts (e.g. svc-talimi-deploy) are KEPT as they are: never recreated, password never
+     reset, never modified. An existing account that is a member of Administrators or IIS_IUSRS stops the script.
+     Existing scheduled tasks are kept unless -ReregisterTasks. Re-running re-applies the same ACLs.
+   * BACKUP BEFORE CHANGE, verified. DACLs (icacls /save) AND owners (icacls /save does not store owners) are saved with a
+     manifest + SHA-256 into C:\Talimi-Admin\acl-backup\original (never overwritten; later runs add run-<time>).
+     The backup folder is admin-only. A reparse point (junction/symlink) inside the tree stops the script, because
+     icacls /T follows links.
+   * Owners are changed ONLY for objects owned by Users/Everyone/Authenticated Users/IIS_IUSRS/IUSR/the pool/the worker.
+   * Requires the Talimi site's anonymous identity to be the pool identity first (see below), so that removing IUSR from
+     the tree cannot break PHP or static files.
+   * ROLLBACK: .\Restore-TalimiAcl.ps1 -Apply (restores DACLs and owners from the backup and verifies them).
+
+  Order on the server: Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle  ->  Setup-Server.ps1 -Apply  ->
+  Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle.
 #>
 [CmdletBinding()]
 param(
   [switch]$Apply,
+  [switch]$ReregisterTasks,
+  [switch]$AllowInternalReparse,
   [string]$DeployUser = 'svc-talimi-deploy',
   [string]$Root  = 'C:\Talimi-Staging',
   [string]$Admin = 'C:\Talimi-Admin',
-  [string]$Pool  = 'Talimi-Staging'
+  [ValidateSet('Talimi-Staging')][string]$Pool = 'Talimi-Staging',
+  [ValidateSet('Talimi-Staging')][string]$Site = 'Talimi-Staging'
 )
 $ErrorActionPreference = 'Stop'
 if ($Root -ne 'C:\Talimi-Staging' -or $Admin -ne 'C:\Talimi-Admin') { throw 'Roots are fixed to C:\Talimi-Staging and C:\Talimi-Admin.' }
 if ($Apply -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) { throw 'Run as Administrator.' }
-
-$B   = "$Root\source\backend"
-$pool = "IIS AppPool\$Pool"
+. "$PSScriptRoot\AclTools.ps1"
+$Roots = @($Root, $Admin)
+$WorkerUser = 'svc-talimi-worker'
+$B = "$Root\source\backend"
+$poolAcct = "IIS AppPool\$Pool"
 $step = 0
+$mode = if ($Apply) { 'APPLYING' } else { 'DRY RUN' }
 function Step([string]$why, [string]$exe, [string[]]$a) {
   $script:step++
-  foreach ($t in $a) { if ($t -match '^[A-Za-z]:\\' -and $t -notlike 'C:\Talimi-Staging*' -and $t -notlike 'C:\Talimi-Admin*') { throw "Guard: refusing target outside Talimi roots: $t" } }
   Write-Host ("[{0:00}] {1}" -f $script:step, $why) -ForegroundColor Cyan
   Write-Host ("     {0} {1}" -f $exe, ($a -join ' '))
-  if ($Apply) { & $exe @a | Out-Null; if ($LASTEXITCODE -ne 0 -and $exe -ne 'icacls.exe') { throw "failed: $exe" } }
+  if ($Apply) { if ($exe -ne 'icacls.exe') { throw "Step supports icacls.exe only: $exe" }; Invoke-Icacls $a $Roots | Out-Null }     # throws on any failure
 }
 Write-Host ($(if ($Apply) { '*** APPLYING ***' } else { '*** DRY RUN: nothing is changed. Re-run with -Apply to execute. ***' })) -ForegroundColor Yellow
 
-# 0. Accounts (standard users, not administrators)
+# ---------------- 0. Read-only preflight (always) ----------------
+Write-Host "`n== Preflight (read-only) ==" -ForegroundColor Cyan
+# 0a. accounts: keep existing ones untouched
+$adminsSid = 'S-1-5-32-544'; $iisUsrsSid = 'S-1-5-32-568'
+foreach ($u in $DeployUser, $WorkerUser) {
+  $acct = Get-LocalUser -Name $u -ErrorAction SilentlyContinue
+  if ($acct) {
+    foreach ($gsid in $adminsSid, $iisUsrsSid) {
+      $g = Get-LocalGroup -SID $gsid
+      if (Get-LocalGroupMember -Group $g -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -eq $acct.SID.Value }) { throw "Account '$u' is a member of '$($g.Name)'. Refusing (a service account must not be an administrator or IIS_IUSRS member). Remove it yourself, then re-run." }
+    }
+    Write-Host ("  account {0}: EXISTS (enabled={1}) -> kept as is; password and groups are not touched" -f $u, $acct.Enabled)
+  } else { Write-Host ("  account {0}: missing -> {1}" -f $u, $(if ($Apply) { 'will be created (standard user, random password shown once)' } else { 'would be created (standard user, random password shown once)' })) }
+}
+# 0b. the Talimi site must already use the pool identity for anonymous requests
+$appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe'
+$anon = $null
+if (Test-Path $appcmd) {
+  $x = (& $appcmd list config $Site '-section:system.webServer/security/authentication/anonymousAuthentication' 2>&1 | Out-String)
+  if ($LASTEXITCODE -eq 0 -and $x -match 'userName="([^"]*)"') { $anon = $Matches[1] }
+}
+if ($null -eq $anon) { Write-Host "  site '$Site' anonymous identity: UNKNOWN (appcmd not available or site not found)" -ForegroundColor Yellow }
+elseif ($anon -eq '') { Write-Host "  site '$Site' anonymous identity: the application pool identity (OK)" -ForegroundColor Green }
+else { Write-Host "  site '$Site' anonymous identity: '$anon'. PHP/static files may run as this account; removing it from the Talimi tree would break the site." -ForegroundColor Red }
+$anonOk = ($anon -eq '')
+# 0c. tree facts
+$treeCount = 0; $links = @(); $riskyRows = @()
+if (Test-Path -LiteralPath $Root) {
+  $objs = @(Get-TreeObjects $Root); $treeCount = $objs.Count
+  $links = @($objs | Where-Object { [IO.File]::GetAttributes($_) -band [IO.FileAttributes]::ReparsePoint })
+  $poolSid = try { Get-SidString $poolAcct } catch { $null }; $workerSid = try { Get-SidString $WorkerUser } catch { $null }
+  $risky = @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-568', 'S-1-5-17') + @($poolSid, $workerSid | Where-Object { $_ })
+  $riskyRows = @($objs | Where-Object { -not ([IO.File]::GetAttributes($_) -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { [pscustomobject]@{ Path = $_; OwnerSid = (Get-OwnerSid $_) } } | Where-Object { $risky -contains $_.OwnerSid })
+  Write-Host ("  tree {0}: {1} objects, {2} reparse point(s), {3} object(s) owned by Users/Everyone/IUSR/pool/worker (these get owner = Administrators; every other owner is left alone)" -f $Root, $treeCount, $links.Count, $riskyRows.Count)
+  $links | ForEach-Object { Write-Host ("    link: {0} -> {1}" -f $_, @((Get-Item -LiteralPath $_ -Force).Target)[0]) -ForegroundColor Yellow }
+} else { Write-Host "  tree $Root does not exist on this machine." -ForegroundColor Yellow }
+$origDir = "$Admin\acl-backup\original"
+$bkDir = if (Test-Path -LiteralPath $origDir) { "$Admin\acl-backup\run-$(Get-Date -Format yyyyMMdd-HHmmss)" } else { $origDir }
+Write-Host ("  ACL backup target: {0} ({1})" -f $bkDir, $(if ($bkDir -eq $origDir) { 'first run: this becomes the ORIGINAL, never overwritten' } else { 'the ORIGINAL backup already exists and is kept' }))
+if ($Apply) {
+  if (-not (Test-Path -LiteralPath $Root)) { throw "$Root does not exist." }
+  if (-not (Test-Path -LiteralPath $B)) { throw "$B does not exist." }
+  if (-not $anonOk) { throw "Site anonymous identity is not the pool identity. Run first: Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle (validated, with rollback), then re-run this script." }
+}
+$ownerNote = ''
+
+# ---------------- 1. accounts ----------------
 if ($Apply) {
   Add-Type -AssemblyName System.Web
-  foreach ($u in $DeployUser, 'svc-talimi-worker') {
+  foreach ($u in $DeployUser, $WorkerUser) {
     if (-not (Get-LocalUser -Name $u -ErrorAction SilentlyContinue)) {
       $pw = [System.Web.Security.Membership]::GeneratePassword(40, 8)
       New-LocalUser -Name $u -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires -UserMayNotChangePassword -Description 'Talimi staging service account' | Out-Null
       Write-Host "Created $u. Password (shown once; needed for Register-ScheduledTask; keep in a password manager):`n$pw" -ForegroundColor Yellow
     }
   }
-} else { Write-Host "[00] New-LocalUser $DeployUser, svc-talimi-worker (standard users, random 40-char passwords, shown once)" -ForegroundColor Cyan }
+} else { Write-Host "[00] Missing accounts above would be created; existing ones are kept untouched" -ForegroundColor Cyan }
 
-if ($Apply) { New-Item -ItemType Directory -Force -Path "$Root\releases", "$Root\backups", "$Root\deploy-logs", "$Root\logs", "$Admin\secrets", "$Admin\acl-backup" | Out-Null }
+# ---------------- 2. admin folder first, so the backup is admin-only ----------------
+if ($Apply) { New-Item -ItemType Directory -Force -Path $Admin, "$Admin\secrets", "$Admin\acl-backup" | Out-Null }
+Step 'C:\Talimi-Admin: only SYSTEM+Administrators can write; deploy account read/execute' icacls.exe @($Admin, '/inheritance:r', '/grant:r',
+  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)RX")
+Step 'acl-backup: Administrators + SYSTEM only (the deploy account must not read or change the rollback data)' icacls.exe @("$Admin\acl-backup", '/inheritance:r', '/grant:r',
+  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F')
+Step 'secrets folder: Administrators+SYSTEM full, deploy read' icacls.exe @("$Admin\secrets", '/inheritance:r', '/grant:r',
+  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)R")
 
-# 1. Safety net: save current ACLs
-Step 'Save current ACLs of the Talimi tree (undo: icacls C:\Talimi-Staging /restore <file>)' icacls.exe @($Root, '/save', "$Admin\acl-backup\talimi-staging-$(Get-Date -Format yyyyMMdd-HHmmss).acl", '/T', '/C')
+# ---------------- 3. verified backup of DACLs AND owners (fail closed) ----------------
+Write-Host "[bk] Backup DACLs (icacls /save) + owners (owners.csv) + manifest/SHA-256 -> $bkDir" -ForegroundColor Cyan
+Write-Host "     rollback: .\Restore-TalimiAcl.ps1 -Apply   (native equivalent for the DACL part: icacls C:\ /restore $bkDir\acl.txt, i.e. the PARENT of the tree, not the tree itself)"
+if ($Apply) {
+  $m = if ($AllowInternalReparse) { New-AclBackup $Root $bkDir $Roots -AllowInternalReparse } else { New-AclBackup $Root $bkDir $Roots }
+  Write-Host ("     backup OK: {0} objects, {1} reparse point(s), manifest verified" -f $m.objects, $m.reparsePoints) -ForegroundColor Green
+  Invoke-Icacls @($bkDir, '/inheritance:r', '/grant:r', 'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F') $Roots | Out-Null
+  New-Item -ItemType Directory -Force -Path "$Root\releases", "$Root\backups", "$Root\deploy-logs", "$Root\logs" | Out-Null      # only AFTER the backup
+}
 
-# 2. Close the broad inheritance: no Users / Authenticated Users / Everyone anywhere under the Talimi root
+# ---------------- 4. ACLs ----------------
 Step 'Stop inheriting from C:\ (keep copies of current entries first)' icacls.exe @($Root, '/inheritance:d')
 foreach ($grp in 'BUILTIN\Users', 'NT AUTHORITY\Authenticated Users', 'Everyone', 'BUILTIN\IIS_IUSRS', 'NT AUTHORITY\IUSR') {
   Step "Remove $grp from the Talimi tree (read, create, write, everything)" icacls.exe @($Root, '/remove:g', $grp, '/T', '/C')
 }
-Step 'Owner of the Talimi tree = Administrators (an owner can rewrite ACLs, so neither the pool nor Users may own application code)' icacls.exe @($Root, '/setowner', 'BUILTIN\Administrators', '/T', '/C')
+Write-Host ("[--] Owner = Administrators ONLY for the {0} object(s) owned by Users/Everyone/Authenticated Users/IIS_IUSRS/IUSR/pool/worker (original owners are in owners.csv)" -f $riskyRows.Count) -ForegroundColor Cyan
+if ($Apply) {
+  $ownRows = @(Import-Csv (Join-Path $bkDir 'owners.csv') | Where-Object { $_.Reparse -ne 'True' -and $risky -contains $_.OwnerSid })
+  foreach ($r in $ownRows) { Invoke-Icacls @($r.Path, '/setowner', 'BUILTIN\Administrators') $Roots | Out-Null }
+  Write-Host ("     changed owner of {0} object(s)" -f $ownRows.Count)
+}
 Step 'Base rights: SYSTEM+Administrators full; IIS pool, deploy and worker accounts read/execute only' icacls.exe @($Root, '/grant:r',
-  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${pool}:(OI)(CI)RX", "${DeployUser}:(OI)(CI)RX", 'svc-talimi-worker:(OI)(CI)RX')
-# tools, php83, git, runner folders: nobody but Administrators can write (already true after the above)
-
-# 3. Writable places, each minimal
-Step 'Application writes: storage + bootstrap\cache (pool, deploy, worker)' icacls.exe @("$B\storage", '/grant', "${pool}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", 'svc-talimi-worker:(OI)(CI)M', '/T')
-Step 'bootstrap\cache' icacls.exe @("$B\bootstrap\cache", '/grant', "${pool}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", 'svc-talimi-worker:(OI)(CI)M', '/T')
+  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${poolAcct}:(OI)(CI)RX", "${DeployUser}:(OI)(CI)RX", "${WorkerUser}:(OI)(CI)RX")
+Step 'Application writes: storage (pool, deploy, worker)' icacls.exe @("$B\storage", '/grant', "${poolAcct}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M", '/T')
+Step 'bootstrap\cache' icacls.exe @("$B\bootstrap\cache", '/grant', "${poolAcct}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M", '/T')
 Step 'Deploy account may replace application code (the pool and worker may NOT)' icacls.exe @($B, '/grant', "${DeployUser}:(OI)(CI)M")
-Step 'IIS anonymous static files (public) need read for IUSR' icacls.exe @("$B\public", '/grant', 'IUSR:(OI)(CI)RX')
+Step 'IIS static files (public) readable by IUSR (read only; unused once anonymous = pool identity)' icacls.exe @("$B\public", '/grant', 'IUSR:(OI)(CI)RX')
 Step 'Deploy history, releases, worker logs' icacls.exe @("$Root\releases", '/grant', "${DeployUser}:(OI)(CI)M")
 Step 'deploy-logs' icacls.exe @("$Root\deploy-logs", '/grant', "${DeployUser}:(OI)(CI)M")
-Step 'logs (worker + deploy)' icacls.exe @("$Root\logs", '/grant', "${DeployUser}:(OI)(CI)M", 'svc-talimi-worker:(OI)(CI)M')
-
-# 4. Secrets: .env and DB dumps readable only by the identities that need them
+Step 'logs (worker + deploy)' icacls.exe @("$Root\logs", '/grant', "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M")
 Step '.env: only SYSTEM, Administrators, the pool, deploy (migrate) and worker (queue) may read; nobody else' icacls.exe @("$B\.env", '/inheritance:r', '/grant:r',
-  'NT AUTHORITY\SYSTEM:F', 'BUILTIN\Administrators:F', "${pool}:R", "${DeployUser}:R", 'svc-talimi-worker:R')
+  'NT AUTHORITY\SYSTEM:F', 'BUILTIN\Administrators:F', "${poolAcct}:R", "${DeployUser}:R", "${WorkerUser}:R")
 Step 'backups (database dumps): Administrators, SYSTEM and the deploy account only' icacls.exe @("$Root\backups", '/inheritance:r', '/grant:r',
   'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)M")
-Step 'web.config: deploy account read-only (it cannot rewrite IIS config)' icacls.exe @("$B\public\web.config", '/inheritance:d')
-Step 'web.config deny-write for deploy account' icacls.exe @("$B\public\web.config", '/deny', "${DeployUser}:(W,D,WDAC,WO)")
+Step 'web.config: copy inherited entries so a deny can be added' icacls.exe @("$B\public\web.config", '/inheritance:d')
+Step 'web.config deny-write for the deploy account (it cannot rewrite IIS config)' icacls.exe @("$B\public\web.config", '/deny', "${DeployUser}:(W,D,WDAC,WO)")
 
-# 5. Admin-owned code + secrets folder
-Step 'C:\Talimi-Admin: only SYSTEM+Administrators can write; deploy account read/execute' icacls.exe @($Admin, '/inheritance:r', '/grant:r',
-  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)RX")
-Step 'secrets folder: Administrators+SYSTEM full, deploy read' icacls.exe @("$Admin\secrets", '/inheritance:r', '/grant:r',
-  'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)R")
-
+# ---------------- 5. scripts + tasks ----------------
+$copy = 'Deploy-Backend.ps1', 'Invoke-PullDeploy.ps1', 'Recycle-Staging-Pool.ps1', 'Run-QueueWorker.ps1', 'Run-Scheduler.ps1', 'Run-Reverb.ps1', 'AclTools.ps1', 'Restore-TalimiAcl.ps1'
 if ($Apply) {
-  foreach ($f in 'Deploy-Backend.ps1', 'Invoke-PullDeploy.ps1', 'Recycle-Staging-Pool.ps1', 'Run-QueueWorker.ps1', 'Run-Scheduler.ps1', 'Run-Reverb.ps1') { Copy-Item "$PSScriptRoot\$f" "$Admin\$f" -Force }
+  foreach ($f in $copy) { Copy-Item "$PSScriptRoot\$f" "$Admin\$f" -Force }
   if (-not (Test-Path "$Admin\allowed-actors.txt")) { Set-Content "$Admin\allowed-actors.txt" "# GitHub logins allowed to trigger staging backend deploys (one per line, admin-edited only)" -Encoding ascii }
   $ex = "$Root\source\.git\info\exclude"
   if ((Test-Path $ex) -and -not (Select-String -Path $ex -Pattern 'backend/public/version.json' -Quiet)) { Add-Content $ex "`nbackend/public/version.json" }
-} else { Write-Host '[--] Copy the six deploy/worker scripts from the repo into C:\Talimi-Admin (admin-reviewed copy; re-copy after any change)' -ForegroundColor Cyan }
+} else { Write-Host "[--] Copy $($copy -join ', ') into C:\Talimi-Admin (admin-reviewed copy; re-copy after any change)" -ForegroundColor Cyan }
 
-# 6. Narrow elevation: parameterless SYSTEM task that can only recycle Talimi-Staging; deploy user may only RUN it
-Write-Host '[06] Register scheduled task \Talimi\Recycle-Staging-Pool (SYSTEM) + SDDL: deploy user = read+execute only' -ForegroundColor Cyan
+$recycleExists = [bool](Get-ScheduledTask -TaskPath '\Talimi\' -TaskName 'Recycle-Staging-Pool' -ErrorAction SilentlyContinue)
+$pullExists = [bool](Get-ScheduledTask -TaskPath '\Talimi\' -TaskName 'Pull-Deploy' -ErrorAction SilentlyContinue)
+Write-Host ('[06] Scheduled task \Talimi\Recycle-Staging-Pool (SYSTEM; deploy user = read+execute only): ' + $(if ($recycleExists -and -not $ReregisterTasks) { 'EXISTS -> kept' } else { 'will be registered' })) -ForegroundColor Cyan
 Write-Host '     SDDL  D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;<SID of svc-talimi-deploy>)'
-if ($Apply) {
+if ($Apply -and ($ReregisterTasks -or -not $recycleExists)) {
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Admin\Recycle-Staging-Pool.ps1`""
   Register-ScheduledTask -TaskPath '\Talimi\' -TaskName 'Recycle-Staging-Pool' -Action $action -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
   $sid = (Get-LocalUser $DeployUser).SID.Value
   $svc = New-Object -ComObject Schedule.Service; $svc.Connect()
   $svc.GetFolder('\Talimi').GetTask('Recycle-Staging-Pool').SetSecurityDescriptor("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$sid)", 0)
 }
-
-# 7. The pull-deployer itself (runs as the deploy account, every minute, never overlaps)
-Write-Host '[07] Register scheduled task \Talimi\Pull-Deploy as svc-talimi-deploy (prompts for its password)' -ForegroundColor Cyan
-if ($Apply) {
-  $cred = Get-Credential -UserName $DeployUser -Message 'Password of svc-talimi-deploy (from step 0)'
+Write-Host ('[07] Scheduled task \Talimi\Pull-Deploy as svc-talimi-deploy (registered DISABLED): ' + $(if ($pullExists -and -not $ReregisterTasks) { 'EXISTS -> kept (no password prompt)' } else { 'will be registered (prompts for the account password)' })) -ForegroundColor Cyan
+if ($Apply -and ($ReregisterTasks -or -not $pullExists)) {
+  $cred = Get-Credential -UserName $DeployUser -Message 'Password of svc-talimi-deploy'
   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Admin\Invoke-PullDeploy.ps1`""
   $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
   $s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -StartWhenAvailable
@@ -115,4 +190,5 @@ if ($Apply) {
   Disable-ScheduledTask -TaskPath '\Talimi\' -TaskName 'Pull-Deploy' | Out-Null
   Write-Host 'Pull-Deploy is registered DISABLED. Enable it only after the token file exists (docs/release/SERVER-SECURITY.md step 6).' -ForegroundColor Yellow
 }
-Write-Host "`nDone ($step steps). Then run deploy\windows\Audit-Isolation.ps1 (read-only) to confirm." -ForegroundColor Green
+if ($Apply) { Write-Host "`nDone ($step icacls steps). Next: Audit-Isolation.ps1 (read-only), then Harden-TalimiPool.ps1 (preflight must pass). Rollback: Restore-TalimiAcl.ps1 -Apply" -ForegroundColor Green }
+else { Write-Host "`nDry run finished ($step icacls steps listed). Changes: none." -ForegroundColor Green }

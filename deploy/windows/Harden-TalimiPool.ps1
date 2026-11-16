@@ -25,6 +25,7 @@
 .EXAMPLE
   .\Harden-TalimiPool.ps1                                  # preflight + dry run, changes nothing
   .\Harden-TalimiPool.ps1 -SelfTest                        # offline test of the permission model, needs no IIS
+  .\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle   # STEP 1 (before Setup-Server.ps1 -Apply): only IUSR -> pool identity, validated, with rollback
   .\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle        # administrator, after review and approval
   .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
   # manual rollback:
@@ -38,6 +39,7 @@ param(
   [switch]$AcceptPoolRecycle,
   [switch]$NoAutoRollback,
   [switch]$SelfTest,
+  [switch]$AnonymousOnly,
   [ValidateSet('Talimi-Staging')][string]$Pool = 'Talimi-Staging',
   [ValidateSet('Talimi-Staging')][string]$Site = 'Talimi-Staging',
   [string]$Root = 'C:\Talimi-Staging',
@@ -175,7 +177,8 @@ $codeObjects = @($Root, "$Root\php83", "$Root\php83\php.ini", "$Root\php83\php-c
 $codeTrees = @("$B\app", "$B\config", "$B\database", "$B\routes", "$B\resources", "$B\public", "$B\bootstrap", "$Root\php83\ext")   # directories scanned recursively (bootstrap\cache excluded)
 $codeObjects += @("$B\vendor")                                                                                                      # vendor: top level (children inherit)
 $seen = @{}
-foreach ($pair in @(@('today (token incl. IIS_IUSRS)', $tokenCurrent), @('after change', $tokenAfter))) {
+$pairs = if ($AnonymousOnly) { Write-Host '  -AnonymousOnly: code-write gate skipped on purpose (this mode changes ONLY the site anonymous identity; run it BEFORE Setup-Server.ps1, which then fixes the ACLs). Required access is checked with today''s token.' -ForegroundColor Yellow; @() } else { @(@('today (token incl. IIS_IUSRS)', $tokenCurrent), @('after change', $tokenAfter)) }
+foreach ($pair in $pairs) {
   $name = $pair[0]; $tok = $pair[1]; $probs = New-Object System.Collections.Generic.List[string]; $n = 0
   $targets = New-Object System.Collections.Generic.List[string]
   foreach ($p in $codeObjects) { if (Test-Path -LiteralPath $p) { $targets.Add($p) } else { if (-not $seen.ContainsKey($p)) { Write-Host "  (missing, skipped) $p" -ForegroundColor DarkYellow; $seen[$p] = 1 } } }
@@ -202,7 +205,7 @@ $need = @(
   @{ P = "$B\storage"; R = 'W'; Why = 'logs, cache, sessions, uploads' }, @{ P = "$B\bootstrap\cache"; R = 'W'; Why = 'framework cache' })
 foreach ($n in $need) {
   if (-not (Test-Path -LiteralPath $n.P)) { Write-Host ("  MISSING  {0}" -f $n.P) -ForegroundColor Yellow; if ($n.R -eq 'W') { $failures.Add("Required writable directory missing: $($n.P)") }; continue }
-  $bits = Get-EffectiveBits (Get-LiveAces $n.P).Aces $tokenAfter
+  $bits = Get-EffectiveBits (Get-LiveAces $n.P).Aces $(if ($AnonymousOnly) { $tokenCurrent } else { $tokenAfter })
   $ok = if ($n.R -eq 'W') { ($bits -band $WRITE) -ne 0 -and ($bits -band $READ) -ne 0 } else { ($bits -band $READ) -ne 0 }
   if (-not $ok) { $failures.Add("Pool lacks required $($n.R) on $($n.P)") }
   Write-Host ("  {0,-8} {1,-52} {2}" -f $(if ($ok) { 'OK' } else { 'MISSING' }), $n.P, $n.Why) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
@@ -211,7 +214,7 @@ foreach ($n in $need) {
 Write-Host "`n== 6. Commands that -Apply would run (Talimi only) ==" -ForegroundColor Cyan
 Write-Host "  appcmd list apppool `"$Pool`" /config /xml        (export to $stateDir\apppool-before.xml)"
 if ($anonNeedsChange) { Write-Host "  appcmd set config `"$Site`" -section:$anonSection /userName:`"`" /commit:apphost" }
-Write-Host "  appcmd set apppool `"$Pool`" /processModel.manualGroupMembership:true"
+if (-not $AnonymousOnly) { Write-Host "  appcmd set apppool `"$Pool`" /processModel.manualGroupMembership:true" }
 Write-Host "  validate: GET $ApiUrl/up, /api/v1/plans, a static file; php-cgi.exe owner must be IIS APPPOOL\$Pool; automatic revert on any failure"
 Write-Host "  rollback: .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle"
 if ($mgm -eq 'true' -and -not $anonNeedsChange) { Write-Host "`nAlready hardened (manualGroupMembership=true, anonymous identity is the pool)." -ForegroundColor Green }
@@ -227,7 +230,8 @@ if (-not $Apply) { Write-Host "`nPreflight passed. Dry run finished. Changes: no
 # ======================= APPLY =======================
 Assert-Administrator
 if (-not $AcceptPoolRecycle) { throw 'This recycles the Talimi-Staging pool (brief restart of Talimi only). Re-run with -AcceptPoolRecycle.' }
-if ($mgm -eq 'true' -and -not $anonNeedsChange) { exit 0 }
+if ($AnonymousOnly -and -not $anonNeedsChange) { Write-Host 'Nothing to do: the site anonymous identity is already the pool identity.' -ForegroundColor Green; exit 0 }
+if (-not $AnonymousOnly -and $mgm -eq 'true' -and -not $anonNeedsChange) { exit 0 }
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 Invoke-TalimiAppCmd @('list', 'apppool', $Pool, '/config', '/xml') | Set-Content "$stateDir\apppool-before.xml" -Encoding utf8
 Invoke-TalimiAppCmd @('list', 'config', $Site, "-section:$anonSection") | Set-Content "$stateDir\anonymous-before.txt" -Encoding utf8
@@ -241,7 +245,7 @@ $state | ConvertTo-Json | Set-Content $stateFile -Encoding ascii
 
 try {
   if ($anonNeedsChange) { Set-AnonymousUser '' }
-  Invoke-TalimiAppCmd @('set', 'apppool', $Pool, '/processModel.manualGroupMembership:true') | Out-Null
+  if (-not $AnonymousOnly) { Invoke-TalimiAppCmd @('set', 'apppool', $Pool, '/processModel.manualGroupMembership:true') | Out-Null }
   Write-Host 'Applied. IIS recycles the Talimi pool; validating...' -ForegroundColor Yellow
   Start-Sleep -Seconds 15
   $ok = $false
@@ -253,7 +257,10 @@ try {
     } catch { Start-Sleep -Seconds 10 }
   }
   if (-not $ok) { throw 'Health check failed after the change (/up or /api/v1/plans).' }
-  if (Test-Path "$B\public\robots.txt") { $r3 = Invoke-WebRequest "$ApiUrl/robots.txt" -UseBasicParsing -TimeoutSec 20; if ($r3.StatusCode -ne 200) { throw 'Static file robots.txt is not served after the change.' } }
+  # static files must still be served now that anonymous requests run as the pool identity (not IUSR)
+  $static = @(Get-ChildItem "$B\public" -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -notin '.php', '.config' -and $_.Length -gt 0 } | Select-Object -First 1)
+  if ($static.Count) { $r3 = Invoke-WebRequest "$ApiUrl/$($static[0].Name)" -UseBasicParsing -TimeoutSec 20; if ($r3.StatusCode -ne 200) { throw "Static file $($static[0].Name) is not served (HTTP $($r3.StatusCode))." }; Write-Host "  static file OK: $($static[0].Name)" }
+  else { Write-Host '  Warning: no static file in public to test; check one manually.' -ForegroundColor Yellow }
   $after = @(Get-CimInstance Win32_Process -Filter "Name='php-cgi.exe'" | Where-Object { $_.ExecutablePath -like "$Root\*" })
   foreach ($p in $after) { $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner; if ("$($o.Domain)\$($o.User)" -notlike "IIS APPPOOL\$Pool") { throw "php-cgi.exe still runs as $($o.Domain)\$($o.User), not the pool identity." } }
   if (-not $after.Count) { Write-Host 'Warning: no php-cgi.exe visible to confirm its owner; check manually.' -ForegroundColor Yellow }

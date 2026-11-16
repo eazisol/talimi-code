@@ -36,9 +36,15 @@ cd <repo>\deploy\windows
 # 1. Dry run: prints every command, changes nothing.
 .\Setup-Server.ps1
 
-# 2. Review the output, then apply. Creates svc-talimi-deploy and svc-talimi-worker (standard users; passwords shown ONCE),
-#    saves current ACLs to C:\Talimi-Admin\acl-backup\*.acl first, restricts ACLs, copies scripts to C:\Talimi-Admin,
-#    registers \Talimi\Recycle-Staging-Pool (SYSTEM) and \Talimi\Pull-Deploy (DISABLED).
+# 2a. FIRST (needs approval): make anonymous requests run as the Talimi pool identity instead of IUSR (validated, auto-rollback).
+#     Setup-Server.ps1 -Apply refuses until this is done, because removing IUSR from the tree would otherwise break the site.
+.\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle
+
+# 2b. Review the dry run, then apply. Missing accounts svc-talimi-deploy / svc-talimi-worker are created (standard users;
+#    passwords shown ONCE); EXISTING accounts and tasks are kept untouched. A verified backup of DACLs AND owners goes to
+#    C:\Talimi-Admin\acl-backup\original FIRST (never overwritten), then ACLs are restricted, scripts copied to C:\Talimi-Admin,
+#    \Talimi\Recycle-Staging-Pool (SYSTEM) and \Talimi\Pull-Deploy (DISABLED) registered if absent.
+#    Rollback: .\Restore-TalimiAcl.ps1 -Apply   (restores DACLs + owners and verifies)
 .\Setup-Server.ps1 -Apply
 
 # 3. Confirm
@@ -46,7 +52,7 @@ cd <repo>\deploy\windows
 ```
 Setup-Server.ps1 refuses any ACL target outside `C:\Talimi-Staging` and `C:\Talimi-Admin`.
 
-**Undo ACL changes** (Talimi tree only): `icacls C:\Talimi-Staging /restore C:\Talimi-Admin\acl-backup\<file>.acl`
+**Undo ACL changes** (Talimi tree only): `.\Restore-TalimiAcl.ps1` (dry run) then `.\Restore-TalimiAcl.ps1 -Apply`. It restores DACLs **and owners** from `C:\Talimi-Admin\acl-backup\original` and verifies the result. The old command `icacls C:\Talimi-Staging /restore ...` was WRONG: `icacls /save` stores names relative to the parent, so a native restore must target the parent (`icacls C:\ /restore C:\Talimi-Admin\acl-backup\original\acl.txt`), and it never restores owners (not stored). Details: SECURITY-GATE.md section 10.
 
 ### What the ACLs become (Talimi only)
 | Path | Who | Rights |

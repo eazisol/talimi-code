@@ -115,7 +115,7 @@ No. It is a setting on the **Talimi** pool only (an administrator applies it lat
 ### 6.4 Minimum owner-approved ACL correction (the CPA owner decides and executes; not done here)
 Goal: CPA keeps working; IIS site, bindings, certificate, pool and database are untouched; only file-system ACLs of the CPA folder change.
 1. Identify the CPA pool identity (read-only): `%windir%\system32\inetsrv\appcmd.exe list apppool "<cpa pool>" /text:processModel.identityType` and `/text:processModel.userName`.
-2. Back up first: `icacls C:\inetpub\wwwroot\NOA /save C:\Talimi-Admin\acl-backup\noa.acl /t /c` (restore with `icacls C:\inetpub\wwwroot /restore C:\Talimi-Admin\acl-backup\noa.acl`).
+2. Back up first, in a location the CPA owner controls: `icacls C:\inetpub\wwwroot\NOA /save <owner-controlled>\noa.acl /t /c` (the restore base is the PARENT: `icacls C:\inetpub\wwwroot /restore <owner-controlled>\noa.acl`). `/save` does not store owners; record the owner of NOA's folders separately (`Get-Acl`) if they are changed.
 3. **Add** the exact CPA pool identity (for example `IIS AppPool\<cpa pool>`, or its custom service account) with only what CPA needs: `(OI)(CI)RX` on the folder and `(OI)(CI)M` on CPA's own upload/cache/log subfolders. Test CPA now, while the old entries still exist.
 4. Only then **remove** the broad grants for that path: `icacls C:\inetpub\wwwroot\NOA /remove "BUILTIN\IIS_IUSRS"` and `/remove "BUILTIN\Users"`; keep SYSTEM and Administrators. If CPA serves static content anonymously through `IUSR`, grant `IUSR:(OI)(CI)RX` on its public subfolder only.
 5. Restrict secrets (`web.config`, any `.env`-style files) to the pool identity, SYSTEM and Administrators, inheritance off on those files.
@@ -260,7 +260,8 @@ cd <repo>\deploy\windows
 .\Harden-TalimiPool.ps1                            # preflight must now pass (exit 0)
 .\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle  # ONLY after approval: manualGroupMembership=true + anonymous = pool identity
 # Rollback of the IIS part:  .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
-# Rollback of the ACLs:      icacls C:\Talimi-Staging /restore C:\Talimi-Admin\acl-backup\<file>.acl
+# Rollback of the ACLs and owners: .\Restore-TalimiAcl.ps1 -Apply   (see section 10; the earlier "icacls C:\Talimi-Staging /restore" was wrong)
+# NEW ORDER (section 10): Harden -AnonymousOnly -Apply first, then Setup-Server -Apply, then Harden -Apply.
 ```
 Caveat for the ACL step: `Setup-Server.ps1 -Apply` removes `IIS_IUSRS`/`IUSR` from the Talimi tree and replaces the pool's explicit grants. It has not been run on the VPS; take the `icacls /save` backup (done by the script) and run it in a quiet window.
 
@@ -272,3 +273,52 @@ Caveat for the ACL step: `Setup-Server.ps1 -Apply` removes `IIS_IUSRS`/`IUSR` fr
 * **Users-read exposure of CPA remains.** Every Talimi identity (pool, deploy, worker) still holds `BUILTIN\Users`, which can read CPA's folder and `web.config`. PHP code running in Talimi can read them. **Full CPA isolation is NOT achieved.** The CPA-side ACL correction (6.4) or a separate VM (6.5) is still required.
 * Write access to CPA through `IIS_IUSRS` is removed for the Talimi pool and `IUSR`-as-PHP only after the hardening is applied and validated on the VPS; any other `IIS_IUSRS` member (other pools) keeps it. That is CPA's own exposure.
 * Nothing in this section has run on the VPS beyond the admin's dry run; the model is verified offline only. GitHub Free risks (sections 1-2) are separate and unchanged. Verdict remains NO-GO.
+
+## 10. Safety fixes before `Setup-Server.ps1 -Apply` (found by the real VPS preflight: 41 of 50 objects writable through inherited `BUILTIN\Users`)
+
+Nothing below was applied to the VPS. All checks were run offline on a disposable folder or as read-only dry runs.
+
+### 10.1 ACL backup and restore: the base path was wrong
+Verified with a disposable folder (`Test-AclRollback.ps1`):
+* `icacls <dir> /save f /T` writes every name **relative to the parent** of `<dir>` (first line is just `Talimi-Staging`). The restore must therefore target the **parent**: `icacls C:\ /restore <acl.txt>`. The earlier documented command `icacls C:\Talimi-Staging /restore ...` was wrong and is removed from SERVER-SECURITY.md and section 9.4.
+* The save file holds DACLs only: **no owners** (no `O:` section). Owners were never recoverable from it. `Setup-Server.ps1` now saves owners separately (`owners.csv`).
+* A non-elevated `icacls /restore` fails with exit code 1300 and prints `Failed processing 0 files` (a misleading success-looking line). The native restore therefore could **not** be executed here (reported as SKIP, not PASS); the helper checks the exit code and the text.
+* `icacls /T` follows junctions/symlinks (observed: extra objects processed through a junction). A link leaving the Talimi tree would let setup change ACLs elsewhere, so the backup step **refuses any reparse point** in the tree (links that stay inside the tree need `-AllowInternalReparse`).
+
+### 10.2 What the fixed Setup-Server.ps1 does (fail closed at every step)
+1. **Idempotent accounts**: existing `svc-talimi-deploy` / `svc-talimi-worker` are kept exactly as they are (never recreated, password never reset, groups never touched). An existing account that is in `Administrators` or `IIS_IUSRS` stops the script. Existing scheduled tasks are kept (no password prompt) unless `-ReregisterTasks`.
+2. **Backup before any change**: `C:\Talimi-Admin\acl-backup\original` (DACLs via `icacls /save`, owners, manifest with SHA-256 and object counts; verified immediately). The `original` set is never overwritten; later runs add `run-<time>`. Count mismatch between icacls and the owner scan, an empty file, or an existing target folder all stop the script. The backup folder is Administrators + SYSTEM only (locked before the backup is written).
+3. **Every icacls call is checked**: exit code, and `Failed processing N files` with N > 0, both throw; every path must be under `C:\Talimi-Staging` or `C:\Talimi-Admin`. The earlier script ignored icacls failures.
+4. **Ownership**: owners are changed to Administrators **only** for objects owned by Users, Everyone, Authenticated Users, IIS_IUSRS, IUSR, the pool or the worker (count shown in the dry run); every other owner is left as it is, and the original owner of each object is in `owners.csv`.
+5. **Anonymous identity precondition**: `-Apply` refuses unless the Talimi site's anonymous identity is already the pool identity. Reason: if PHP or static files run as `IUSR`, removing `IUSR` and `IIS_IUSRS` from the tree would break `.env`/`vendor` reads and take the site down.
+6. **Rollback**: `Restore-TalimiAcl.ps1` (dry run by default, `-Apply` as Administrator, `-UseIcacls` to also prove the native parent-based command once). It restores each saved DACL (writing only the DACL section), restores recorded owners, then **verifies** every DACL and owner against the backup; any difference fails. Objects created after the backup (e.g. `releases\`) are ignored. The `AclTools.ps1`/`Restore-TalimiAcl.ps1` copies are placed in `C:\Talimi-Admin`.
+
+### 10.3 Required order on the VPS (each step needs your approval; none has been run)
+```powershell
+cd <repo>\deploy\windows
+.\Test-AclRollback.ps1                                       # offline, uses a temp folder only
+.\Harden-TalimiPool.ps1 -SelfTest                            # offline
+.\Setup-Server.ps1                                           # dry run: accounts kept/created, anonymous identity, links, owner count, commands
+.\Harden-TalimiPool.ps1 -AnonymousOnly                       # preflight for step 1 (read-only)
+.\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle   # step 1: ONLY IUSR -> pool identity; health + static file + php owner validated; auto-rollback
+.\Setup-Server.ps1 -Apply                                    # step 2: backup (DACL + owners) then ACL fixes
+.\Audit-Isolation.ps1                                        # read-only
+.\Harden-TalimiPool.ps1                                      # preflight must pass (exit 0)
+.\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle            # step 3: manualGroupMembership=true
+# rollbacks:
+#   step 3 / step 1:  .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
+#   step 2:           .\Restore-TalimiAcl.ps1 -Apply
+```
+
+### 10.4 Anonymous identity and static files after the hardening (modelled, validated at apply time)
+* Anonymous requests and the FastCGI process then run as `IIS APPPOOL\Talimi-Staging`. That identity holds Read/Execute on the whole Talimi tree (including `public` and `web.config`) and Modify on `storage` and `bootstrap\cache`; `IUSR` keeps Read on `public` only and is no longer used. Parent folders (`C:\`) stay readable through `Users`, which remains in the pool token.
+* `Harden-TalimiPool.ps1` now checks the required rights with today's token in `-AnonymousOnly` mode and with the post-change token otherwise, and after applying it requests `/up`, `/api/v1/plans` **and a real static file from `public`**, then confirms `php-cgi.exe` runs as the pool identity. Any failure reverts automatically (`manualGroupMembership` and the anonymous identity).
+
+### 10.5 Tests (offline; nothing on the VPS)
+* `Test-AclRollback.ps1`: 19 checks pass, 2 SKIP (they need Administrator): parent-based save names, no owner section, junction refusal (external and internal), manifest/hash set, backup refuses overwrite, dry-run restore changes nothing, **restore returns every DACL to the original and verifies it**, owners equal after restore, outside-root path rejected, icacls failure throws, tampered/incomplete backup refused, planned owner differences detected, owner restore that cannot succeed fails closed, risky-owner detection.
+* SKIPPED honestly: native `icacls C:\ /restore` (exit 1300 without Administrator) and the owner **write** path (`icacls /setowner`); both must be proven once on the VPS (`Restore-TalimiAcl.ps1 -UseIcacls` on a scratch copy is not possible there; use the dry run first and the verification built into `-Apply`).
+* `Setup-Server.ps1` dry run: existing account kept, Administrator-group account refused, `-Apply` refused without elevation, no `C:\Talimi-*` created. `Harden-TalimiPool.ps1 -SelfTest` 12/12. All 13 scripts parse with 0 errors and no function collides with a built-in alias. A variable named `$pool` had silently overwritten the validated `$Pool` parameter (PowerShell names are case-insensitive); fixed.
+
+### 10.6 Remaining blockers
+* The two SKIPPED privileged paths above are unproven until run on the VPS; the verification in `Restore-TalimiAcl.ps1 -Apply` will fail closed if they misbehave.
+* CPA `Users`-read exposure remains (section 9.6); full CPA isolation is **not** achieved. GitHub Free risks (sections 1-2) are unchanged. Verdict stays **NO-GO**.
