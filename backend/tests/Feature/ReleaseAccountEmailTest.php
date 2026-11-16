@@ -6,11 +6,13 @@ use App\Models\Conversation;
 use App\Models\MentorAvailability;
 use App\Models\MentorProfile;
 use App\Models\MentorSession;
+use App\Console\Commands\ReleaseAccountEmail;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /** talimi:release-account-email: reversible, staging-only, owner-approved, never deletes. */
@@ -243,5 +245,117 @@ class ReleaseAccountEmailTest extends TestCase
         $this->assertSame(1, $code);
         $this->assertStringContainsString('different original e-mail', $out);
         $this->assertStringContainsString('archived-user-', $u->fresh()->email);
+    }
+
+    // ---- the inspection must match the REAL migrated schema (regression: session_reviews has no mentor_id) ----
+
+    public function test_every_table_and_column_the_inspection_reads_exists_in_the_migrated_schema(): void
+    {
+        foreach (ReleaseAccountEmail::REQUIRED_COLUMNS as $table => $columns) {
+            $this->assertTrue(Schema::hasTable($table), "table {$table} is missing");
+            foreach ($columns as $column) {
+                $this->assertTrue(Schema::hasColumn($table, $column), "{$table}.{$column} is missing");
+            }
+        }
+        // the column the first version wrongly used: reviews belong to a session and a profile, not to a mentor id
+        $this->assertFalse(Schema::hasColumn('session_reviews', 'mentor_id'));
+        $this->assertTrue(Schema::hasColumn('session_reviews', 'mentor_profile_id'));
+        $this->assertTrue(Schema::hasColumn('session_reviews', 'mentor_session_id'));
+        $this->assertTrue(Schema::hasColumn('session_reviews', 'student_id'));
+    }
+
+    public function test_the_report_runs_against_the_real_schema_and_lists_every_count(): void
+    {
+        $u = $this->target();
+
+        [$code, $out] = $this->run_($this->args($u));
+
+        $this->assertSame(0, $code);
+        foreach (['orders', 'paid orders', 'sessions as provider', 'sessions as student', 'completed sessions', 'reviews', 'availability rules',
+            'conversations', 'chat messages sent', 'forum threads', 'forum replies', 'calendar events', 'lectures', 'courses', 'books',
+            'notifications', 'student verifications', 'issue reports', 'login tokens', 'google account linked'] as $label) {
+            $this->assertStringContainsString($label, $out);
+        }
+        $this->assertStringContainsString('not proof that the account is a disposable test account', $out);
+    }
+
+    private function otherProfile(): MentorProfile
+    {
+        $other = User::create(['name' => 'Other Mentor', 'email' => 'other-mentor@example.test', 'password' => 'x-Passw0rd!', 'role' => 'mentor']);
+
+        return MentorProfile::create(['user_id' => $other->id, 'slug' => 'other-mentor', 'profession' => 'Tutor', 'verification_status' => 'approved', 'is_listed' => true, 'timezone' => 'UTC']);
+    }
+
+    private function seedSession(MentorProfile $profile, int $studentId, string $at): int
+    {
+        return MentorSession::create([
+            'mentor_profile_id' => $profile->id, 'mentor_id' => $profile->user_id, 'student_id' => $studentId, 'type' => 'zoom',
+            'status' => 'pending', 'scheduled_at' => $at, 'price_cents' => 0, 'payment_status' => 'unpaid', 'timezone' => 'UTC',
+        ])->id;
+    }
+
+    private function review(int $sessionId, int $profileId, int $studentId): void
+    {
+        DB::table('session_reviews')->insert([
+            'mentor_session_id' => $sessionId, 'mentor_profile_id' => $profileId, 'student_id' => $studentId,
+            'rating' => 5, 'status' => 'published', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function test_reviews_are_found_through_the_student_side_the_provider_profile_and_the_sessions(): void
+    {
+        $student = User::create(['name' => 'S', 'email' => 's@example.test', 'password' => 'x-Passw0rd!', 'role' => 'student']);
+        $apply = fn (User $u) => $this->run_($this->args($u, ['--apply' => true, '--confirm-disposable' => true, '--approval' => $this->phrase($u)]));
+
+        // 1) review left ABOUT the account's provider profile
+        $u = $this->target();
+        $profile = MentorProfile::where('user_id', $u->id)->first();
+        $this->review($this->seedSession($profile, $student->id, '2026-11-01 10:00:00'), $profile->id, $student->id);
+        [$code, $out] = $apply($u);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('reviews: it shows real use', $out);
+        $this->assertSame(self::EMAIL, $u->fresh()->email);
+        DB::table('session_reviews')->delete();
+        MentorSession::query()->delete();
+
+        // 2) review the account wrote as a STUDENT of another provider
+        $other = $this->otherProfile();
+        $this->review($this->seedSession($other, $u->id, '2026-11-02 10:00:00'), $other->id, $u->id);
+        [$code, $out] = $apply($u);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('reviews: it shows real use', $out);
+        DB::table('session_reviews')->delete();
+        MentorSession::query()->delete();
+
+        // 3) only indirectly: the review points at one of the account's sessions but names someone else
+        $this->review($this->seedSession($profile, $student->id, '2026-11-03 10:00:00'), $other->id, $student->id);
+        [$code, $out] = $apply($u);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('reviews: it shows real use', $out);
+        $this->assertSame(self::EMAIL, $u->fresh()->email);
+
+        // and with none of them the same call is allowed
+        DB::table('session_reviews')->delete();
+        MentorSession::query()->delete();
+        [$code] = $apply($u);
+        $this->assertSame(0, $code);
+    }
+
+    public function test_a_schema_mismatch_stops_the_command_loudly_and_nothing_is_changed(): void
+    {
+        $u = $this->target();
+        Schema::rename('support_reports', 'support_reports_missing');
+
+        foreach ([[], ['--apply' => true, '--confirm-disposable' => true, '--approval' => $this->phrase($u)]] as $extra) {
+            [$code, $out] = $this->run_($this->args($u, $extra));
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('the safety inspection cannot be done', $out);
+            $this->assertStringContainsString('support_reports (table missing)', $out);
+            $this->assertStringContainsString('Do not treat the account as disposable', $out);
+            $this->assertStringNotContainsString('REPORT ONLY', $out);   // no plan is offered without a complete inspection
+            $this->assertStringNotContainsString('DONE', $out);
+            $this->assertSame(self::EMAIL, $u->fresh()->email);
+        }
     }
 }

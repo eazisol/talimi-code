@@ -91,8 +91,11 @@ class ReleaseAccountEmail extends Command
             $problems[] = 'Accounts with role admin are never moved by this command.';
         }
 
-        $this->report($user);
-        $facts = $this->facts($user);
+        $facts = $this->inspect($user);
+        if ($facts === null) {
+            return self::FAILURE; // the safety inspection could not be completed: never carry on without it
+        }
+        $this->report($user, $facts);
         foreach ($this->hardRefusals($facts) as $reason) {
             $problems[] = $reason;
         }
@@ -246,33 +249,110 @@ class ReleaseAccountEmail extends Command
         return $this->commandBase()." --user-id={$id} --restore --restore-email={$original} --apply --approval=\"I APPROVE RESTORING {$original} TO USER {$id} ON {$this->host()}\"";
     }
 
-    /** @return array<string, int> counts of related records; missing tables are skipped */
+    /**
+     * Every table and column the inspection reads. They are checked against the real schema first and a
+     * mismatch stops the command: a safety check is never skipped or counted as zero (SQLite quietly treats
+     * an unknown quoted column as text, MySQL raises an error, so the schema is verified explicitly).
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const REQUIRED_COLUMNS = [
+        'orders' => ['user_id', 'status'],
+        'mentor_sessions' => ['id', 'mentor_id', 'student_id', 'status', 'mentor_profile_id'],
+        'session_reviews' => ['mentor_session_id', 'mentor_profile_id', 'student_id'],
+        'mentor_profiles' => ['id', 'user_id'],
+        'mentor_availability' => ['mentor_profile_id'],
+        'conversations' => ['student_id', 'mentor_id'],
+        'conversation_messages' => ['sender_id'],
+        'forum_threads' => ['user_id'],
+        'forum_replies' => ['user_id'],
+        'calendar_events' => ['user_id'],
+        'lectures' => ['user_id'],
+        'courses' => ['user_id'],
+        'books' => ['user_id'],
+        'notifications' => ['user_id'],
+        'student_verifications' => ['user_id'],
+        'support_reports' => ['user_id'],
+        'personal_access_tokens' => ['tokenable_type', 'tokenable_id'],
+        'users' => ['google_id', 'role'],
+    ];
+
+    /** @return array<string, int>|null counts of related records, or null (with an error printed) when they cannot be read safely */
+    private function inspect(User $user): ?array
+    {
+        $missing = [];
+        foreach (self::REQUIRED_COLUMNS as $table => $columns) {
+            if (! Schema::hasTable($table)) {
+                $missing[] = "{$table} (table missing)";
+
+                continue;
+            }
+            foreach ($columns as $column) {
+                if (! Schema::hasColumn($table, $column)) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+        if ($missing !== []) {
+            $this->error('REFUSED: the safety inspection cannot be done because this database does not have: '.implode(', ', $missing).'. Nothing was changed. Do not treat the account as disposable.');
+
+            return null;
+        }
+
+        try {
+            return $this->facts($user);
+        } catch (\Throwable $e) {
+            $this->error('REFUSED: the safety inspection failed ('.class_basename($e).': '.$e->getMessage().'). Nothing was changed. Do not treat the account as disposable.');
+
+            return null;
+        }
+    }
+
+    /** @return array<string, int> */
     private function facts(User $user): array
     {
-        $count = function (string $table, \Closure $where): int {
-            return Schema::hasTable($table) ? (int) $where(DB::table($table))->count() : 0;
-        };
         $id = $user->id;
+        // Every column used in a query below goes through $c, which re-checks it against the real schema and
+        // throws when it is missing, so no query can ever read (or silently miscount) a column that is not there.
+        $c = function (string $table, string $column): string {
+            if (! Schema::hasColumn($table, $column)) {
+                throw new \RuntimeException("{$table}.{$column} does not exist");
+            }
+
+            return $column;
+        };
+        $count = fn (string $table, \Closure $where): int => (int) $where(DB::table($table))->count();
+        $either = fn ($q, string $table, string $a, string $b) => $q->where(fn ($w) => $w->where($c($table, $a), $id)->orWhere($c($table, $b), $id));
+
+        // Reviews hang off a session and a provider profile, not off a user id: count them through the
+        // account's own reviews (student side), its provider profile and, indirectly, its sessions.
+        $profileIds = DB::table('mentor_profiles')->where($c('mentor_profiles', 'user_id'), $id)->pluck($c('mentor_profiles', 'id'));
+        $sessionIds = $either(DB::table('mentor_sessions'), 'mentor_sessions', 'mentor_id', 'student_id')->pluck($c('mentor_sessions', 'id'));
 
         return [
-            'orders' => $count('orders', fn ($q) => $q->where('user_id', $id)),
-            'paid orders' => $count('orders', fn ($q) => $q->where('user_id', $id)->where('status', 'paid')),
-            'sessions as provider' => $count('mentor_sessions', fn ($q) => $q->where('mentor_id', $id)),
-            'sessions as student' => $count('mentor_sessions', fn ($q) => $q->where('student_id', $id)),
-            'completed sessions' => $count('mentor_sessions', fn ($q) => $q->where('status', 'completed')->where(fn ($w) => $w->where('mentor_id', $id)->orWhere('student_id', $id))),
-            'reviews' => $count('session_reviews', fn ($q) => $q->where(fn ($w) => $w->where('mentor_id', $id)->orWhere('student_id', $id))),
-            'conversations' => $count('conversations', fn ($q) => $q->where(fn ($w) => $w->where('mentor_id', $id)->orWhere('student_id', $id))),
-            'chat messages sent' => $count('conversation_messages', fn ($q) => $q->where('sender_id', $id)),
-            'forum threads' => $count('forum_threads', fn ($q) => $q->where('user_id', $id)),
-            'forum replies' => $count('forum_replies', fn ($q) => $q->where('user_id', $id)),
-            'calendar events' => $count('calendar_events', fn ($q) => $q->where('user_id', $id)),
-            'lectures' => $count('lectures', fn ($q) => $q->where('user_id', $id)),
-            'courses' => $count('courses', fn ($q) => $q->where('user_id', $id)),
-            'books' => $count('books', fn ($q) => $q->where('user_id', $id)),
-            'notifications' => $count('notifications', fn ($q) => $q->where('user_id', $id)),
-            'student verifications' => $count('student_verifications', fn ($q) => $q->where('user_id', $id)),
-            'issue reports' => $count('support_reports', fn ($q) => $q->where('user_id', $id)),
-            'login tokens' => $count('personal_access_tokens', fn ($q) => $q->where('tokenable_type', User::class)->where('tokenable_id', $id)),
+            'orders' => $count('orders', fn ($q) => $q->where($c('orders', 'user_id'), $id)),
+            'paid orders' => $count('orders', fn ($q) => $q->where($c('orders', 'user_id'), $id)->where($c('orders', 'status'), 'paid')),
+            'sessions as provider' => $count('mentor_sessions', fn ($q) => $q->where($c('mentor_sessions', 'mentor_id'), $id)),
+            'sessions as student' => $count('mentor_sessions', fn ($q) => $q->where($c('mentor_sessions', 'student_id'), $id)),
+            'completed sessions' => $count('mentor_sessions', fn ($q) => $either($q->where($c('mentor_sessions', 'status'), 'completed'), 'mentor_sessions', 'mentor_id', 'student_id')),
+            'reviews' => $count('session_reviews', fn ($q) => $q->where(fn ($w) => $w
+                ->where($c('session_reviews', 'student_id'), $id)
+                ->orWhereIn($c('session_reviews', 'mentor_profile_id'), $profileIds)
+                ->orWhereIn($c('session_reviews', 'mentor_session_id'), $sessionIds))),
+            'availability rules' => $count('mentor_availability', fn ($q) => $q->whereIn($c('mentor_availability', 'mentor_profile_id'), $profileIds)),
+            'conversations' => $count('conversations', fn ($q) => $either($q, 'conversations', 'mentor_id', 'student_id')),
+            'chat messages sent' => $count('conversation_messages', fn ($q) => $q->where($c('conversation_messages', 'sender_id'), $id)),
+            'forum threads' => $count('forum_threads', fn ($q) => $q->where($c('forum_threads', 'user_id'), $id)),
+            'forum replies' => $count('forum_replies', fn ($q) => $q->where($c('forum_replies', 'user_id'), $id)),
+            'calendar events' => $count('calendar_events', fn ($q) => $q->where($c('calendar_events', 'user_id'), $id)),
+            'lectures' => $count('lectures', fn ($q) => $q->where($c('lectures', 'user_id'), $id)),
+            'courses' => $count('courses', fn ($q) => $q->where($c('courses', 'user_id'), $id)),
+            'books' => $count('books', fn ($q) => $q->where($c('books', 'user_id'), $id)),
+            'notifications' => $count('notifications', fn ($q) => $q->where($c('notifications', 'user_id'), $id)),
+            'student verifications' => $count('student_verifications', fn ($q) => $q->where($c('student_verifications', 'user_id'), $id)),
+            'issue reports' => $count('support_reports', fn ($q) => $q->where($c('support_reports', 'user_id'), $id)),
+            'login tokens' => $count('personal_access_tokens', fn ($q) => $q->where($c('personal_access_tokens', 'tokenable_type'), User::class)->where($c('personal_access_tokens', 'tokenable_id'), $id)),
+            'google account linked' => (int) ($user->google_id !== null && $user->google_id !== ''),
         ];
     }
 
@@ -289,7 +369,8 @@ class ReleaseAccountEmail extends Command
         return $reasons;
     }
 
-    private function report(User $user): void
+    /** @param array<string, int> $facts */
+    private function report(User $user, array $facts): void
     {
         $this->line('Account to inspect (read only):');
         $this->table(['Field', 'Value'], [
@@ -303,7 +384,7 @@ class ReleaseAccountEmail extends Command
             ['provider profile', $user->mentorProfile ? "slug {$user->mentorProfile->slug}, {$user->mentorProfile->verification_status}, listed ".($user->mentorProfile->is_listed ? 'yes' : 'no') : 'none'],
         ]);
         $this->line('Related data (counts only; none of it will be touched):');
-        $this->table(['Record', 'Count'], array_map(fn ($k, $v) => [$k, $v], array_keys($this->facts($user)), $this->facts($user)));
-        $this->line('Automatic refusal if the account has any order, completed session or review. Everything else above is for the owner to judge.');
+        $this->table(['Record', 'Count'], array_map(fn ($k, $v) => [$k, $v], array_keys($facts), $facts));
+        $this->line('Automatic refusal if the account has any order, completed session or review. These counts are evidence for the owner, not proof that the account is a disposable test account: the owner decides after reading them.');
     }
 }
