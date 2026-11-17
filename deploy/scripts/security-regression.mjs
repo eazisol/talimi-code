@@ -96,6 +96,11 @@ check("Setup-Server and Harden are dry-run by default", /\[switch\]\$Apply/.test
 check("-Pool and -Site are restricted to Talimi-Staging", (code["Harden-TalimiPool.ps1"].match(/ValidateSet\('Talimi-Staging'\)/g) || []).length >= 2 && (code["Setup-Server.ps1"].match(/ValidateSet\('Talimi-Staging'\)/g) || []).length >= 2);
 check("Recycle task script can only recycle Talimi-Staging", /Talimi-Staging/.test(code["Recycle-Staging-Pool.ps1"]) && !/param\s*\(/i.test(code["Recycle-Staging-Pool.ps1"]));
 
+const node = code["Get-PortableNode.ps1"];
+check("portable Node provisioner is hash-pinned (SHA-256) and verified against the official checksum list", /\$PinnedSha256\s*=\s*'[0-9a-f]{64}'/.test(node) && /SHASUMS256\.txt/.test(node) && /SHA-256 mismatch/.test(node));
+check("portable Node provisioner installs only under C:\\Talimi-Staging\\tools: no installer, no PATH/registry/environment change, no service", /\$AllowedRoots\s*=\s*@\('C:\\Talimi-Staging\\tools'\)/.test(node) && !/msiexec|setx\b|SetEnvironmentVariable|HKLM:|HKCU:|New-ItemProperty|Set-ItemProperty|New-Service|Start-Process/i.test(node));
+check("zip-slip protection in the Node extraction", /Unsafe archive entry \(path traversal\)/.test(node));
+check("the validation never downloads Node unless -InstallPortableNode is given, and never reports an unexecuted regression as PASS", /\$InstallPortableNode/.test(code["Invoke-AdminValidation.ps1"]) && /NOT EXECUTED[\s\S]{0,40}SKIPPED/.test(read(`${winDir}/Invoke-AdminValidation.ps1`)));
 const db = code["Deploy-Backend.ps1"];
 const robo = db.split("\n").filter((l) => /robocopy\.exe/i.test(l));
 check("every robocopy in Deploy-Backend excludes junctions (/XJ) and the exact storage link path", robo.length >= 2 && robo.every((l) => /\/XJ/.test(l) && /\$StorageLink|@xd\b/.test(l)) && /\$xd\s*=\s*@\([^\n]*\$StorageLink/.test(db), robo.length + " calls");

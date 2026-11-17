@@ -48,7 +48,7 @@ try {
   Write-Host "`n-- 1. negative control: the ORIGINAL flags destroy the link and the uploads --"
   $c = New-Case 'old' -WithLink; $cases += $c
   & robocopy.exe $c.Rel $c.Live /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 /XD "$($c.Live)\storage" "$($c.Live)\bootstrap\cache" /XF .env web.config version.json 2>&1 | Out-Null
-  Expect 'original flags: link purged AND the upload behind it deleted (why the fix is needed)' (-not (Is-Link "$($c.Live)\public\storage") -and -not (Test-Path "$($c.Live)\storage\app\public\upload.txt"))
+  Write-Host ('INFO  observed with this robocopy: the ORIGINAL flags {0} (link purged: {1}; upload behind it deleted: {2}). The tests below assert the PRODUCT never does either, whatever this robocopy version does.' -f $(if (-not (Is-Link "$($c.Live)\public\storage") -and -not (Test-Path "$($c.Live)\storage\app\public\upload.txt")) { 'DESTROY the link and the uploads' } else { 'did not destroy everything here' }), (-not (Is-Link "$($c.Live)\public\storage")), (-not (Test-Path "$($c.Live)\storage\app\public\upload.txt")))
 
   Write-Host "`n-- 2. real Sync-Release with the storage link present --"
   $c = New-Case 'link' -WithLink; $cases += $c

@@ -3,14 +3,19 @@
   ONE deterministic validation command for the real Windows VPS. Run it elevated BEFORE any real ACL or IIS change:
       .\Invoke-AdminValidation.ps1
   It changes NOTHING on the server: tests run on disposable folders under %TEMP% only; server checks are dry runs / read-only.
+  The ONLY exception is the explicit switch -InstallPortableNode, which (only if Node.js is missing) places a hash-verified portable Node.js under
+  C:\Talimi-Staging\tools\node (Talimi-only: no installer, no PATH/registry/service change, nothing for CPA or IIS).
+  Every part always runs, so ONE execution diagnoses every failure; the verdict is the exit code.
   Exit code 0 = every code validation passed (the server may proceed to the approved activation steps); 1 = at least one failed.
 
 .DESCRIPTION
   Part A  CODE VALIDATION (must all pass, any failure = exit 1, STOP):
           A1 elevation, A2 PowerShell syntax + control characters + alias collisions for every script,
           A3 Harden-TalimiPool.ps1 -SelfTest, A4 Test-AclRollback.ps1 -RequireAdministrator (owner write, native icacls restore,
-          exact DACL/owner restore, storage-link safety), A5 Test-DeployBackend.ps1 (robocopy vs the storage junction),
-          A6 deploy\scripts\security-regression.mjs (when node is installed; otherwise reported as SKIPPED, not PASS).
+          exact DACL/owner restore, storage-link safety) on the REAL Windows,
+          A4b the same suite under the simulated Windows Server 2025 inheritance behaviour, A5 Test-DeployBackend.ps1 (robocopy vs the storage junction),
+          A6 deploy\scripts\security-regression.mjs (Node.js from PATH or the Talimi portable runtime; if neither exists it is SKIPPED and clearly NOT a pass;
+          -RequireNode makes that a failure; it is mandatory in GitHub Actions).
   Part B  SERVER STATE (informational; read-only; never changes the verdict):
           B1 Setup-Server.ps1 dry run, B2 Harden-TalimiPool.ps1 preflight, B3 Audit-Isolation.ps1.
           A failing preflight here is EXPECTED until Setup-Server.ps1 -Apply has been approved and run.
@@ -18,6 +23,7 @@
 #>
 [CmdletBinding()]
 param(
+  [switch]$InstallPortableNode,             # if Node.js is missing: download+verify the pinned PORTABLE Node into C:\Talimi-Staging\tools\node (Talimi-only, nothing system-wide)
   [switch]$RequireNode,                     # make a missing Node.js a FAILURE here (it is mandatory in GitHub Actions regardless)
   [string[]]$OtherSitePaths = @(),          # optional: paths of another site to report on (read-only), e.g. the CPA web.config
   [string]$LogPath = (Join-Path ([IO.Path]::GetTempPath()) ("talimi-validation-{0}.log" -f (Get-Date -Format yyyyMMdd-HHmmss)))
@@ -70,17 +76,40 @@ if ($isAdmin) {
   $fails = @($r.Out | Where-Object { $_ -match '^FAIL' })
   Record 'A4' 'Test-AclRollback.ps1 -RequireAdministrator (exact DACL/owner restore, native icacls restore, link safety)' $(if ($r.Code -eq 0 -and -not $fails.Count -and $summary -match 'skipped \(need Administrator\): 0') { 'PASS' } else { 'FAIL' }) $(if ($fails.Count) { "$($fails.Count) failing check(s): " + (($fails | ForEach-Object { ($_ -replace '^FAIL\s+', '').Substring(0, [Math]::Min(230, ($_ -replace '^FAIL\s+', '').Length)) }) -join ' || ') } else { [string]$summary })
 } else { Record 'A4' 'Test-AclRollback.ps1 -RequireAdministrator' 'FAIL' 'needs elevation' }
+# A4b: the same suite under the SIMULATED Windows Server 2025 behaviour (no flag at creation; a protected DACL written through the OS path comes back without the flag)
+if ($isAdmin) {
+  $r = Invoke-Child 'Test-AclRollback.ps1' @('-RequireAdministrator', '-SimulateWindowsServer2025')
+  $summary = ($r.Out | Where-Object { $_ -match 'Offline ACL rollback test' } | Select-Object -Last 1)
+  $fails = @($r.Out | Where-Object { $_ -match '^FAIL' })
+  Record 'A4b' 'Test-AclRollback.ps1 under simulated Windows Server 2025 inheritance behaviour' $(if ($r.Code -eq 0 -and -not $fails.Count -and $summary -match 'skipped \(need Administrator\): 0') { 'PASS' } else { 'FAIL' }) $(if ($fails.Count) { "$($fails.Count) failing check(s): " + (($fails | ForEach-Object { ($_ -replace '^FAIL\s+', '').Substring(0, [Math]::Min(230, ($_ -replace '^FAIL\s+', '').Length)) }) -join ' || ') } else { [string]$summary })
+}
 # A5
 $r = Invoke-Child 'Test-DeployBackend.ps1'
 Record 'A5' 'Test-DeployBackend.ps1 (robocopy vs the storage junction, .env/web.config preserved)' $(if ($r.Code -eq 0) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ')
-# A6
-$node = Get-Command node -ErrorAction SilentlyContinue
+# A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
-if ($node -and (Test-Path $sr)) {
-  $out = & $node.Source $sr 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE; Log "----- security-regression.mjs (exit $code)"; $out | ForEach-Object { Log $_ }
-  Record 'A6' 'security-regression.mjs (workflows, scripts, secrets, CPA/IIS/DB guards)' $(if ($code -eq 0) { 'PASS' } else { 'FAIL' }) (($out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
-} elseif ($RequireNode) { Record 'A6' 'security-regression.mjs (-RequireNode)' 'FAIL' 'Node.js is not installed on this host' }
-else { Record 'A6' 'security-regression.mjs' 'SKIPPED' 'Node.js is not installed on this host. This is reported separately and does NOT replace the check: it is MANDATORY in GitHub Actions (checks.yml, job Dependency audit, which the staging deploy requires). Run it anywhere with Node: node deploy/scripts/security-regression.mjs' }
+$nodeExe = $null; $nodeSource = ''
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if ($nodeCmd) { $nodeExe = $nodeCmd.Source; $nodeSource = 'Node.js found on PATH' }
+else {
+  $portableDir = 'C:\Talimi-Staging\tools\node'
+  if (Test-Path (Join-Path $portableDir 'node.verified.json')) {
+    $g = Invoke-Child 'Get-PortableNode.ps1' @('-Destination', $portableDir)               # idempotent: re-verifies version + hash against the record, downloads nothing
+    if ($g.Code -eq 0) { $nodeExe = Join-Path $portableDir 'node.exe'; $nodeSource = 'Talimi portable Node.js (hash-verified)' }
+  }
+  if (-not $nodeExe -and $InstallPortableNode) {
+    $g = Invoke-Child 'Get-PortableNode.ps1' @('-Destination', $portableDir)               # downloads the pinned archive, verifies SHA-256 twice, extracts under C:\Talimi-Staging\tools only
+    if ($g.Code -eq 0) { $nodeExe = Join-Path $portableDir 'node.exe'; $nodeSource = 'Talimi portable Node.js (downloaded and hash-verified now)' }
+    else { Record 'A6' 'Talimi portable Node.js provisioning' 'FAIL' (($g.Out | Select-Object -Last 3) -join ' | ') }
+  }
+}
+if ($nodeExe -and (Test-Path $sr)) {
+  $out = & $nodeExe $sr 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE; Log "----- security-regression.mjs via $nodeSource (exit $code)"; $out | ForEach-Object { Log $_ }
+  Record 'A6' "security-regression.mjs ($nodeSource)" $(if ($code -eq 0) { 'PASS' } else { 'FAIL' }) ((($out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ') + $(if ($code -eq 0) { ($out | Select-Object -Last 1) }))
+} elseif (-not ($results | Where-Object { $_.Id -eq 'A6' })) {
+  if ($RequireNode) { Record 'A6' 'security-regression.mjs (-RequireNode)' 'FAIL' 'no Node.js available. Run with -InstallPortableNode (Talimi-only, hash-verified, nothing system-wide) or install Node yourself' }
+  else { Record 'A6' 'security-regression.mjs NOT EXECUTED' 'SKIPPED' 'no Node.js on this host. NOT a pass. Options: re-run with -InstallPortableNode (Talimi-only portable runtime under C:\Talimi-Staging\tools\node, SHA-256 pinned, no PATH/registry/installer), or rely on GitHub Actions where it is MANDATORY (checks.yml, job Dependency audit, required by the staging deploy)' }
+}
 
 Write-Host "`n== Part B: server state (informational, read-only) ==" -ForegroundColor Cyan
 if (Test-Path 'C:\Talimi-Staging') {

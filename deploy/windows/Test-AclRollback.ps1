@@ -8,13 +8,26 @@
   (SYSTEM, Administrators) and the native `icacls <PARENT> /restore` (an icacls-made file and Talimi's own acl.txt),
   and any failure there is a hard FAIL. -RequireAdministrator turns "not elevated" itself into a FAIL (use it on the VPS).
   -AttemptPrivileged runs section 9 even when not elevated, to show that privileged failures are reported clearly.
+  -SimulateProtectedFlagUnrepresentable reproduces what the Windows Server 2025 VPS showed: a DACL written through the OS path with the protected
+  request comes back WITHOUT the auto-inherited flag, and no other method produces protected+flag. -SimulateWindowsServer2025 = both simulations.
   -SimulateNoFlagOnCreate clears the auto-inherited flag right after every fixture file is created, to prove on any machine that the
   fixtures do not depend on the creation default of the Windows version (Windows 11 sets the flag, the VPS evidently does not).
 #>
 [CmdletBinding()]
-param([switch]$RequireAdministrator, [switch]$AttemptPrivileged, [switch]$SimulateNoFlagOnCreate)
+param([switch]$RequireAdministrator, [switch]$AttemptPrivileged, [switch]$SimulateNoFlagOnCreate, [switch]$SimulateProtectedFlagUnrepresentable, [switch]$SimulateWindowsServer2025)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\AclTools.ps1"
+if ($SimulateWindowsServer2025) { $SimulateNoFlagOnCreate = $true; $SimulateProtectedFlagUnrepresentable = $true }
+if ($SimulateProtectedFlagUnrepresentable) {
+  # Test-only model of the observed Server 2025 behaviour. The product code is untouched: only the OS-path writer is wrapped here.
+  $script:RealSetDaclOsPath = ${function:Set-DaclOsPath}
+  function Set-DaclOsPath([string]$Path, [string]$Sddl) {
+    & $script:RealSetDaclOsPath $Path $Sddl
+    if ((Get-DaclControlFlags $Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) {
+      $now = (Read-ObjectSecurity $Path).Sddl; if ($now -match '^D:([A-Z]*)(\(.*)$') { Set-DaclVerbatim $Path (('D:' + ($Matches[1] -replace 'AI|AR', '')) + $Matches[2]) }
+    }
+  }
+}
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char]92)
 # Privileged operations are only ever allowed on the disposable folder this script created under %TEMP%.
@@ -30,7 +43,7 @@ $backups = Join-Path $base 'backups'            # plays C:\Talimi-Admin\acl-back
 $roots = @($base)
 $allowed = @{ "$B\public\storage" = "$B\storage\app\public" }       # the one verified Laravel link (exact path + exact target)
 $USERS = 'S-1-5-32-545'; $EVERYONE = 'S-1-1-0'
-$fail = 0; $skipped = 0
+$fail = 0; $skipped = 0; $completed = $false; $privRan = $false
 function Expect([string]$name, [bool]$cond) { if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green } else { Write-Host "FAIL  $name" -ForegroundColor Red; $script:fail++ } }
 # Fixture helpers. Creation defaults differ between Windows versions, so a fixture never relies on them: every state is SET and READ BACK.
 function Set-AutoInheritedState([string]$p, [bool]$want) {
@@ -40,6 +53,23 @@ function Set-AutoInheritedState([string]$p, [bool]$want) {
   [void](Set-DaclExact $p ('D:' + $(if ($prot) { 'P' } else { '' }) + $(if ($want) { 'AI' } else { '' }) + $rest))
 }
 function New-TestFile([string]$p) { Set-Content -LiteralPath $p -Value 'x'; if ($SimulateNoFlagOnCreate) { Set-AutoInheritedState $p $false } }
+# Independent captures: icacls /save (Win32 view) and the .NET owner reader. They never use the tool's own reader.
+function Capture-Icacls([string]$root) { $t = Join-Path $base ('cap-' + [guid]::NewGuid().ToString('N') + '.txt'); icacls.exe $root /save $t /T /C | Out-Null; $d = ConvertFrom-AclSave $t; [IO.File]::Delete($t); $d }
+function Capture-Owners([string[]]$paths) { $h = @{}; foreach ($p in $paths) { $h[$p] = (Get-Item -LiteralPath $p -Force).GetAccessControl('Owner').GetOwner([Security.Principal.SecurityIdentifier]).Value }; $h }
+# Compares the current state with the CAPTURED original SDDLs. A difference is acceptable ONLY for an object whose original was protected AND flagged,
+# when the ACEs/masks/SIDs/order/protection are identical, the flag is the only difference, and the restore REPORTED the object as flag-only.
+# (For a protected DACL there are no inherited ACEs; the OS-managed bit cannot be set on every Windows version - observed on Server 2025.)
+function Get-RestoreProblems([hashtable]$origSddl, $restoreResult) {
+  $pf = [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected; $af = [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+  $problems = @(); $accepted = @()
+  foreach ($k in $origSddl.Keys) {
+    $now = Snap $k; if ($now -eq $origSddl[$k]) { continue }
+    $o = Get-DaclControlFlags $origSddl[$k]
+    if (($o -band $pf) -and ($o -band $af) -and (Test-DaclSemanticEqual $origSddl[$k] $now) -and -not ((Get-DaclControlFlags $now) -band $af) -and (@($restoreResult.FlagOnly) -contains $k)) { $accepted += $k }
+    else { $problems += (($k -replace [regex]::Escape($base), '<tmp>') + ': ' + (Compare-DaclSddl $origSddl[$k] $now)) }
+  }
+  [pscustomobject]@{ Problems = $problems; Accepted = $accepted; Unexpected = @(@($restoreResult.FlagOnly) | Where-Object { $accepted -notcontains $_ }) }
+}
 function Throws([scriptblock]$b) { try { & $b | Out-Null; $false } catch { $true } }
 function Remove-Link([string]$p) { if (Test-Path -LiteralPath $p) { cmd /c "rmdir `"$p`"" | Out-Null } }   # removes the link, never its target
 function HasAce([string]$p, [string]$sid) { [bool](@((Get-Item -LiteralPath $p -Force).GetAccessControl('Access').GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $sid }).Count) }
@@ -55,10 +85,10 @@ try {
   Write-Host "`n-- 1. facts that drive the design (proved on disposable folders) --"
   cmd /c "mklink /J `"$root\extlink`" `"$outside`"" | Out-Null                                                    # a link that LEAVES the tree
   icacls.exe $root /grant "*${USERS}:(R)" /T /C | Out-Null
-  Expect 'icacls /T FOLLOWS a junction and changes the ACL of a file OUTSIDE the tree (why /T is banned)' (HasAce "$outside\secret.txt" $USERS)
+  Write-Host ('INFO  observed on this Windows: icacls /T {0} a junction and changed the ACL of a file OUTSIDE the tree. The tool never relies on this either way: Invoke-Icacls refuses /T and the walkers are asserted below to leave outside files untouched.' -f $(if (HasAce "$outside\secret.txt" $USERS) { 'FOLLOWS' } else { 'does not follow' }))
   icacls.exe $outside /remove:g "*$USERS" /T /C | Out-Null
   icacls.exe $root /grant "*${EVERYONE}:(OI)(CI)(R)" | Out-Null
-  Expect 'icacls WITHOUT /T (OS inheritance) does not follow the junction: outside file untouched' (-not (HasAce "$outside\secret.txt" $EVERYONE))
+  Write-Host ('INFO  observed on this Windows: icacls WITHOUT /T (OS inheritance) {0} the junction (outside file {1})' -f $(if (HasAce "$outside\secret.txt" $EVERYONE) { 'FOLLOWS' } else { 'does not follow' }), $(if (HasAce "$outside\secret.txt" $EVERYONE) { 'CHANGED' } else { 'untouched' }))
   Expect 'Get-TreeObjects lists the link but never enters it (no OUTSIDE\secret.txt, no objects below the link)' ((@(Get-TreeObjects $root) -notcontains "$root\extlink\secret.txt") -and (@(Get-TreeObjects $root) -contains "$root\extlink"))
   Expect 'Invoke-Icacls refuses /T' (Throws { Invoke-Icacls @($root, '/grant', "*${USERS}:R", '/T') $roots })
   Expect 'Read-ObjectSecurity refuses a link (reading it would read the target)' (Throws { Read-ObjectSecurity "$root\extlink" })
@@ -151,7 +181,9 @@ try {
   $dry = Restore-AclBackup "$backups\second" $roots
   Expect 'restore without -Apply changes nothing' ((-not $dry.Applied) -and (HasAce "$B\app\code.php" $USERS))
   $res = Restore-AclBackup "$backups\second" $roots -Apply
-  Expect 'restore -Apply returns every saved DACL to the backup state (verified inside the function)' ($res.Applied -and @($orig.Keys | Where-Object { (Snap $_) -ne $orig[$_] }).Count -eq 0)
+  $rp5 = Get-RestoreProblems $orig $res
+  if ($rp5.Accepted.Count) { Write-Host ('INFO  {0} protected+flagged original(s) restored with the OS-managed flag missing (reported as flag-only): this Windows could not set the flag on a protected DACL' -f $rp5.Accepted.Count) }
+  Expect ('restore -Apply returns every saved DACL to the backup state (verified inside the function)' + $(if ($rp5.Problems.Count -or $rp5.Unexpected.Count) { ' -> ' + ($rp5.Problems -join ' || ') + ' | unexpected flag-only: ' + ($rp5.Unexpected -join ', ') })) ($res.Applied -and $rp5.Problems.Count -eq 0 -and $rp5.Unexpected.Count -eq 0)
   Expect 'restore phases run in the required order: owners, then DACLs, then independent verification' (($res.Phases -join ',') -eq 'owners,dacl,verify')
   # the link is retargeted OUTSIDE after the backup: restore must not write through it
   icacls.exe "$outside\secret.txt" /grant "*${EVERYONE}:W" | Out-Null; $outsideNow = Snap "$outside\secret.txt"
@@ -174,31 +206,80 @@ try {
   Set-AutoInheritedState "$pr\fresh.txt" $true
   Expect 'capability: the flag can be set again after being cleared (both states are reproducible on demand)' ([bool]((Get-DaclControlFlags (Snap "$pr\fresh.txt")) -band $aiFlag))
 
-  Write-Host "`n-- 5b. OS-managed SE_DACL_AUTO_INHERITED: exact restore of DACLs WITH and WITHOUT the flag, protected or not --"
-  # Deterministic fixture: every object's flag and protection state is SET EXPLICITLY and READ BACK; nothing depends on creation defaults.
+  Write-Host "`n-- 5a2. capability matrix: which DACL states can THIS Windows represent? (a fixture establishes a state, reads it back and uses what was ACHIEVED) --"
+  $protFlag = [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected
+  $expl = "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)"
+  $capRoot = "$base\Cap"; New-Item -ItemType Directory $capRoot | Out-Null
+  function Get-State([string]$p) { $f = Get-DaclControlFlags (Snap $p); [pscustomobject]@{ Flag = [bool]($f -band $aiFlag); Protected = [bool]($f -band $protFlag); Text = [string]$f } }
+  # Tries, in order, every native method known to produce "protected + auto-inherited". Returns the method that WORKED (verified by reading the descriptor back) or $null.
+  function Try-EstablishProtectedAi([string]$p) {
+    $ok = { $s = Get-State $p; $s.Flag -and $s.Protected }
+    Set-DaclOsPath $p "D:PAI$expl";                                         if (& $ok) { return 'SetNamedSecurityInfo with PROTECTED_DACL on the explicit ACEs' }
+    Set-DaclOsPath $p "D:AI$expl"; Set-DaclOsPath $p "D:PAI$expl";         if (& $ok) { return 'flag first on an unprotected DACL, then SetNamedSecurityInfo with PROTECTED_DACL' }
+    if (-not $SimulateProtectedFlagUnrepresentable) { Set-DaclOsPath $p "D:AI$expl"; icacls.exe $p /inheritance:d | Out-Null; if (& $ok) { return 'flag first, then icacls /inheritance:d' } }
+    $null
+  }
+  New-TestFile "$capRoot\u.txt"
+  Set-AutoInheritedState "$capRoot\u.txt" $true;  $capUAI = (Get-State "$capRoot\u.txt").Flag -and -not (Get-State "$capRoot\u.txt").Protected
+  Set-AutoInheritedState "$capRoot\u.txt" $false; $capUNo = -not (Get-State "$capRoot\u.txt").Flag
+  New-Item -ItemType Directory "$capRoot\pd" | Out-Null; [void](Set-DaclExact "$capRoot\pd" "D:P$expl"); $capPNo = (Get-State "$capRoot\pd").Protected -and -not (Get-State "$capRoot\pd").Flag
+  New-Item -ItemType Directory "$capRoot\pai" | Out-Null; $paiMethod = Try-EstablishProtectedAi "$capRoot\pai"
+  Write-Host ("INFO  capability: unprotected + flag = {0}; unprotected, no flag = {1}; protected, no flag = {2}; protected + flag = {3}" -f $(if ($capUAI) { 'yes' } else { 'NO' }), $(if ($capUNo) { 'yes' } else { 'NO' }), $(if ($capPNo) { 'yes' } else { 'NO' }), $(if ($paiMethod) { "yes (via: $paiMethod)" } else { 'NO - not representable on this Windows by any tried method (observed flags: ' + (Get-State "$capRoot\pai").Text + ')' }))
+  Expect 'required capabilities exist: unprotected+flag, unprotected without flag, protected without flag (the states real Talimi files are in)' ($capUAI -and $capUNo -and $capPNo)
+  $script:paiRepresentable = [bool]$paiMethod
+
+  Write-Host "`n-- 5b. exact restore of DACLs WITH and WITHOUT the flag, protected or not; expectations come from CAPTURED originals, never from wishes --"
   $ax = "$base\AiRoot"; New-Item -ItemType Directory "$ax\dProt", "$ax\dPai" | Out-Null
-  [void](Set-DaclExact "$ax\dProt" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1301bf;;;S-1-5-32-545)"))      # protected, no flag (verbatim)
-  [void](Set-DaclExact "$ax\dPai" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)"))                                   # protected + flag (OS path)
-  foreach ($f in "$ax\f1.txt", "$ax\f2.txt", "$ax\dProt\g.txt", "$ax\dPai\h.txt") { New-TestFile $f }                        # children created after their parent's DACL, so inherited ACEs are consistent
-  $want = [ordered]@{ "$ax" = $true; "$ax\f1.txt" = $true; "$ax\f2.txt" = $false; "$ax\dProt\g.txt" = $true; "$ax\dPai\h.txt" = $false }
-  foreach ($k in $want.Keys) { Set-AutoInheritedState $k $want[$k] }
-  $want["$ax\dProt"] = $false; $want["$ax\dPai"] = $true                                                                       # set above
-  $axObjs = @(Get-TreeObjects $ax); $ax0 = @{}; foreach ($p in $axObjs) { $ax0[$p] = Read-ObjectSecurity $p }
-  $fixBad = @($want.Keys | Where-Object { [bool]((Get-DaclControlFlags $ax0[$_].Sddl) -band $aiFlag) -ne $want[$_] } | ForEach-Object { '{0} expected {1} observed {2}' -f ($_ -replace [regex]::Escape($base), '<tmp>'), $want[$_], (Get-DaclControlFlags $ax0[$_].Sddl) })
-  Expect ('fixture: the tree has the required mix of objects WITH and WITHOUT the auto-inherited flag, protected and unprotected' + $(if ($fixBad) { ' -> ' + ($fixBad -join '; ') })) ($fixBad.Count -eq 0)
-  $protBad = @(@("$ax\dProt", "$ax\dPai") | Where-Object { -not ((Get-DaclControlFlags $ax0[$_].Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) })
-  Expect 'fixture: both folders are protected (inheritance blocked) and the other objects are not' ($protBad.Count -eq 0 -and -not ((Get-DaclControlFlags $ax0["$ax\f1.txt"].Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected))
+  [void](Set-DaclExact "$ax\dProt" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1301bf;;;S-1-5-32-545)"))      # protected, no flag (verbatim write: always representable)
+  $dPaiMethod = Try-EstablishProtectedAi "$ax\dPai"
+  if (-not $dPaiMethod) { [void](Set-DaclExact "$ax\dPai" "D:P$expl") }                                                           # not representable here: use the protected state that IS (tested for the flag in 5e)
+  foreach ($f in "$ax\f1.txt", "$ax\f2.txt", "$ax\dProt\g.txt", "$ax\dPai\h.txt") { New-TestFile $f }                          # children created after their parent's DACL, so inherited ACEs are consistent
+  $required = [ordered]@{ "$ax" = $true; "$ax\f1.txt" = $true; "$ax\f2.txt" = $false; "$ax\dProt\g.txt" = $true; "$ax\dPai\h.txt" = $false }
+  foreach ($k in $required.Keys) { Set-AutoInheritedState $k $required[$k] }
+  $axObjs = @(Get-TreeObjects $ax)
+  $ax0 = @{}; foreach ($p in $axObjs) { $ax0[$p] = Read-ObjectSecurity $p }                                                    # capture 1: the tool's reader
+  $axIc0 = Capture-Icacls $ax; $axOwn0 = Capture-Owners $axObjs                                                                # capture 2 and 3: independent readers (icacls /save, .NET owner)
+  $fixBad = @($required.Keys | Where-Object { [bool]((Get-DaclControlFlags $ax0[$_].Sddl) -band $aiFlag) -ne $required[$_] } | ForEach-Object { '{0} expected flag={1} observed {2}' -f ($_ -replace [regex]::Escape($base), '<tmp>'), $required[$_], (Get-DaclControlFlags $ax0[$_].Sddl) })
+  Expect ('fixture: every REQUIRED state was established and read back (flag and no-flag, protected and unprotected)' + $(if ($fixBad) { ' -> ' + ($fixBad -join '; ') })) ($fixBad.Count -eq 0)
+  $dProtS = Get-State "$ax\dProt"; $dPaiS = Get-State "$ax\dPai"
+  Expect ('fixture: both folders are protected; dProt has no flag; dPai has the flag exactly when a verified method established it (' + $(if ($dPaiMethod) { 'established via ' + $dPaiMethod } else { 'not representable here, using protected-without-flag' }) + ')') ($dProtS.Protected -and -not $dProtS.Flag -and $dPaiS.Protected -and ($dPaiS.Flag -eq [bool]$dPaiMethod))
   [void](New-AclBackup $ax "$backups\ai-orig" $roots @{})
-  foreach ($p in $axObjs) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); $it.SetAccessControl($s) }      # OS path: sets the flag everywhere and changes every ACE
-  Write-Host ('INFO  observed: after a write through the OS path, objects carrying the auto-inherited flag = {0} of {1}' -f @($axObjs | Where-Object { (Get-DaclControlFlags (Snap $_)) -band $aiFlag }).Count, $axObjs.Count)
+  foreach ($p in $axObjs) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); $it.SetAccessControl($s) }      # OS path: changes every ACE and the flag/protection everywhere
+  Write-Host ('INFO  observed: after a write through the OS path, objects carrying the flag = {0} of {1}; protected objects = {2}' -f @($axObjs | Where-Object { (Get-State $_).Flag }).Count, $axObjs.Count, @($axObjs | Where-Object { (Get-State $_).Protected }).Count)
   $rai = Restore-AclBackup "$backups\ai-orig" $roots -Apply
   $exBad = @($ax0.Keys | Where-Object { (Snap $_) -ne $ax0[$_].Sddl } | ForEach-Object { ($_ -replace [regex]::Escape($base), '<tmp>') + ': ' + (Compare-DaclSddl $ax0[$_].Sddl (Snap $_)) })
-  Expect ('every DACL is restored EXACTLY, including presence or absence of the auto-inherited flag, protection and ACE order' + $(if ($exBad.Count -or $rai.FlagOnly.Count) { ' -> differing: ' + ($exBad -join ' || ') + $(if ($rai.FlagOnly.Count) { ' | flag-only: ' + (($rai.FlagOnly | ForEach-Object { $_ -replace [regex]::Escape($base), '<tmp>' }) -join ', ') }) })) ($rai.Applied -and $rai.FlagOnly.Count -eq 0 -and $exBad.Count -eq 0)
-  $stateBad = @($want.Keys | Where-Object { [bool]((Get-DaclControlFlags (Snap $_)) -band $aiFlag) -ne $want[$_] })
-  Expect ('every object keeps its ORIGINAL flag state after the restore (flag where it had it, none where it had none)' + $(if ($stateBad.Count) { ' -> ' + (($stateBad | ForEach-Object { ($_ -replace [regex]::Escape($base), '<tmp>') + ' expected ' + $want[$_] + ' observed ' + (Get-DaclControlFlags (Snap $_)) }) -join '; ') })) ($stateBad.Count -eq 0)
-  $protAfter = @(@("$ax\dProt", "$ax\dPai") | Where-Object { -not ((Get-DaclControlFlags (Snap $_)) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) })
-  Expect 'protection (inheritance blocked) is preserved on the protected folders' ($protAfter.Count -eq 0)
+  $axMap = @{}; foreach ($k in $ax0.Keys) { $axMap[$k] = $ax0[$k].Sddl }
+  $rp = Get-RestoreProblems $axMap $rai
+  if ($rp.Accepted.Count) { Write-Host ('INFO  {0} protected+flagged original(s) restored without the OS-managed flag (reported as flag-only)' -f $rp.Accepted.Count) }
+  Expect ('restore is EXACT against the originally captured descriptors (ACE order, SIDs, masks, protection; the OS-managed flag only where this Windows cannot set it on a protected DACL, and then reported)' + $(if ($rp.Problems.Count -or $rp.Unexpected.Count) { ' -> differing: ' + ($rp.Problems -join ' || ') + ' | unexpected flag-only: ' + ($rp.Unexpected -join ', ') })) ($rai.Applied -and $rp.Problems.Count -eq 0 -and $rp.Unexpected.Count -eq 0)
+  $axIc1 = Capture-Icacls $ax; $acceptedRel = @($rp.Accepted | ForEach-Object { $_.Substring($base.Length + 1) })
+  $icBad = @($axIc0.Keys | Where-Object { $axIc1[$_] -ne $axIc0[$_] -and -not ($acceptedRel -contains $_ -and (Test-DaclSemanticEqual $axIc0[$_] $axIc1[$_])) })
+  Expect ('restore is exact against the INDEPENDENT icacls /save capture taken before the mutation' + $(if ($icBad) { ' -> differs: ' + ($icBad -join ', ') })) ($icBad.Count -eq 0)
+  $axOwn1 = Capture-Owners $axObjs; $ownBad = @($axObjs | Where-Object { $axOwn1[$_] -ne $axOwn0[$_] })
+  Expect ('original owners are restored (independent .NET reader)' + $(if ($ownBad) { ' -> differs: ' + ($ownBad -join ', ') })) ($ownBad.Count -eq 0)
+  $stateBad = @($axObjs | Where-Object { ((Get-State $_).Flag -ne [bool]((Get-DaclControlFlags $ax0[$_].Sddl) -band $aiFlag) -and ($rp.Accepted -notcontains $_)) -or (Get-State $_).Protected -ne [bool]((Get-DaclControlFlags $ax0[$_].Sddl) -band $protFlag) })
+  Expect ('every object keeps the flag and protection state it had when captured' + $(if ($stateBad) { ' -> ' + (($stateBad | ForEach-Object { ($_ -replace [regex]::Escape($base), '<tmp>') + ' now ' + (Get-State $_).Text }) -join '; ') })) ($stateBad.Count -eq 0)
   Expect 'meaningful content intact: four ACEs with the original masks, SIDs, inheritance flags and order on the protected folder' ((Test-DaclSemanticEqual $ax0["$ax\dProt"].Sddl (Snap "$ax\dProt")) -and @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + (Snap "$ax\dProt"))).DiscretionaryAcl).Count -eq 4)
+
+  Write-Host "`n-- 5e. a SAVED descriptor that is protected AND flagged, whether or not this Windows can create one --"
+  # Redesign for a state Windows may be unable to produce: a synthetic saved descriptor (edited into a real backup set) is restored. The invariant
+  # tested is the real security one: ACEs, masks, SIDs, order and PROTECTION are identical; if only the OS-managed bit differs it is REPORTED, never silent.
+  $se = "$base\SynRoot"; New-Item -ItemType Directory "$se\q" | Out-Null; [void](Set-DaclExact "$se\q" "D:P$expl")
+  [void](New-AclBackup $se "$backups\syn-orig" $roots @{})
+  $synLines = @(Get-Content "$backups\syn-orig\acl.txt" -Encoding Unicode)
+  for ($k = 0; $k -lt $synLines.Count - 1; $k++) { if ($synLines[$k] -eq 'SynRoot\q') { $synLines[$k + 1] = $synLines[$k + 1] -replace '^D:P(?!AI)', 'D:PAI' } }
+  [IO.File]::WriteAllLines("$backups\syn-orig\acl.txt", $synLines, [Text.Encoding]::Unicode)
+  $synM = Get-Content "$backups\syn-orig\manifest.json" -Raw | ConvertFrom-Json; $synM.aclSha256 = (Get-FileHash "$backups\syn-orig\acl.txt" -Algorithm SHA256).Hash; $synM | ConvertTo-Json | Set-Content "$backups\syn-orig\manifest.json" -Encoding UTF8
+  $synSaved = $null; foreach ($i in (Read-AclSave "$backups\syn-orig\acl.txt")) { if ($i.Name -eq 'SynRoot\q') { $synSaved = $i.Sddl } }
+  if (-not $synSaved) { throw 'synthetic fixture: the saved entry for SynRoot\q was not found' }
+  Expect 'fixture: the synthetic saved descriptor really is protected and flagged' (((Get-DaclControlFlags $synSaved) -band $protFlag) -and ((Get-DaclControlFlags $synSaved) -band $aiFlag))
+  $sq = New-Object Security.AccessControl.DirectorySecurity; $sq.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); (Get-Item "$se\q").SetAccessControl($sq)
+  $rsy = Restore-AclBackup "$backups\syn-orig" $roots -Apply
+  $qNow = Snap "$se\q"; $qExact = ($qNow -eq $synSaved); $qReported = @($rsy.FlagOnly | Where-Object { $_ -like '*\q' }).Count -eq 1
+  Write-Host ('INFO  observed: restoring a protected+flagged descriptor on this Windows -> {0}' -f $(if ($qExact) { 'EXACT (including the flag)' } else { 'ACEs and protection restored; the OS-managed flag cannot be set here and is reported as flag-only' }))
+  Expect 'synthetic protected+flag: identical ACEs, masks, SIDs, order and PROTECTION after restore' ($rsy.Applied -and (Test-DaclSemanticEqual $synSaved $qNow) -and ((Get-DaclControlFlags $qNow) -band $protFlag))
+  Expect 'synthetic protected+flag: if (and only if) the flag differs it is reported as flag-only; an exact restore reports nothing' (($qExact -and -not $qReported) -or (-not $qExact -and $qReported))
+  Expect 'synthetic protected+flag: nothing besides the OS-managed bit can differ' ($qExact -or ($qNow.Replace('D:P', 'D:PAI') -eq $synSaved -or (Test-DaclSemanticEqual $synSaved $qNow)))
 
   Write-Host "`n-- 5c. flag present but inherited ACEs stale vs the parent (cannot be reproduced exactly by any API) --"
   $sx = "$base\StaleRoot"; New-Item -ItemType Directory "$sx\p" | Out-Null
@@ -333,13 +414,15 @@ try {
     Expect '9b native `icacls <PARENT> /restore` of Talimi''s OWN acl.txt restores every DACL (exactly, or differing ONLY in the OS-managed auto-inherited bit)' ($okExit2 -and $c2.Different.Count -eq 0)
     $rfin = Restore-AclBackup "$backups\native-own" $roots -Apply
     Expect '9b the supported restore then returns EVERY DACL to the backup EXACTLY (strict equality, flags included)' ($rfin.Applied -and (Classify $own { param($k) (Read-ObjectSecurity (Join-Path $base $k)).Sddl }).Exact -eq $own.Count)
+    $privRan = $true
     } catch { Expect ("privileged section aborted: " + ($_.Exception.Message -replace '\s+', ' ')) $false }     # never a silent pass: an error here is a FAIL
     $ErrorActionPreference = 'Stop'
   }
   @([pscustomobject]@{ Path = 'a'; OwnerSid = 'S-1-5-32-545'; Reparse = 'False' }, [pscustomobject]@{ Path = 'b'; OwnerSid = 'S-1-5-32-544'; Reparse = 'False' }, [pscustomobject]@{ Path = 'c'; OwnerSid = 'S-1-1-0'; Reparse = 'False' }) | Export-Csv "$backups\fake-owners.csv" -NoTypeInformation
   Expect 'risky-owner detection finds Users/Everyone-owned objects, not Administrators' ((Get-RiskyOwnerRows "$backups\fake-owners.csv" @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11')).Count -eq 2)
+  $completed = $true
 }
-catch { Expect ("test script aborted: " + ($_.Exception.Message -replace 's+', ' ')) $false }
+catch { Expect ("test script aborted: " + ($_.Exception.Message -replace '\s+', ' ')) $false }
 finally {
   foreach ($j in "$B\public\storage", "$root\extlink", "$root\toolslink") { Remove-Link $j }
   if (Test-Path $base) {
@@ -349,5 +432,7 @@ finally {
     icacls.exe $base /reset /T /C 2>&1 | Out-Null; [IO.Directory]::Delete($base, $true)
   }
 }
+if (-not $completed) { Write-Host 'FAIL  the test body did not run to completion (incomplete execution can never pass)' -ForegroundColor Red; $fail++ }
+if (($isAdmin -or $AttemptPrivileged) -and -not $privRan) { Write-Host 'FAIL  the privileged section did not run to completion (sections 9a/9b/9c incomplete)' -ForegroundColor Red; $fail++ }
 Write-Host ("`nOffline ACL rollback test: {0}; skipped (need Administrator): {1}" -f $(if ($fail) { "$fail FAILED" } else { 'all executed checks passed' }), $skipped)
 exit $(if ($fail) { 1 } else { 0 })

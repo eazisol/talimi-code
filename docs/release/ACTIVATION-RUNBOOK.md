@@ -18,10 +18,10 @@ Rule for every step: if a STOP condition occurs, do not continue; run the listed
 ## Step V — validation (no change; run first, always)
 ```powershell
 cd <repo>\deploy\windows
-.\Invoke-AdminValidation.ps1            # elevated; optional: -OtherSitePaths '<cpa web.config>' (read-only report)
+.\Invoke-AdminValidation.ps1 -InstallPortableNode     # elevated; optional: -OtherSitePaths '<cpa web.config>' (read-only report); -RequireNode
 ```
 STOP if the exit code is not 0 (the log path is printed). Part B is informational: a failing Harden preflight is expected until Step 2.
-Node.js is not needed on the VPS: check A6 (`security-regression.mjs`) is reported separately as SKIPPED there. It is **mandatory in GitHub Actions** (`checks.yml`, job *Dependency audit*) and can be enforced locally with `-RequireNode`. All ACL checks (A4) must show 0 FAIL and 0 SKIP.
+`-InstallPortableNode` only matters if the VPS has no Node.js: it places a SHA-256-pinned portable Node under `C:\Talimi-Staging\tools\node` (Talimi-only; no installer/PATH/registry change) so A6 really executes. Without it, check A6 (`security-regression.mjs`) is reported separately as SKIPPED there. It is **mandatory in GitHub Actions** (`checks.yml`, job *Dependency audit*) and can be enforced locally with `-RequireNode`. All ACL checks (A4) must show 0 FAIL and 0 SKIP.
 
 ## Step 1 — anonymous identity becomes the pool identity (IIS, Talimi site only)
 ```powershell
