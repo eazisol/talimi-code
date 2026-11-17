@@ -8,9 +8,11 @@
   (SYSTEM, Administrators) and the native `icacls <PARENT> /restore` (an icacls-made file and Talimi's own acl.txt),
   and any failure there is a hard FAIL. -RequireAdministrator turns "not elevated" itself into a FAIL (use it on the VPS).
   -AttemptPrivileged runs section 9 even when not elevated, to show that privileged failures are reported clearly.
+  -SimulateNoFlagOnCreate clears the auto-inherited flag right after every fixture file is created, to prove on any machine that the
+  fixtures do not depend on the creation default of the Windows version (Windows 11 sets the flag, the VPS evidently does not).
 #>
 [CmdletBinding()]
-param([switch]$RequireAdministrator, [switch]$AttemptPrivileged)
+param([switch]$RequireAdministrator, [switch]$AttemptPrivileged, [switch]$SimulateNoFlagOnCreate)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\AclTools.ps1"
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -30,6 +32,14 @@ $allowed = @{ "$B\public\storage" = "$B\storage\app\public" }       # the one ve
 $USERS = 'S-1-5-32-545'; $EVERYONE = 'S-1-1-0'
 $fail = 0; $skipped = 0
 function Expect([string]$name, [bool]$cond) { if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green } else { Write-Host "FAIL  $name" -ForegroundColor Red; $script:fail++ } }
+# Fixture helpers. Creation defaults differ between Windows versions, so a fixture never relies on them: every state is SET and READ BACK.
+function Set-AutoInheritedState([string]$p, [bool]$want) {
+  $sddl = (Read-ObjectSecurity $p).Sddl
+  if ($sddl -notmatch '^D:([A-Z]*)(\(.*)$') { throw "unexpected SDDL for ${p}: $sddl" }
+  $prot = $Matches[1].Contains('P'); $rest = $Matches[2]
+  [void](Set-DaclExact $p ('D:' + $(if ($prot) { 'P' } else { '' }) + $(if ($want) { 'AI' } else { '' }) + $rest))
+}
+function New-TestFile([string]$p) { Set-Content -LiteralPath $p -Value 'x'; if ($SimulateNoFlagOnCreate) { Set-AutoInheritedState $p $false } }
 function Throws([scriptblock]$b) { try { & $b | Out-Null; $false } catch { $true } }
 function Remove-Link([string]$p) { if (Test-Path -LiteralPath $p) { cmd /c "rmdir `"$p`"" | Out-Null } }   # removes the link, never its target
 function HasAce([string]$p, [string]$sid) { [bool](@((Get-Item -LiteralPath $p -Force).GetAccessControl('Access').GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $sid }).Count) }
@@ -67,7 +77,7 @@ try {
   $templateEffect = ($acesT.Count -gt $acesC.Count) -or (@($acesC | Where-Object { $_.SecurityIdentifier.Value -eq $ownerSid -and $_.AccessMask -eq 0x1F01FF }).Count -lt $extra.Count)
   Write-Host ("INFO  observed here: new objects are owned by {0}; CREATOR OWNER template adds {1} ACE(s) vs a control parent (control {2} ACEs, template {3})" -f $ownerSid, ($acesT.Count - $acesC.Count), $acesC.Count, $acesT.Count)
   if (-not $templateEffect) {
-    Write-Host 'SKIP  this Windows did not materialize a CREATOR OWNER ACE for the child (nothing to prove here); the restore ordering is still asserted below' -ForegroundColor Yellow; $skipped++
+    Write-Host 'INFO  this Windows did not materialize a CREATOR OWNER ACE for the child: the owner-before-DACL ordering is not observable here, but is asserted structurally (phase order) below and exercised by 9c when elevated'
   } else {
     Expect 'observed: the CREATOR OWNER template materializes an inherited full-control ACE for the child''s OWNER SID' ($extra.Count -ge 1)
     # fake "saved while the owner was someone else": rewrite that ACE's SID structurally (alias-independent)
@@ -151,30 +161,56 @@ try {
   Expect 'restore with the link retargeted outside still repairs the tree but never writes outside' ($res2.Applied -and (Snap "$outside\secret.txt") -eq $outsideNow -and -not (HasAce "$B\app\code.php" $USERS))
   Remove-Link "$B\public\storage"; cmd /c "mklink /J `"$B\public\storage`" `"$B\storage\app\public`"" | Out-Null
 
-  Write-Host "`n-- 5b. OS-managed SE_DACL_AUTO_INHERITED: exact restore of DACLs WITH and WITHOUT the flag, protected or not --"
-  $ax = "$base\AiRoot"; New-Item -ItemType Directory "$ax\dProt", "$ax\dPai" | Out-Null
+  Write-Host "`n-- 5a. environment probe: what THIS Windows does (the fixtures below never rely on creation defaults) --"
   $aiFlag = [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
-  Set-DaclExact "$ax\dProt" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1301bf;;;S-1-5-32-545)")                         # protected, no flag
-  Set-DaclExact "$ax\dPai" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")                                                         # protected + flag
-  foreach ($f in "$ax\f1.txt", "$ax\f2.txt", "$ax\dProt\g.txt", "$ax\dPai\h.txt") { Set-Content $f 'x' }                            # children created after their parent's DACL, so inherited ACEs are consistent
-  $f2 = (Read-ObjectSecurity "$ax\f2.txt").Sddl -replace '^D:AI', 'D:'; [void](Set-DaclExact "$ax\f2.txt" $f2)                      # inherited ACEs, NO auto-inherited flag
+  $pr = "$base\Probe"; New-Item -ItemType Directory $pr | Out-Null; New-TestFile "$pr\fresh.txt"
+  $freshHasFlag = [bool]((Get-DaclControlFlags (Snap "$pr\fresh.txt")) -band $aiFlag)
+  Write-Host ("INFO  observed: a freshly created file {0} the auto-inherited flag (creation defaults differ between Windows versions; Windows 11 sets it, Server 2025 may not)" -f $(if ($freshHasFlag) { 'CARRIES' } else { 'does NOT carry' }))
+  $probeSddl = Snap "$pr\fresh.txt"
+  Set-AutoInheritedState "$pr\fresh.txt" $true
+  Expect 'capability: a DACL write through the OS path SETS the auto-inherited flag' ([bool]((Get-DaclControlFlags (Snap "$pr\fresh.txt")) -band $aiFlag))
+  Set-AutoInheritedState "$pr\fresh.txt" $false
+  Expect 'capability: a verbatim DACL write CLEARS the auto-inherited flag' (-not [bool]((Get-DaclControlFlags (Snap "$pr\fresh.txt")) -band $aiFlag))
+  Set-AutoInheritedState "$pr\fresh.txt" $true
+  Expect 'capability: the flag can be set again after being cleared (both states are reproducible on demand)' ([bool]((Get-DaclControlFlags (Snap "$pr\fresh.txt")) -band $aiFlag))
+
+  Write-Host "`n-- 5b. OS-managed SE_DACL_AUTO_INHERITED: exact restore of DACLs WITH and WITHOUT the flag, protected or not --"
+  # Deterministic fixture: every object's flag and protection state is SET EXPLICITLY and READ BACK; nothing depends on creation defaults.
+  $ax = "$base\AiRoot"; New-Item -ItemType Directory "$ax\dProt", "$ax\dPai" | Out-Null
+  [void](Set-DaclExact "$ax\dProt" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1301bf;;;S-1-5-32-545)"))      # protected, no flag (verbatim)
+  [void](Set-DaclExact "$ax\dPai" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)"))                                   # protected + flag (OS path)
+  foreach ($f in "$ax\f1.txt", "$ax\f2.txt", "$ax\dProt\g.txt", "$ax\dPai\h.txt") { New-TestFile $f }                        # children created after their parent's DACL, so inherited ACEs are consistent
+  $want = [ordered]@{ "$ax" = $true; "$ax\f1.txt" = $true; "$ax\f2.txt" = $false; "$ax\dProt\g.txt" = $true; "$ax\dPai\h.txt" = $false }
+  foreach ($k in $want.Keys) { Set-AutoInheritedState $k $want[$k] }
+  $want["$ax\dProt"] = $false; $want["$ax\dPai"] = $true                                                                       # set above
   $axObjs = @(Get-TreeObjects $ax); $ax0 = @{}; foreach ($p in $axObjs) { $ax0[$p] = Read-ObjectSecurity $p }
-  Expect 'setup: the tree has objects WITH and WITHOUT the auto-inherited flag, protected and not' (((Get-DaclControlFlags $ax0["$ax\f1.txt"].Sddl) -band $aiFlag) -and -not ((Get-DaclControlFlags $ax0["$ax\f2.txt"].Sddl) -band $aiFlag) -and -not ((Get-DaclControlFlags $ax0["$ax\dProt"].Sddl) -band $aiFlag) -and ((Get-DaclControlFlags $ax0["$ax\dPai"].Sddl) -band $aiFlag))
+  $fixBad = @($want.Keys | Where-Object { [bool]((Get-DaclControlFlags $ax0[$_].Sddl) -band $aiFlag) -ne $want[$_] } | ForEach-Object { '{0} expected {1} observed {2}' -f ($_ -replace [regex]::Escape($base), '<tmp>'), $want[$_], (Get-DaclControlFlags $ax0[$_].Sddl) })
+  Expect ('fixture: the tree has the required mix of objects WITH and WITHOUT the auto-inherited flag, protected and unprotected' + $(if ($fixBad) { ' -> ' + ($fixBad -join '; ') })) ($fixBad.Count -eq 0)
+  $protBad = @(@("$ax\dProt", "$ax\dPai") | Where-Object { -not ((Get-DaclControlFlags $ax0[$_].Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) })
+  Expect 'fixture: both folders are protected (inheritance blocked) and the other objects are not' ($protBad.Count -eq 0 -and -not ((Get-DaclControlFlags $ax0["$ax\f1.txt"].Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected))
   [void](New-AclBackup $ax "$backups\ai-orig" $roots @{})
   foreach ($p in $axObjs) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); $it.SetAccessControl($s) }      # OS path: sets the flag everywhere and changes every ACE
   Write-Host ('INFO  observed: after a write through the OS path, objects carrying the auto-inherited flag = {0} of {1}' -f @($axObjs | Where-Object { (Get-DaclControlFlags (Snap $_)) -band $aiFlag }).Count, $axObjs.Count)
   $rai = Restore-AclBackup "$backups\ai-orig" $roots -Apply
-  Expect 'every DACL is restored EXACTLY, including presence or absence of the auto-inherited flag, protection and ACE order' ($rai.Applied -and @($ax0.Keys | Where-Object { (Snap $_) -ne $ax0[$_].Sddl }).Count -eq 0)
-  Expect 'objects that had no flag still have none; objects that had it still have it' (-not ((Get-DaclControlFlags (Snap "$ax\f2.txt")) -band $aiFlag) -and ((Get-DaclControlFlags (Snap "$ax\f1.txt")) -band $aiFlag))
+  $exBad = @($ax0.Keys | Where-Object { (Snap $_) -ne $ax0[$_].Sddl } | ForEach-Object { ($_ -replace [regex]::Escape($base), '<tmp>') + ': ' + (Compare-DaclSddl $ax0[$_].Sddl (Snap $_)) })
+  Expect ('every DACL is restored EXACTLY, including presence or absence of the auto-inherited flag, protection and ACE order' + $(if ($exBad.Count -or $rai.FlagOnly.Count) { ' -> differing: ' + ($exBad -join ' || ') + $(if ($rai.FlagOnly.Count) { ' | flag-only: ' + (($rai.FlagOnly | ForEach-Object { $_ -replace [regex]::Escape($base), '<tmp>' }) -join ', ') }) })) ($rai.Applied -and $rai.FlagOnly.Count -eq 0 -and $exBad.Count -eq 0)
+  $stateBad = @($want.Keys | Where-Object { [bool]((Get-DaclControlFlags (Snap $_)) -band $aiFlag) -ne $want[$_] })
+  Expect ('every object keeps its ORIGINAL flag state after the restore (flag where it had it, none where it had none)' + $(if ($stateBad.Count) { ' -> ' + (($stateBad | ForEach-Object { ($_ -replace [regex]::Escape($base), '<tmp>') + ' expected ' + $want[$_] + ' observed ' + (Get-DaclControlFlags (Snap $_)) }) -join '; ') })) ($stateBad.Count -eq 0)
+  $protAfter = @(@("$ax\dProt", "$ax\dPai") | Where-Object { -not ((Get-DaclControlFlags (Snap $_)) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected) })
+  Expect 'protection (inheritance blocked) is preserved on the protected folders' ($protAfter.Count -eq 0)
   Expect 'meaningful content intact: four ACEs with the original masks, SIDs, inheritance flags and order on the protected folder' ((Test-DaclSemanticEqual $ax0["$ax\dProt"].Sddl (Snap "$ax\dProt")) -and @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + (Snap "$ax\dProt"))).DiscretionaryAcl).Count -eq 4)
 
   Write-Host "`n-- 5c. flag present but inherited ACEs stale vs the parent (cannot be reproduced exactly by any API) --"
   $sx = "$base\StaleRoot"; New-Item -ItemType Directory "$sx\p" | Out-Null
-  [void](Set-DaclExact "$sx\p" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")); Set-Content "$sx\p\c.txt" 'x'
-  [void](Set-DaclExact "$sx\p" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1200a9;;;WD)"))                   # verbatim write: does NOT propagate, so c.txt keeps its older inherited ACEs
+  [void](Set-DaclExact "$sx\p" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)"))
+  New-TestFile "$sx\p\c.txt"
+  Set-AutoInheritedState "$sx\p\c.txt" $true                                                                                   # explicit: flag set while consistent with the parent
+  [void](Set-DaclExact "$sx\p" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1200a9;;;WD)"))                 # verbatim write: does NOT propagate, so c.txt keeps its older inherited ACEs
   $sx0 = @{}; foreach ($p in (Get-TreeObjects $sx)) { $sx0[$p] = Read-ObjectSecurity $p }
+  $cAces = @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p\c.txt"].Sddl)).DiscretionaryAcl).Count
+  $pAces = @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p"].Sddl)).DiscretionaryAcl).Count
   $staleFlag = [bool]((Get-DaclControlFlags $sx0["$sx\p\c.txt"].Sddl) -band $aiFlag)
-  Expect 'setup: c.txt has the auto-inherited flag but fewer inherited ACEs than its parent now provides (stale)' ($staleFlag -and @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p\c.txt"].Sddl)).DiscretionaryAcl).Count -lt @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p"].Sddl)).DiscretionaryAcl).Count)
+  Expect ("fixture: c.txt has the auto-inherited flag but fewer inherited ACEs than its parent now provides (stale) -> flag={0}, c.txt ACEs={1}, parent ACEs={2}" -f $staleFlag, $cAces, $pAces) ($staleFlag -and $cAces -lt $pAces)
   [void](New-AclBackup $sx "$backups\stale-orig" $roots @{})
   foreach ($p in (Get-TreeObjects $sx)) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)", 'Access'); $it.SetAccessControl($s) }
   $rst = Restore-AclBackup "$backups\stale-orig" $roots -Apply
@@ -183,6 +219,25 @@ try {
   Expect 'stale case: ACEs, masks, SIDs, inheritance flags, order and protection are IDENTICAL; only the auto-inherited bit differs' ($cNow -ne $sx0["$sx\p\c.txt"].Sddl -and (Test-DaclSemanticEqual $sx0["$sx\p\c.txt"].Sddl $cNow) -and -not ((Get-DaclControlFlags $cNow) -band $aiFlag))
   Expect 'stale case: every other object (the protected parent, the root) is restored EXACTLY' (@($sx0.Keys | Where-Object { $_ -notlike '*\c.txt' -and (Snap $_) -ne $sx0[$_].Sddl }).Count -eq 0)
   Expect 'the semantic comparison never hides a real difference (mask, SID, protection, ACE flags, order, count)' (-not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;0x1301bf;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;FA;;;BA)') -and -not (Test-DaclSemanticEqual 'D:PAI(A;;FA;;;SY)' 'D:AI(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;OICI;FA;;;SY)' 'D:AI(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)(A;;FA;;;BA)' 'D:AI(A;;FA;;;BA)(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;FA;;;SY)(A;;FA;;;BA)') -and (Test-DaclSemanticEqual 'D:(A;ID;FA;;;SY)' 'D:AI(A;ID;FA;;;SY)'))
+
+  Write-Host "`n-- 5d. stored ACE order and REAL effective permissions (the .NET security classes would re-order the DACL) --"
+  $od = "$base\OrderRoot"; New-Item -ItemType Directory $od | Out-Null
+  $stored = "D:P(A;;FA;;;$me)(D;;0x2;;;$me)(A;;FA;;;SY)(A;;FA;;;BA)"            # NON-canonical on purpose: an allow BEFORE a deny for the same SID, so the effective result depends on ORDER
+  $storedNorm = (New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $stored)).GetSddlForm([Security.AccessControl.AccessControlSections]::Access)     # same text formatter as the readers (e.g. mask 0x2 prints as DC)
+  New-TestFile "$od\f.txt"; [void](Set-DaclExact "$od\f.txt" $stored)
+  $icaclsOf = { param($p) $t = Join-Path $base ('o-' + [guid]::NewGuid().ToString('N') + '.txt'); icacls.exe $p /save $t | Out-Null; $v = (Get-Content $t -Encoding Unicode | Select-Object -Skip 1 -First 1); [IO.File]::Delete($t); $v }
+  Expect 'the native reader reports the DACL exactly as icacls /save does, in the STORED order' ((Snap "$od\f.txt") -eq (& $icaclsOf "$od\f.txt") -and (Snap "$od\f.txt") -eq $storedNorm)
+  $netView = (Get-Item "$od\f.txt" -Force).GetAccessControl('Access').GetSecurityDescriptorSddlForm('Access')
+  Write-Host ('INFO  observed: the .NET security classes report this DACL {0}' -f $(if ($netView -eq $storedNorm) { 'in the stored order' } else { 'RE-ORDERED (deny first), which is why they are not used for backup or restore' }))
+  $canWrite = { try { Add-Content -LiteralPath "$od\f.txt" -Value 'w' -ErrorAction Stop; $true } catch { $false } }
+  Expect 'effective permission: with the stored allow-before-deny order the owner can write (Windows evaluates the stored order)' (& $canWrite)
+  [void](New-AclBackup $od "$backups\order-orig" $roots @{})
+  $sd = New-Object Security.AccessControl.FileSecurity; $sd.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); (Get-Item "$od\f.txt").SetAccessControl($sd)       # mutate through the OS path
+  $rord = Restore-AclBackup "$backups\order-orig" $roots -Apply
+  Expect 'restore returns the DACL in the exact stored order (allow before deny preserved), exact SDDL, no flag-only' ($rord.Applied -and (Snap "$od\f.txt") -eq $storedNorm -and (& $icaclsOf "$od\f.txt") -eq $storedNorm -and $rord.FlagOnly.Count -eq 0)
+  Expect 'effective permission is unchanged after restore (the owner can still write; a canonicalizing restore would deny it)' (& $canWrite)
+  $acesAfter = @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + (Snap "$od\f.txt"))).DiscretionaryAcl)
+  Expect 'ACE sequence after restore: allow, deny, allow, allow with the original masks and SIDs' ($acesAfter.Count -eq 4 -and $acesAfter[0].AceType -eq 'AccessAllowed' -and $acesAfter[1].AceType -eq 'AccessDenied' -and $acesAfter[1].AccessMask -eq 2 -and $acesAfter[0].SecurityIdentifier.Value -eq $me)
 
   Write-Host "`n-- 6. fail closed (unchanged guarantees) --"
   Expect 'path outside the allowed roots is rejected' (Throws { Assert-UnderRoots 'C:\Windows' $roots })

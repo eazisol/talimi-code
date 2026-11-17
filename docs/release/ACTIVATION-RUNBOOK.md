@@ -21,6 +21,7 @@ cd <repo>\deploy\windows
 .\Invoke-AdminValidation.ps1            # elevated; optional: -OtherSitePaths '<cpa web.config>' (read-only report)
 ```
 STOP if the exit code is not 0 (the log path is printed). Part B is informational: a failing Harden preflight is expected until Step 2.
+Node.js is not needed on the VPS: check A6 (`security-regression.mjs`) is reported separately as SKIPPED there. It is **mandatory in GitHub Actions** (`checks.yml`, job *Dependency audit*) and can be enforced locally with `-RequireNode`. All ACL checks (A4) must show 0 FAIL and 0 SKIP.
 
 ## Step 1 — anonymous identity becomes the pool identity (IIS, Talimi site only)
 ```powershell

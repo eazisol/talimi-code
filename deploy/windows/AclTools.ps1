@@ -37,8 +37,9 @@ function Test-IsLink([string]$Path) { [bool]([IO.File]::GetAttributes($Path) -ba
 function Read-ObjectSecurity([string]$Path) {
   $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
   if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to read security through a link: $Path" }
-  $sec = $item.GetAccessControl([Security.AccessControl.AccessControlSections]'Access,Owner')
-  [pscustomobject]@{ OwnerSid = $sec.GetOwner([Security.Principal.SecurityIdentifier]).Value; Sddl = $sec.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access); Item = $item }
+  $raw = Get-RawDescriptor $Path
+  if ($null -eq $raw.DiscretionaryAcl) { throw "$Path has a NULL DACL (everyone has full access); unsupported, refusing" }
+  [pscustomobject]@{ OwnerSid = $raw.Owner.Value; Sddl = $raw.GetSddlForm([Security.AccessControl.AccessControlSections]::Access); Item = $item }
 }
 function Get-OwnerSid([string]$Path) { (Read-ObjectSecurity $Path).OwnerSid }
 
@@ -145,21 +146,62 @@ function Add-LinkSafeGrant([string]$Root, [string]$Sid, [Security.AccessControl.
 #  * SetFileSecurity with the exact binary descriptor writes the DACL verbatim and CAN clear the flag, but it can never set it.
 # So an exact restore uses the OS path when the original HAD the flag (the OS sets it, and re-materializes inherited ACEs from the parent,
 # hence owners are restored first) and the verbatim path when it did NOT. Nothing is ignored: verification stays exact string equality.
-if (-not ('TalimiAclNative' -as [type])) {
+if (-not ('TalimiAclNativeV2' -as [type])) {
   Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
-public static class TalimiAclNative {
+public static class TalimiAclNativeV2 {
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] public static extern uint GetNamedSecurityInfo(string pObjectName, int objectType, uint securityInfo, out IntPtr ppsidOwner, out IntPtr ppsidGroup, out IntPtr ppDacl, out IntPtr ppSacl, out IntPtr ppSecurityDescriptor);
+  [DllImport("advapi32.dll")] public static extern uint GetSecurityDescriptorLength(IntPtr pSecurityDescriptor);
+  [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr hMem);
   [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurity(string lpFileName, uint securityInformation, byte[] pSecurityDescriptor);
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] public static extern uint SetNamedSecurityInfo(string pObjectName, int objectType, uint securityInfo, IntPtr psidOwner, IntPtr psidGroup, IntPtr pDacl, IntPtr pSacl);
+  [DllImport("advapi32.dll", SetLastError=true)] public static extern bool GetSecurityDescriptorDacl(IntPtr pSecurityDescriptor, out bool lpbDaclPresent, out IntPtr pDacl, out bool lpbDaclDefaulted);
 }
 '@
+}
+function ConvertTo-LongPath([string]$Path) { $full = [IO.Path]::GetFullPath($Path); if ($full.Length -ge 248 -and -not $full.StartsWith('\\?\')) { '\\?\' + $full } else { $full } }
+# The owner + DACL exactly as the Win32 security API reports them (GetNamedSecurityInfo: the same view icacls uses, including the INHERITED ACE
+# flags and the auto-inherited control flag) and in the STORED ACE order. The .NET security classes re-order ACEs into canonical order when they
+# read (verified: icacls /save shows SY,BA,user,BU while .NET reports SY,BA,BU,user), which is lossy for a DACL stored in another order, and
+# GetFileSecurity omits the INHERITED flags, so neither is used.
+function Get-RawDescriptor([string]$Path) {
+  $o = [IntPtr]::Zero; $g = [IntPtr]::Zero; $d = [IntPtr]::Zero; $s = [IntPtr]::Zero; $sd = [IntPtr]::Zero
+  $rc = [TalimiAclNativeV2]::GetNamedSecurityInfo((ConvertTo-LongPath $Path), 1, 5, [ref]$o, [ref]$g, [ref]$d, [ref]$s, [ref]$sd)      # 1 = SE_FILE_OBJECT, 5 = OWNER | DACL
+  if ($rc -ne 0) { throw "GetNamedSecurityInfo failed for $Path (Win32 error $rc)" }
+  try {
+    $len = [TalimiAclNativeV2]::GetSecurityDescriptorLength($sd)
+    $buf = New-Object byte[] $len; [Runtime.InteropServices.Marshal]::Copy($sd, $buf, 0, $len)
+  } finally { [void][TalimiAclNativeV2]::LocalFree($sd) }
+  New-Object Security.AccessControl.RawSecurityDescriptor ($buf, 0)
+}
+# Writes the DACL through the OS auto-inheritance path (SetNamedSecurityInfo). Protocol (as ACL editors do): pass ONLY the explicit ACEs, in the
+# SAVED order, plus the protected/unprotected request; the OS then regenerates the inherited ACEs from the parent and marks the DACL auto-inherited.
+# (Measured: handing it an already-complete DACL does not set the flag, because nothing is merged.)
+function Set-DaclOsPath([string]$Path, [string]$Sddl) {
+  $raw = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Sddl)
+  $explicit = @($raw.DiscretionaryAcl | Where-Object { -not ([int]$_.AceFlags -band 16) })            # 16 = INHERITED_ACE
+  $acl = New-Object Security.AccessControl.RawAcl ($raw.DiscretionaryAcl.Revision, $explicit.Count)
+  for ($k = 0; $k -lt $explicit.Count; $k++) { $acl.InsertAce($k, $explicit[$k]) }
+  $raw.DiscretionaryAcl = $acl
+  $bytes = New-Object byte[] $raw.BinaryLength; $raw.GetBinaryForm($bytes, 0)
+  $h = [Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+  try {
+    [Runtime.InteropServices.Marshal]::Copy($bytes, 0, $h, $bytes.Length)
+    $present = $false; $pd = [IntPtr]::Zero; $def = $false
+    if (-not [TalimiAclNativeV2]::GetSecurityDescriptorDacl($h, [ref]$present, [ref]$pd, [ref]$def) -or -not $present) { throw "cannot locate the DACL of the saved descriptor for $Path" }
+    $prot = [bool]($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected)
+    [uint32]$info = 4; $info = $info -bor $(if ($prot) { [uint32]2147483648 } else { [uint32]536870912 })     # PROTECTED_DACL 0x80000000 / UNPROTECTED_DACL 0x20000000
+    $rc = [TalimiAclNativeV2]::SetNamedSecurityInfo((ConvertTo-LongPath $Path), 1, $info, [IntPtr]::Zero, [IntPtr]::Zero, $pd, [IntPtr]::Zero)
+    if ($rc -ne 0) { throw "SetNamedSecurityInfo failed for $Path (Win32 error $rc)" }
+  } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($h) }
 }
 function Get-DaclControlFlags([string]$Sddl) { (New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Sddl)).ControlFlags }
 # Writes the saved DACL verbatim through SetFileSecurity (never sets SE_DACL_AUTO_INHERITED, always clears it).
 function Set-DaclVerbatim([string]$Path, [string]$Sddl) {
   $raw = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Sddl)
   $bytes = New-Object byte[] $raw.BinaryLength; $raw.GetBinaryForm($bytes, 0)
-  $full = [IO.Path]::GetFullPath($Path); if ($full.Length -ge 248 -and -not $full.StartsWith('\\?\')) { $full = '\\?\' + $full }
-  if (-not [TalimiAclNative]::SetFileSecurity($full, 4, $bytes)) { throw "SetFileSecurity failed for $Path (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }     # 4 = DACL_SECURITY_INFORMATION
+  $full = ConvertTo-LongPath $Path
+  if (-not [TalimiAclNativeV2]::SetFileSecurity($full, 4, $bytes)) { throw "SetFileSecurity failed for $Path (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }     # 4 = DACL_SECURITY_INFORMATION
 }
 # Returns "exact" (read-back equals the saved SDDL) or "flag-only": the saved DACL had SE_DACL_AUTO_INHERITED but also inherited ACEs that no
 # longer match the parent (a state Windows itself does not create). The OS path would replace those ACEs with the parent's, changing permissions,
@@ -167,10 +209,7 @@ function Set-DaclVerbatim([string]$Path, [string]$Sddl) {
 function Set-DaclExact([string]$Path, [string]$Sddl) {
   $hasFlag = [bool]((Get-DaclControlFlags $Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited)
   if ($hasFlag) {
-    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
-    if ($item.PSIsContainer) { $sec = New-Object Security.AccessControl.DirectorySecurity } else { $sec = New-Object Security.AccessControl.FileSecurity }
-    $sec.SetSecurityDescriptorSddlForm($Sddl, [Security.AccessControl.AccessControlSections]::Access)    # DACL section only (Set-Acl would need SeSecurityPrivilege)
-    $item.SetAccessControl($sec)
+    Set-DaclOsPath $Path $Sddl                                # native, stored-order ACL; DACL section only (Set-Acl would need SeSecurityPrivilege)
     if ((Read-ObjectSecurity $Path).Sddl -eq $Sddl) { return 'exact' }
     Set-DaclVerbatim $Path $Sddl
     $now = (Read-ObjectSecurity $Path).Sddl

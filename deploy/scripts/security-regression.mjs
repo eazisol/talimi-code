@@ -33,6 +33,8 @@ check("every third-party action is pinned to a full commit SHA", unpinned.length
 check("no pull_request_target trigger", !Object.values(wf).some((t) => /pull_request_target/.test(t)));
 check('no "secrets: inherit" (secrets are passed explicitly)', !Object.values(wf).some((t) => /secrets:\s*inherit/.test(t)));
 check("every workflow has top-level read-only default permissions", Object.entries(wf).every(([, t]) => /^permissions:\n\s+contents:\s*read\b/m.test(t)), workflows.filter((f) => !/^permissions:\n\s+contents:\s*read\b/m.test(wf[f])).join(", "));
+check("the security regression is a mandatory step of the PR/deploy checks (checks.yml, security job)", /node deploy\/scripts\/security-regression\.mjs/.test(wf["checks.yml"]) && /\n  security:\n[\s\S]*security-regression\.mjs/.test(wf["checks.yml"]));
+check("the staging deploy cannot proceed without the checks workflow (CI jobs) succeeding", /uses:\s*\.\/\.github\/workflows\/checks\.yml/.test(wf["staging-deploy.yml"]) && /needs:\s*\[?[^\n]*checks/.test(wf["staging-deploy.yml"]));
 check("checks.yml (pull requests) uses no secrets", !/secrets\./.test(wf["checks.yml"]));
 check("full-regression.yml uses no deployment secrets", !/VERCEL_|secrets\./.test(wf["full-regression.yml"]));
 check("staging-deploy.yml triggers only on push to staging and manual dispatch", /push:\s*\n\s+branches:\s*\[staging\]/.test(wf["staging-deploy.yml"]) && !/pull_request|schedule:/.test(wf["staging-deploy.yml"]));
@@ -85,6 +87,9 @@ const cpaRefs = Object.entries(code).filter(([f]) => f !== "Audit-Isolation.ps1"
 check("no script except the read-only audit references the CPA site, NOA or inetpub", cpaRefs.length === 0, cpaRefs.join(", "));
 const recursive = ["Setup-Server.ps1", "Restore-TalimiAcl.ps1", "Harden-TalimiPool.ps1"].filter((f) => /['"]\/[Tt]['"]/.test(code[f]));
 check("no recursive icacls (/T follows junctions) in setup, restore or hardening scripts", recursive.length === 0, recursive.join(", "));
+const acl = read(`${winDir}/AclTools.ps1`);
+check("backup and verification read the DACL as stored (native GetNamedSecurityInfo), not through the re-ordering .NET classes", /function Read-ObjectSecurity[\s\S]*?Get-RawDescriptor/.test(acl) && !/function Read-ObjectSecurity[\s\S]*?GetAccessControl[\s\S]*?\n}/.test(acl.split("function Get-OwnerSid")[0].split("function Read-ObjectSecurity")[1] ? "function Read-ObjectSecurity" + acl.split("function Get-OwnerSid")[0].split("function Read-ObjectSecurity")[1] : ""));
+check("the admin validation requires the elevated ACL suite with 0 skips and reports Node separately", /skipped \\\(need Administrator\\\): 0/.test(read(`${winDir}/Invoke-AdminValidation.ps1`)) && /RequireNode/.test(read(`${winDir}/Invoke-AdminValidation.ps1`)));
 check("Invoke-Icacls refuses /T", /contains '\/T'/.test(code["AclTools.ps1"]) && /follows junctions/.test(read(`${winDir}/AclTools.ps1`)));
 check("ACL targets are restricted to the Talimi roots (guard in AclTools)", /Guard: refusing path outside the allowed roots/.test(code["AclTools.ps1"]) && /Roots are fixed to C:\\Talimi-Staging and C:\\Talimi-Admin/.test(code["Setup-Server.ps1"]));
 check("Setup-Server and Harden are dry-run by default", /\[switch\]\$Apply/.test(code["Setup-Server.ps1"]) && /\[switch\]\$Apply/.test(code["Harden-TalimiPool.ps1"]) && /DRY RUN/.test(code["Setup-Server.ps1"]) && /AcceptPoolRecycle/.test(code["Harden-TalimiPool.ps1"]));

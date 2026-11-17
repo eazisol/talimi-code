@@ -18,6 +18,7 @@
 #>
 [CmdletBinding()]
 param(
+  [switch]$RequireNode,                     # make a missing Node.js a FAILURE here (it is mandatory in GitHub Actions regardless)
   [string[]]$OtherSitePaths = @(),          # optional: paths of another site to report on (read-only), e.g. the CPA web.config
   [string]$LogPath = (Join-Path ([IO.Path]::GetTempPath()) ("talimi-validation-{0}.log" -f (Get-Date -Format yyyyMMdd-HHmmss)))
 )
@@ -67,18 +68,19 @@ if ($isAdmin) {
   $r = Invoke-Child 'Test-AclRollback.ps1' @('-RequireAdministrator')
   $summary = ($r.Out | Where-Object { $_ -match 'Offline ACL rollback test' } | Select-Object -Last 1)
   $fails = @($r.Out | Where-Object { $_ -match '^FAIL' })
-  Record 'A4' 'Test-AclRollback.ps1 -RequireAdministrator (exact DACL/owner restore, native icacls restore, link safety)' $(if ($r.Code -eq 0 -and -not $fails.Count -and $summary -match 'skipped \(need Administrator\): 0') { 'PASS' } else { 'FAIL' }) $(if ($fails.Count) { ($fails | Select-Object -First 3) -join ' | ' } else { [string]$summary })
+  Record 'A4' 'Test-AclRollback.ps1 -RequireAdministrator (exact DACL/owner restore, native icacls restore, link safety)' $(if ($r.Code -eq 0 -and -not $fails.Count -and $summary -match 'skipped \(need Administrator\): 0') { 'PASS' } else { 'FAIL' }) $(if ($fails.Count) { "$($fails.Count) failing check(s): " + (($fails | ForEach-Object { ($_ -replace '^FAIL\s+', '').Substring(0, [Math]::Min(230, ($_ -replace '^FAIL\s+', '').Length)) }) -join ' || ') } else { [string]$summary })
 } else { Record 'A4' 'Test-AclRollback.ps1 -RequireAdministrator' 'FAIL' 'needs elevation' }
 # A5
 $r = Invoke-Child 'Test-DeployBackend.ps1'
-Record 'A5' 'Test-DeployBackend.ps1 (robocopy vs the storage junction, .env/web.config preserved)' $(if ($r.Code -eq 0) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
+Record 'A5' 'Test-DeployBackend.ps1 (robocopy vs the storage junction, .env/web.config preserved)' $(if ($r.Code -eq 0) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ')
 # A6
 $node = Get-Command node -ErrorAction SilentlyContinue
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 if ($node -and (Test-Path $sr)) {
   $out = & $node.Source $sr 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE; Log "----- security-regression.mjs (exit $code)"; $out | ForEach-Object { Log $_ }
   Record 'A6' 'security-regression.mjs (workflows, scripts, secrets, CPA/IIS/DB guards)' $(if ($code -eq 0) { 'PASS' } else { 'FAIL' }) (($out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
-} else { Record 'A6' 'security-regression.mjs' 'SKIPPED' 'node not installed on this host; it also runs in GitHub Actions (checks.yml, security job)' }
+} elseif ($RequireNode) { Record 'A6' 'security-regression.mjs (-RequireNode)' 'FAIL' 'Node.js is not installed on this host' }
+else { Record 'A6' 'security-regression.mjs' 'SKIPPED' 'Node.js is not installed on this host. This is reported separately and does NOT replace the check: it is MANDATORY in GitHub Actions (checks.yml, job Dependency audit, which the staging deploy requires). Run it anywhere with Node: node deploy/scripts/security-regression.mjs' }
 
 Write-Host "`n== Part B: server state (informational, read-only) ==" -ForegroundColor Cyan
 if (Test-Path 'C:\Talimi-Staging') {
@@ -86,7 +88,7 @@ if (Test-Path 'C:\Talimi-Staging') {
   $line = ($r.Out | Where-Object { $_ -match 'Dry run finished' } | Select-Object -Last 1)
   Record 'B1' 'Setup-Server.ps1 dry run (accounts kept, links allowed, owners, backup target)' $(if ($r.Code -eq 0 -and $line) { 'PASS' } else { 'FAIL' }) ((($r.Out | Where-Object { $_ -match 'link (ALLOWED|NOT ALLOWED)|object\(s\) owned|account .*: (EXISTS|missing)|anonymous identity' }) | Select-Object -First 6 | ForEach-Object { $_.Trim() }) -join ' | ')
   $r = Invoke-Child 'Harden-TalimiPool.ps1'
-  Record 'B2' 'Harden-TalimiPool.ps1 preflight' $(if ($r.Code -eq 0) { 'PASS' } elseif ($r.Code -eq 3) { 'INFO' } else { 'FAIL' }) $(if ($r.Code -eq 3) { 'preflight fails closed today (expected before Setup-Server -Apply): ' + ((($r.Out | Where-Object { $_ -match '^\s+- ' }) | Select-Object -First 3 | ForEach-Object { $_.Trim() }) -join ' | ') } else { "exit $($r.Code)" })
+  Record 'B2' 'Harden-TalimiPool.ps1 preflight' $(if ($r.Code -eq 0) { 'PASS' } elseif ($r.Code -eq 3) { 'INFO' } else { 'FAIL' }) $(if ($r.Code -eq 3) { 'preflight fails closed today (expected before Setup-Server -Apply): ' + ((($r.Out | Where-Object { $_ -match 'problem\(s\) in|^\s+- ' }) | Select-Object -First 4 | ForEach-Object { $_.Trim() }) -join ' | ') } else { "exit $($r.Code)" })
   $am = @(); if ($OtherSitePaths.Count) { $am = @('-OtherSitePaths') + @($OtherSitePaths) }
   $r = Invoke-Child 'Audit-Isolation.ps1' $am
   Record 'B3' 'Audit-Isolation.ps1 (read-only)' 'INFO' "exit $($r.Code) (1 = read exposure, 2 = write exposure of another site, recorded as an unresolved isolation blocker)"
