@@ -235,36 +235,43 @@ function Test-DaclSemanticEqual([string]$Expected, [string]$Actual) {
   $true
 }
 
-# Creates a complete, verified backup set: acl.txt (name relative to the PARENT, then SDDL; links omitted), owners.csv, manifest.json.
-function New-AclBackup([string]$Root, [string]$Dir, [string[]]$Roots, [hashtable]$AllowedLinks = @{}) {
-  Assert-UnderRoots $Root $Roots; Assert-UnderRoots $Dir $Roots
-  if (-not (Test-Path -LiteralPath $Root)) { throw "Backup root does not exist: $Root" }
-  if (Test-Path -LiteralPath $Dir) { throw "Backup directory already exists (refusing to overwrite): $Dir" }
-  $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd([char]92); $parent = Split-Path $rootFull -Parent
-  $objects = @(Get-TreeObjects $Root)                         # throws on unreadable folders: fail closed
-  $links = @(Test-TreeLinks $Root $AllowedLinks $objects)     # throws on any link that is not allow-listed
-  New-Item -ItemType Directory -Path $Dir -ErrorAction Stop | Out-Null
-  $acl = Join-Path $Dir 'acl.txt'; $own = Join-Path $Dir 'owners.csv'
-  $lines = New-Object System.Collections.Generic.List[string]; $rows = New-Object System.Collections.Generic.List[object]; $n = 0
-  foreach ($p in $objects) {
-    if (Test-IsLink $p) { $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = 'reparse'; Reparse = $true }); continue }
-    $s = Read-ObjectSecurity $p
-    $lines.Add($p.Substring($parent.Length + 1)); $lines.Add($s.Sddl)
-    $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = $s.OwnerSid; Reparse = $false }); $n++
-  }
-  if ($n -ne $objects.Count - $links.Count) { throw 'Object count mismatch while writing the backup. Not continuing (fail closed).' }
-  [IO.File]::WriteAllLines($acl, $lines, [Text.Encoding]::Unicode)
-  $rows | Export-Csv -LiteralPath $own -NoTypeInformation -Encoding UTF8
-  $manifest = [ordered]@{ root = $rootFull; created = (Get-Date -Format s); host = $env:COMPUTERNAME; by = $env:USERNAME; objects = $n; ownerRows = $rows.Count; reparsePoints = $links.Count
-    links = @($links | ForEach-Object { "$($_.Link) -> $($_.Target)" })
-    aclSha256 = (Get-FileHash -LiteralPath $acl -Algorithm SHA256).Hash; ownersSha256 = (Get-FileHash -LiteralPath $own -Algorithm SHA256).Hash
-    restore = 'Restore-TalimiAcl.ps1 -BackupDir <this folder> -Apply  (links are never read or written; icacls <PARENT of root> /restore acl.txt is an unproven Administrator-only alternative)' }
-  $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Dir 'manifest.json') -Encoding UTF8
-  Test-AclBackup $Dir | Out-Null
-  $manifest
+# ---- backup naming, structure validation and live cross-check ---------------------------------------------------------------
+# Name of an object relative to the PARENT of the backup root, e.g. 'Talimi-Staging\source'. The parent can be a drive root ('C:\', which already
+# ends in a separator) or an ordinary folder ('C:\x', which does not). The original code used Substring(parent.Length + 1), which is right only for the
+# second case: for 'C:\Talimi-Staging' under 'C:\' it dropped the first character of EVERY name ('alimi-Staging').
+function Get-RelativeName([string]$Path, [string]$Parent) {
+  $p = [IO.Path]::GetFullPath($Path).TrimEnd([char]92); $q = [IO.Path]::GetFullPath($Parent).TrimEnd([char]92)
+  if (-not $p.StartsWith($q + [char]92, [StringComparison]::OrdinalIgnoreCase)) { throw "'$Path' is not below '$Parent'" }
+  $p.Substring($q.Length + 1)
 }
 
-# Parses an acl.txt into an ordered list of (Name, Sddl); parents always come before their children.
+# acl.txt must be UTF-16LE with a byte-order mark; returns the decoded text. Checked on the raw bytes, never through a reader that could hide a problem.
+function Test-AclFileBytes([string]$File) {
+  $b = [IO.File]::ReadAllBytes($File)
+  if ($b.Length -lt 6 -or $b[0] -ne 255 -or $b[1] -ne 254) { throw ("acl.txt must be UTF-16LE with a BOM (FF-FE); first bytes: " + [BitConverter]::ToString($b, 0, [Math]::Min(6, $b.Length))) }
+  if (($b.Length % 2) -ne 0) { throw 'acl.txt has an odd byte count (not UTF-16LE)' }
+  $text = [Text.Encoding]::Unicode.GetString($b, 2, $b.Length - 2)
+  if ($text.IndexOf([char]0xFFFD) -ge 0 -or $text.IndexOf([char]0) -ge 0) { throw 'acl.txt contains replacement or NUL characters' }
+  $text
+}
+
+# Parses acl.txt strictly into (Name, Sddl) pairs: exactly two non-empty lines per object, a name that is relative, an SDDL that parses.
+function Read-AclEntries([string]$File) {
+  $lines = @((Test-AclFileBytes $File) -split "`r?`n")
+  while ($lines.Count -and $lines[$lines.Count - 1] -eq '') { $lines = $lines[0..($lines.Count - 2)] }
+  if (-not $lines.Count -or ($lines.Count % 2) -ne 0) { throw "acl.txt must contain name/SDDL line pairs (found $($lines.Count) lines)" }
+  $list = New-Object System.Collections.Generic.List[object]
+  for ($k = 0; $k -lt $lines.Count; $k += 2) {
+    $name = $lines[$k]; $sddl = $lines[$k + 1]
+    if (-not $name -or $name -match '^[A-Za-z]:|^\\|^D:|\s$|^\s') { throw "acl.txt line $($k + 1): invalid object name '$name'" }
+    if ($sddl -notmatch '^D:') { throw "acl.txt line $($k + 2): not a DACL (object '$name')" }
+    try { [void](New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sddl)) } catch { throw "acl.txt line $($k + 2): SDDL does not parse (object '$name')" }
+    $list.Add([pscustomobject]@{ Name = $name; Sddl = $sddl })
+  }
+  ,$list
+}
+
+# Parses an acl.txt into an ordered list of (Name, Sddl); parents always come before their children. (Lenient reader used by restore and tests.)
 function Read-AclSave([string]$File) {
   $list = New-Object System.Collections.Generic.List[object]; $name = $null
   foreach ($l in (Get-Content -LiteralPath $File -Encoding Unicode)) { if (-not $l) { continue }; if ($l -match '^(D|S|O|G):') { if ($name) { $list.Add([pscustomobject]@{ Name = $name; Sddl = $l }) } } else { $name = $l } }
@@ -272,19 +279,168 @@ function Read-AclSave([string]$File) {
 }
 function ConvertFrom-AclSave([string]$File) { $d = @{}; foreach ($i in (Read-AclSave $File)) { $d[$i.Name] = $i.Sddl }; $d }
 
-# Verifies a backup set. Returns the manifest; throws on any inconsistency.
+# Verifies a backup set COMPLETELY: bytes/encoding, structure of every entry, uniqueness, root naming, the owners file, the manifest and both hashes,
+# and that every object path maps to exactly one acl entry and back. Returns the manifest; throws on any inconsistency.
 function Test-AclBackup([string]$Dir) {
   foreach ($f in 'acl.txt', 'owners.csv', 'manifest.json') { if (-not (Test-Path -LiteralPath (Join-Path $Dir $f))) { throw "Backup incomplete: $f missing in $Dir" } }
   $m = Get-Content -LiteralPath (Join-Path $Dir 'manifest.json') -Raw | ConvertFrom-Json
+  foreach ($k in 'root', 'objects', 'ownerRows', 'reparsePoints', 'aclSha256', 'ownersSha256') { if ($null -eq $m.$k -or "$($m.$k)" -eq '') { throw "manifest.json lacks '$k'" } }
   if ((Get-FileHash -LiteralPath (Join-Path $Dir 'acl.txt') -Algorithm SHA256).Hash -ne $m.aclSha256) { throw 'acl.txt hash differs from manifest (modified or corrupt)' }
   if ((Get-FileHash -LiteralPath (Join-Path $Dir 'owners.csv') -Algorithm SHA256).Hash -ne $m.ownersSha256) { throw 'owners.csv hash differs from manifest (modified or corrupt)' }
-  $leaf = Split-Path $m.root -Leaf
-  $items = Read-AclSave (Join-Path $Dir 'acl.txt')
+  $root = [IO.Path]::GetFullPath([string]$m.root).TrimEnd([char]92); $leaf = Split-Path $root -Leaf; $parent = Split-Path $root -Parent
+  $items = Read-AclEntries (Join-Path $Dir 'acl.txt')
   if ($items.Count -ne [int]$m.objects) { throw "acl.txt has $($items.Count) objects, manifest says $($m.objects)" }
-  $bad = @($items | Where-Object { $_.Name -ne $leaf -and -not $_.Name.StartsWith($leaf + '\', [StringComparison]::OrdinalIgnoreCase) })
-  if ($bad.Count) { throw "acl.txt names objects outside '$leaf' (first: $($bad[0].Name)); restore refused" }
-  if (@(Import-Csv -LiteralPath (Join-Path $Dir 'owners.csv')).Count -ne [int]$m.ownerRows) { throw 'owners.csv row count differs from manifest' }
+  if ($items[0].Name -ne $leaf) { throw "acl.txt first entry is '$($items[0].Name)', expected the root name '$leaf'; restore refused" }
+  $seen = @{}
+  foreach ($i in $items) {
+    if ($i.Name -ne $leaf -and -not $i.Name.StartsWith($leaf + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "acl.txt names an object outside '$leaf' (first: $($i.Name)); restore refused" }
+    $key = $i.Name.ToLowerInvariant(); if ($seen.ContainsKey($key)) { throw "acl.txt lists '$($i.Name)' twice" }; $seen[$key] = $true
+  }
+  $rows = @(Import-Csv -LiteralPath (Join-Path $Dir 'owners.csv'))
+  if ($rows.Count -ne [int]$m.ownerRows) { throw 'owners.csv row count differs from manifest' }
+  $rowNames = @{}; $links = 0
+  foreach ($r in $rows) {
+    if ($r.Reparse -eq 'True') { $links++; continue }
+    if ($r.OwnerSid -notmatch '^S-1-\d+(-\d+)+$') { throw "owners.csv: '$($r.Path)' has an invalid owner SID '$($r.OwnerSid)'" }
+    $rn = Get-RelativeName $r.Path $parent; $rowNames[$rn.ToLowerInvariant()] = $true
+    if (-not $seen.ContainsKey($rn.ToLowerInvariant())) { throw "owners.csv lists '$($r.Path)' but acl.txt has no entry '$rn'" }
+  }
+  if ($links -ne [int]$m.reparsePoints) { throw "owners.csv has $links link row(s), manifest says $($m.reparsePoints)" }
+  foreach ($k in $seen.Keys) { if (-not $rowNames.ContainsKey($k)) { throw "acl.txt has an entry '$k' without an owners.csv row" } }
   $m
+}
+
+# Cross-checks a freshly written backup against the LIVE tree: every acl entry resolves to an existing object (not a link), its live DACL equals the saved
+# one, and every owner equals the live owner. Proves the paths are right and the backup is restorable. Throws listing the first differences.
+function Test-BackupAgainstLive([string]$Dir, [string[]]$Roots) {
+  $m = Test-AclBackup $Dir; $root = [string]$m.root; Assert-UnderRoots $root $Roots; $parent = Split-Path $root -Parent
+  $bad = New-Object System.Collections.Generic.List[string]; $n = 0
+  foreach ($i in (Read-AclEntries (Join-Path $Dir 'acl.txt'))) {
+    $p = Join-Path $parent $i.Name; $n++
+    if (-not (Test-Path -LiteralPath $p)) { $bad.Add("missing on disk: $p"); continue }
+    if (Test-IsLink $p) { $bad.Add("is a link now: $p"); continue }
+    if ((Read-ObjectSecurity $p).Sddl -ne $i.Sddl) { $bad.Add("DACL differs from the live object: $p") }
+  }
+  foreach ($r in (Import-Csv -LiteralPath (Join-Path $Dir 'owners.csv'))) {
+    if ($r.Reparse -eq 'True') { if (-not (Test-IsLink $r.Path)) { $bad.Add("recorded link is not a link now: $($r.Path)") }; continue }
+    if ((Test-Path -LiteralPath $r.Path) -and -not (Test-IsLink $r.Path) -and (Get-OwnerSid $r.Path) -ne $r.OwnerSid) { $bad.Add("owner differs from the live object: $($r.Path)") }
+  }
+  if ($bad.Count) { throw ("Backup does not match the live tree ({0} problem(s)); first: {1}" -f $bad.Count, (($bad | Select-Object -First 5) -join ' || ')) }
+  $n
+}
+
+# Creates a complete, VALIDATED backup set. It is built in '<Dir>.partial-<id>' and only renamed to <Dir> after the full structure check AND the
+# live cross-check pass, so <Dir> never exists in an invalid state. On failure the partial set is KEPT (renamed '<Dir>.failed-<time>') for diagnosis;
+# nothing is ever deleted or overwritten.
+function New-AclBackup([string]$Root, [string]$Dir, [string[]]$Roots, [hashtable]$AllowedLinks = @{}) {
+  Assert-UnderRoots $Root $Roots; Assert-UnderRoots $Dir $Roots
+  if (-not (Test-Path -LiteralPath $Root)) { throw "Backup root does not exist: $Root" }
+  if (Test-Path -LiteralPath $Dir) { throw "Backup directory already exists (refusing to overwrite): $Dir" }
+  $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd([char]92); $parent = Split-Path $rootFull -Parent
+  $objects = @(Get-TreeObjects $Root)                         # throws on unreadable folders: fail closed
+  $links = @(Test-TreeLinks $Root $AllowedLinks $objects)     # throws on any link that is not allow-listed
+  $partial = "$Dir.partial-" + [guid]::NewGuid().ToString('N').Substring(0, 8); Assert-UnderRoots $partial $Roots
+  try {
+    New-Item -ItemType Directory -Path $partial -ErrorAction Stop | Out-Null
+    $acl = Join-Path $partial 'acl.txt'; $own = Join-Path $partial 'owners.csv'
+    $lines = New-Object System.Collections.Generic.List[string]; $rows = New-Object System.Collections.Generic.List[object]; $n = 0
+    foreach ($p in $objects) {
+      if (Test-IsLink $p) { $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = 'reparse'; Reparse = $true }); continue }
+      $s = Read-ObjectSecurity $p
+      $lines.Add((Get-RelativeName $p $parent)); $lines.Add($s.Sddl)
+      $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = $s.OwnerSid; Reparse = $false }); $n++
+    }
+    if ($n -ne $objects.Count - $links.Count) { throw 'Object count mismatch while writing the backup.' }
+    [IO.File]::WriteAllLines($acl, $lines, [Text.Encoding]::Unicode)          # UTF-16LE with BOM; re-checked byte by byte by Test-AclBackup
+    $rows | Export-Csv -LiteralPath $own -NoTypeInformation -Encoding UTF8
+    $manifest = [ordered]@{ root = $rootFull; created = (Get-Date -Format s); host = $env:COMPUTERNAME; by = $env:USERNAME; objects = $n; ownerRows = $rows.Count; reparsePoints = $links.Count
+      links = @($links | ForEach-Object { "$($_.Link) -> $($_.Target)" })
+      aclSha256 = (Get-FileHash -LiteralPath $acl -Algorithm SHA256).Hash; ownersSha256 = (Get-FileHash -LiteralPath $own -Algorithm SHA256).Hash
+      restore = 'Restore-TalimiAcl.ps1 -BackupDir <this folder> -Apply  (links are never read or written; icacls <PARENT of root> /restore acl.txt is an unproven Administrator-only alternative)' }
+    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $partial 'manifest.json') -Encoding UTF8
+    [void](Test-AclBackup $partial)                 # complete structure, encoding, hashes, path <-> entry mapping
+    [void](Test-BackupAgainstLive $partial $Roots)  # every entry resolves to the live object with an equal DACL and owner = restorable
+    Move-Item -LiteralPath $partial -Destination $Dir -ErrorAction Stop
+  } catch {
+    $why = $_.Exception.Message; $kept = "$Dir.failed-" + (Get-Date -Format yyyyMMdd-HHmmss)
+    try { if (Test-Path -LiteralPath $partial) { Move-Item -LiteralPath $partial -Destination $kept -ErrorAction Stop } else { $kept = '(nothing was written)' } } catch { $kept = $partial }
+    throw "Backup creation FAILED; nothing was used and nothing was deleted. The incomplete set is kept at '$kept'. Reason: $why"
+  }
+  Get-Content -LiteralPath (Join-Path $Dir 'manifest.json') -Raw | ConvertFrom-Json
+}
+
+# ---- baseline pointer: which validated backup is THE rollback baseline (the invalid/old ones are never touched) ----------------
+function Get-BackupFileHash([string]$Dir) { (Get-FileHash -LiteralPath (Join-Path $Dir 'manifest.json') -Algorithm SHA256).Hash }
+function Read-BaselinePointer([string]$AclBackupDir) { $f = Join-Path $AclBackupDir 'baseline.json'; if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw | ConvertFrom-Json } else { $null } }
+function Write-BaselinePointer([string]$AclBackupDir, [string]$Dir, $Invalid) {
+  $m = Test-AclBackup $Dir
+  [ordered]@{ dir = $Dir; created = (Get-Date -Format s); aclSha256 = $m.aclSha256; manifestSha256 = (Get-BackupFileHash $Dir); invalidBackups = @($Invalid) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $AclBackupDir 'baseline.json') -Encoding UTF8
+}
+# Read-only diagnostic: does the new backup describe the same tree as an invalid earlier attempt? (descriptor by descriptor, in order)
+function Compare-WithInvalidBackup([string]$InvalidDir, [string]$NewDir) {
+  try {
+    $old = @(((Test-AclFileBytes (Join-Path $InvalidDir 'acl.txt')) -split "`r?`n") | Where-Object { $_ -match '^D:' })
+    $new = @(foreach ($i in (Read-AclEntries (Join-Path $NewDir 'acl.txt'))) { $i.Sddl })
+    $same = 0; for ($k = 0; $k -lt [Math]::Min($old.Count, $new.Count); $k++) { if ($old[$k] -eq $new[$k]) { $same++ } }
+    [pscustomobject]@{ Compared = [Math]::Max($old.Count, $new.Count); Identical = $same; Unchanged = ($old.Count -eq $new.Count -and $same -eq $new.Count) }
+  } catch { [pscustomobject]@{ Compared = 0; Identical = 0; Unchanged = $false; Error = $_.Exception.Message } }
+}
+
+# Chooses (and with -PlanOnly merely describes) the rollback baseline for Setup-Server:
+#   pointer valid -> reuse;  valid 'original' without pointer -> adopt;  INVALID 'original' -> keep it untouched and create a separate validated 'recovery-<time>'
+#   (refused when the ACL phase already started: a baseline taken from a modified tree would not be a baseline);  nothing yet -> create 'original'.
+function Resolve-SetupBackup([string]$Root, [string]$AclBackupDir, [string[]]$Roots, [hashtable]$AllowedLinks = @{}, [switch]$AclPhaseStarted, [switch]$PlanOnly) {
+  $orig = Join-Path $AclBackupDir 'original'; $ptr = Read-BaselinePointer $AclBackupDir
+  if ($ptr) {
+    $m = Test-AclBackup $ptr.dir
+    if ($m.aclSha256 -ne $ptr.aclSha256 -or (Get-BackupFileHash $ptr.dir) -ne $ptr.manifestSha256) { throw "The baseline '$($ptr.dir)' no longer matches its pointer (modified). Refusing to continue or to replace it silently." }
+    return [pscustomobject]@{ Action = 'reuse'; Dir = [string]$ptr.dir; Reason = 'validated baseline from an earlier run'; Invalid = @($ptr.invalidBackups) }
+  }
+  if (Test-Path -LiteralPath $orig) {
+    $reason = $null; try { [void](Test-AclBackup $orig) } catch { $reason = $_.Exception.Message }
+    if (-not $reason) {
+      if (-not $PlanOnly) { Write-BaselinePointer $AclBackupDir $orig @() }
+      return [pscustomobject]@{ Action = 'adopt'; Dir = $orig; Reason = 'existing original validates'; Invalid = @() }
+    }
+    $inv = @([ordered]@{ dir = $orig; reason = $reason; detectedAt = (Get-Date -Format s) })
+    if ($AclPhaseStarted) { throw "The existing backup '$orig' is INVALID ($reason) and the ACL phase already started, so a new pristine baseline cannot be created. Nothing was changed. Use the invalid set only as evidence; restore from the pre-change state is not possible automatically." }
+    $new = Join-Path $AclBackupDir ('recovery-' + (Get-Date -Format yyyyMMdd-HHmmss))
+    if ($PlanOnly) { return [pscustomobject]@{ Action = 'recover'; Dir = $new; Reason = "existing '$orig' is INVALID and is kept untouched: $reason"; Invalid = $inv } }
+    [void](New-AclBackup $Root $new $Roots $AllowedLinks)
+    $cmp = Compare-WithInvalidBackup $orig $new
+    Write-BaselinePointer $AclBackupDir $new $inv
+    return [pscustomobject]@{ Action = 'recover'; Dir = $new; Reason = "existing '$orig' is INVALID and was left untouched: $reason"; Invalid = $inv; CrossCheck = $cmp }
+  }
+  if ($PlanOnly) { return [pscustomobject]@{ Action = 'create-original'; Dir = $orig; Reason = 'first run'; Invalid = @() } }
+  [void](New-AclBackup $Root $orig $Roots $AllowedLinks); Write-BaselinePointer $AclBackupDir $orig @()
+  [pscustomobject]@{ Action = 'create-original'; Dir = $orig; Reason = 'first run'; Invalid = @() }
+}
+
+# ---- setup state: a resumable record of the phases; 'complete' only when EVERY phase is done -----------------------------------
+$script:SetupPhases = @('accounts', 'admin-lock', 'backup', 'acl-changes', 'owners', 'scripts', 'tasks')
+function Get-SetupState([string]$Admin) { $f = Join-Path $Admin 'setup-state.json'; if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw | ConvertFrom-Json } else { $null } }
+function Save-SetupState([string]$Admin, $State) { $State.updatedAt = (Get-Date -Format s); $State | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Admin 'setup-state.json') -Encoding ascii }
+function Initialize-SetupState([string]$Admin) {
+  $s = Get-SetupState $Admin
+  if (-not $s) { $s = [pscustomobject]@{ version = 1; startedAt = (Get-Date -Format s); updatedAt = ''; status = 'in-progress'; failedPhase = ''; error = ''; phases = [pscustomobject]@{} } }
+  else { $s.status = 'in-progress'; $s.failedPhase = ''; $s.error = '' }
+  Save-SetupState $Admin $s; $s
+}
+function Set-SetupPhase([string]$Admin, [string]$Phase, [string]$Status) {
+  $s = Get-SetupState $Admin; if (-not $s) { $s = Initialize-SetupState $Admin }
+  if ($s.phases.PSObject.Properties.Name -contains $Phase) { $s.phases.$Phase = [pscustomobject]@{ status = $Status; at = (Get-Date -Format s) } } else { $s.phases | Add-Member -NotePropertyName $Phase -NotePropertyValue ([pscustomobject]@{ status = $Status; at = (Get-Date -Format s) }) }
+  Save-SetupState $Admin $s
+}
+function Test-SetupPhaseStarted([string]$Admin, [string]$Phase) { $s = Get-SetupState $Admin; [bool]($s -and ($s.phases.PSObject.Properties.Name -contains $Phase)) }
+function Set-SetupFailed([string]$Admin, [string]$Phase, [string]$Message) {
+  $s = Get-SetupState $Admin; if (-not $s) { return }
+  $s.status = 'failed'; $s.failedPhase = $Phase; $s.error = ($Message -replace '\s+', ' ').Substring(0, [Math]::Min(500, ($Message -replace '\s+', ' ').Length)); Save-SetupState $Admin $s
+}
+# 'complete' is written ONLY when every phase is done; otherwise this throws and the state stays in-progress/failed.
+function Complete-SetupState([string]$Admin) {
+  $s = Get-SetupState $Admin; $missing = @($script:SetupPhases | Where-Object { -not ($s.phases.PSObject.Properties.Name -contains $_) -or $s.phases.$_.status -ne 'done' })
+  if ($missing.Count) { throw "Setup is NOT complete: phase(s) not done: $($missing -join ', ')" }
+  $s.status = 'complete'; $s.failedPhase = ''; $s.error = ''; Save-SetupState $Admin $s
 }
 
 # Objects whose owner is one of the given risky SIDs (an owner can rewrite an ACL).

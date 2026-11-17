@@ -34,11 +34,12 @@ Why first: removing IUSR/IIS_IUSRS from the tree would otherwise break PHP and s
 
 ## Step 2 — Talimi file ACLs
 ```powershell
-.\Setup-Server.ps1                    # dry run: review accounts (kept/created), the ALLOWED storage link, owner count, backup target
+.\Setup-Server.ps1                    # dry run: review accounts (kept/created), the ALLOWED storage link, owner count, the ACL backup plan and any previous attempt
 .\Setup-Server.ps1 -Apply             # backup of DACLs + owners first, then the changes; stops on the first error
 ```
 STOP before `-Apply`: `link NOT ALLOWED` (any reparse point other than `public\storage -> storage\app\public`), anonymous identity not the pool, an existing service account that is an Administrator.
 STOP after an error: do not re-run blindly; recover with the rollback.
+**If Step 2 stopped part-way** (`SETUP INCOMPLETE`, or an invalid backup such as the 2026-11-17 `alimi-Staging` failure): see SECURITY-GATE.md 11.11. Never touch `acl-backup\original`; just re-run `.\Setup-Server.ps1 -Apply` after fixing the cause: it RESUMES (`C:\Talimi-Admin\setup-state.json`), reuses a validated baseline or creates a separate validated `recovery-<time>` one, and reports complete only when all seven phases are done. Service-account passwords are never displayed; set the one you control with `Set-LocalUser`.
 Rollback: `.\Restore-TalimiAcl.ps1` (dry run) then `.\Restore-TalimiAcl.ps1 -Apply` — restores owners first, then DACLs, then verifies every object against `C:\Talimi-Admin\acl-backup\original`; links are never written.
 
 ## Step 3 — verify before the IIS hardening

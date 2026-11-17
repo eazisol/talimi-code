@@ -43,7 +43,7 @@ $backups = Join-Path $base 'backups'            # plays C:\Talimi-Admin\acl-back
 $roots = @($base)
 $allowed = @{ "$B\public\storage" = "$B\storage\app\public" }       # the one verified Laravel link (exact path + exact target)
 $USERS = 'S-1-5-32-545'; $EVERYONE = 'S-1-1-0'
-$fail = 0; $skipped = 0; $completed = $false; $privRan = $false
+$fail = 0; $skipped = 0; $completed = $false; $privRan = $false; $driveMapped = $false; $letter = ''
 function Expect([string]$name, [bool]$cond) { if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green } else { Write-Host "FAIL  $name" -ForegroundColor Red; $script:fail++ } }
 # Fixture helpers. Creation defaults differ between Windows versions, so a fixture never relies on them: every state is SET and READ BACK.
 function Set-AutoInheritedState([string]$p, [bool]$want) {
@@ -155,6 +155,117 @@ try {
   Expect 'owners.csv marks the link as reparse' (@(Import-Csv "$backups\original\owners.csv" | Where-Object { $_.Reparse -eq 'True' }).Count -eq 1)
   Expect 'second backup into the same folder is refused' (Throws { New-AclBackup $root "$backups\original" $roots $allowed })
   Expect 'link and target survive the backup unchanged' ((Test-IsLink "$B\public\storage") -and ((@((Get-Item "$B\public\storage" -Force).Target)[0]) -ieq "$B\storage\app\public") -and (Test-Path "$B\storage\app\public\upload.txt"))
+
+  Write-Host "`n-- 3b. REGRESSION: backup root directly under a drive root (the VPS failure): real UTF-16LE bytes, every path, owner and hash --"
+  $nameCases = @(
+    @('C:\Talimi-Staging', 'C:\', 'Talimi-Staging'), @('C:\Talimi-Staging\source\backend', 'C:\', 'Talimi-Staging\source\backend'),
+    @('C:\x\Talimi-Staging', 'C:\x', 'Talimi-Staging'), @('D:\a b\Talimi-Staging\f.txt', 'D:\a b', 'Talimi-Staging\f.txt'))
+  Expect 'the old formula really lost the first character under a drive root (documents the root cause)' (('C:\Talimi-Staging'.Substring('C:\'.Length + 1)) -eq 'alimi-Staging')
+  Expect 'Get-RelativeName is correct for drive-root parents, ordinary parents and names with spaces' (@($nameCases | Where-Object { (Get-RelativeName $_[0] $_[1]) -ne $_[2] }).Count -eq 0)
+  Expect 'Get-RelativeName refuses a path that is not below the parent' (Throws { Get-RelativeName 'C:\Other\x' 'C:\Talimi-Staging' })
+  $letter = [string]([char[]]'ZYXWVUTSRQPONMLKJIH' | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1)
+  $driveReal = Join-Path $base 'DriveReal'; New-Item -ItemType Directory $driveReal | Out-Null
+  cmd /c "subst ${letter}: `"$driveReal`"" | Out-Null
+  $driveMapped = $true
+  try {
+    Expect "fixture: a virtual drive ${letter}: exists, so the backup root's parent is a DRIVE ROOT ('${letter}:\')" (Test-Path "${letter}:\")
+    $dr = "${letter}:\Talimi-Test"; $drAdm = "${letter}:\Talimi-Admin"
+    New-Item -ItemType Directory "$dr\source\backend\public", "$dr\source\backend\storage\app\public", "$drAdm\acl-backup" | Out-Null
+    Set-Content "$dr\source\backend\.env" 'S=1'; Set-Content "$dr\source\backend\storage\app\public\upload.txt" 'u'
+    cmd /c "mklink /J `"$dr\source\backend\public\storage`" `"$dr\source\backend\storage\app\public`"" | Out-Null
+    $drRoots = @($dr, $drAdm); $drAllowed = @{ "$dr\source\backend\public\storage" = "$dr\source\backend\storage\app\public" }
+    Expect 'the parent of the backup root has a trailing separator, as on the VPS' ((Split-Path $dr -Parent) -eq "${letter}:\")
+    $drM = New-AclBackup $dr "$drAdm\acl-backup\original" $drRoots $drAllowed
+    $accl = "$drAdm\acl-backup\original\acl.txt"; $bytes = [IO.File]::ReadAllBytes($accl)
+    Expect 'acl.txt starts with the UTF-16LE BOM (FF-FE) followed by the character T (54-00), not a truncated name' ($bytes[0] -eq 255 -and $bytes[1] -eq 254 -and $bytes[2] -eq 84 -and $bytes[3] -eq 0 -and $bytes[4] -eq 97 -and $bytes[5] -eq 0)
+    $decoded = [Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) -split "`r?`n"
+    Expect 'an independent decode of the raw bytes gives the root name Talimi-Test as the first line' ($decoded[0] -eq 'Talimi-Test')
+    $entries = @(foreach ($i in (Read-AclEntries $accl)) { $i })
+    $live = @(Get-TreeObjects $dr | Where-Object { -not (Test-IsLink $_) } | ForEach-Object { $_.Substring($dr.Length - 'Talimi-Test'.Length) })
+    Expect 'every acl.txt entry is a real object of the live tree (set equality with an independent path computation), no entry lost or invented' ($entries.Count -eq $live.Count -and @($entries | Where-Object { $live -notcontains $_.Name }).Count -eq 0)
+    $ownRows = @(Import-Csv "$drAdm\acl-backup\original\owners.csv")
+    Expect 'every owners.csv path lies under the root and maps to exactly one acl.txt entry; the storage link is recorded as a link' ((@($ownRows | Where-Object { $_.Reparse -ne 'True' }).Count -eq $entries.Count) -and (@($ownRows | Where-Object { $_.Reparse -eq 'True' }).Count -eq 1) -and @($ownRows | Where-Object { -not $_.Path.StartsWith("$dr", [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0)
+    $mf = Get-Content "$drAdm\acl-backup\original\manifest.json" -Raw | ConvertFrom-Json
+    Expect 'the manifest records the root, the counts and SHA-256 values equal to an independent hash of the files' ($mf.root -eq $dr -and [int]$mf.objects -eq $entries.Count -and $mf.aclSha256 -eq (Get-FileHash $accl -Algorithm SHA256).Hash -and $mf.ownersSha256 -eq (Get-FileHash "$drAdm\acl-backup\original\owners.csv" -Algorithm SHA256).Hash)
+    Expect 'the complete validator passes and the backup matches the live tree object by object' ((Test-AclBackup "$drAdm\acl-backup\original").objects -eq $entries.Count -and (Test-BackupAgainstLive "$drAdm\acl-backup\original" $drRoots) -eq $entries.Count)
+    $drDry = Restore-AclBackup "$drAdm\acl-backup\original" $drRoots
+    Expect 'restore compatibility: the dry run resolves every object (nothing missing, no owner difference, nothing behind a link)' ($drDry.Missing -eq 0 -and $drDry.OwnerDiffs -eq 0 -and $drDry.Linked -eq 0)
+    $drOrig = @{}; foreach ($p in (Get-TreeObjects $dr)) { if (-not (Test-IsLink $p)) { $drOrig[$p] = Snap $p } }
+    foreach ($p in $drOrig.Keys) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); $it.SetAccessControl($s) }
+    $drRes = Restore-AclBackup "$drAdm\acl-backup\original" $drRoots -Apply
+    $drRp = Get-RestoreProblems $drOrig $drRes
+    Expect ('restore from a drive-root-parent backup returns every DACL to the captured original' + $(if ($drRp.Problems.Count) { ' -> ' + ($drRp.Problems -join ' || ') })) ($drRes.Applied -and $drRp.Problems.Count -eq 0 -and $drRp.Unexpected.Count -eq 0)
+    Expect 'the storage link and the uploaded file behind it are untouched' ((Test-IsLink "$dr\source\backend\public\storage") -and (Get-Content "$dr\source\backend\storage\app\public\upload.txt") -eq 'u')
+    Expect 'a corrupted copy of that file (first character of every name removed, hash refreshed) is rejected by the complete validator' (& {
+      Copy-Item "$drAdm\acl-backup\original" "$drAdm\acl-backup\corrupt" -Recurse
+      $ln = @(Get-Content "$drAdm\acl-backup\corrupt\acl.txt" -Encoding Unicode); for ($k = 0; $k -lt $ln.Count; $k += 2) { $ln[$k] = $ln[$k].Substring(1) }
+      [IO.File]::WriteAllLines("$drAdm\acl-backup\corrupt\acl.txt", $ln, [Text.Encoding]::Unicode)
+      $cm = Get-Content "$drAdm\acl-backup\corrupt\manifest.json" -Raw | ConvertFrom-Json; $cm.aclSha256 = (Get-FileHash "$drAdm\acl-backup\corrupt\acl.txt" -Algorithm SHA256).Hash; $cm | ConvertTo-Json | Set-Content "$drAdm\acl-backup\corrupt\manifest.json" -Encoding UTF8
+      $msg = ''; try { Test-AclBackup "$drAdm\acl-backup\corrupt" | Out-Null } catch { $msg = $_.Exception.Message }
+      $msg -match 'root name|outside' })
+    Remove-Link "$dr\source\backend\public\storage"
+  } finally {
+    Remove-Link "$dr\source\backend\public\storage"
+    if ($driveMapped) { cmd /c "subst ${letter}: /d" | Out-Null }
+  }
+  Expect 'the virtual drive was removed again' (-not (Test-Path "${letter}:\"))
+
+  Write-Host "`n-- 3c. an INVALID existing original is never touched; a separate validated baseline is created, reused, and never replaced silently --"
+  $st = "$base\SetupTree"; New-Item -ItemType Directory "$st\source\backend" | Out-Null; Set-Content "$st\source\backend\.env" 'S=1'
+  $ab1 = "$base\ab1"; New-Item -ItemType Directory $ab1 | Out-Null; $rootsC = @($base)
+  [void](New-AclBackup $st "$ab1\original" $rootsC @{})
+  $ln = @(Get-Content "$ab1\original\acl.txt" -Encoding Unicode); for ($k = 0; $k -lt $ln.Count; $k += 2) { $ln[$k] = $ln[$k].Substring(1) }          # exactly the VPS file: first character of every name missing
+  [IO.File]::WriteAllLines("$ab1\original\acl.txt", $ln, [Text.Encoding]::Unicode)
+  $cm = Get-Content "$ab1\original\manifest.json" -Raw | ConvertFrom-Json; $cm.aclSha256 = (Get-FileHash "$ab1\original\acl.txt" -Algorithm SHA256).Hash; $cm | ConvertTo-Json | Set-Content "$ab1\original\manifest.json" -Encoding UTF8
+  $snapOrig = { param($d) (Get-ChildItem $d -Recurse -File | Sort-Object FullName | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name, $_.Length, (Get-FileHash $_.FullName).Hash, $_.LastWriteTimeUtc.Ticks }) -join ';' }
+  $origBefore = & $snapOrig "$ab1\original"
+  Expect 'fixture: the existing original is INVALID in exactly the way seen on the VPS (hashes consistent, names truncated)' (Throws { Test-AclBackup "$ab1\original" })
+  $plan1 = Resolve-SetupBackup $st $ab1 $rootsC @{} -PlanOnly
+  Expect 'plan only: reports "recover" for the invalid original and creates nothing' ($plan1.Action -eq 'recover' -and @(Get-ChildItem $ab1 -Directory).Count -eq 1 -and -not (Test-Path "$ab1\baseline.json"))
+  $res1 = Resolve-SetupBackup $st $ab1 $rootsC @{}
+  Expect 'a SEPARATE recovery backup is created, fully valid, and matches the live tree' ($res1.Action -eq 'recover' -and (Split-Path $res1.Dir -Leaf) -like 'recovery-*' -and (Test-AclBackup $res1.Dir).objects -gt 0 -and (Test-BackupAgainstLive $res1.Dir $rootsC) -gt 0)
+  Expect 'the invalid original is byte-for-byte, timestamp-for-timestamp unchanged (not overwritten, deleted or repaired)' ((& $snapOrig "$ab1\original") -eq $origBefore)
+  $ptr1 = Read-BaselinePointer $ab1
+  Expect 'baseline.json names the recovery set and records the invalid original with the reason' ($ptr1.dir -eq $res1.Dir -and @($ptr1.invalidBackups).Count -eq 1 -and $ptr1.invalidBackups[0].dir -eq "$ab1\original" -and $ptr1.invalidBackups[0].reason -match 'root name|outside')
+  Expect 'cross-check: the tree is unchanged since the failed attempt (every descriptor identical)' ($res1.CrossCheck.Unchanged -and $res1.CrossCheck.Identical -eq $res1.CrossCheck.Compared -and $res1.CrossCheck.Compared -gt 0)
+  $dirsBefore = @(Get-ChildItem $ab1 -Directory).Count
+  $res1b = Resolve-SetupBackup $st $ab1 $rootsC @{}
+  Expect 'resume: running it again REUSES the validated baseline and creates nothing new' ($res1b.Action -eq 'reuse' -and $res1b.Dir -eq $res1.Dir -and @(Get-ChildItem $ab1 -Directory).Count -eq $dirsBefore)
+  $recAcl = Join-Path $res1.Dir 'acl.txt'; $recBytes = [IO.File]::ReadAllBytes($recAcl)
+  [IO.File]::WriteAllBytes($recAcl, ($recBytes + [byte[]](1, 2)))
+  Expect 'a baseline that was modified after validation is refused (never silently replaced)' ((Throws { Resolve-SetupBackup $st $ab1 $rootsC @{} }) -and @(Get-ChildItem $ab1 -Directory).Count -eq $dirsBefore)
+  [IO.File]::WriteAllBytes($recAcl, $recBytes)
+  $ab2 = "$base\ab2"; New-Item -ItemType Directory $ab2 | Out-Null; Copy-Item "$ab1\original" "$ab2\original" -Recurse
+  Expect 'if the ACL phase already started, an invalid original cannot be replaced by a "pristine" baseline: refused, nothing created' ((Throws { Resolve-SetupBackup $st $ab2 $rootsC @{} -AclPhaseStarted }) -and @(Get-ChildItem $ab2 -Directory).Count -eq 1)
+  $ab3 = "$base\ab3"; New-Item -ItemType Directory $ab3 | Out-Null; [void](New-AclBackup $st "$ab3\original" $rootsC @{})
+  $res3 = Resolve-SetupBackup $st $ab3 $rootsC @{}
+  Expect 'a VALID existing original is adopted (pointer written) without creating another backup' ($res3.Action -eq 'adopt' -and (Read-BaselinePointer $ab3).dir -eq "$ab3\original" -and @(Get-ChildItem $ab3 -Directory).Count -eq 1)
+  $ab4 = "$base\ab4"; New-Item -ItemType Directory $ab4 | Out-Null
+  $realTbl = ${function:Test-BackupAgainstLive}
+  function Test-BackupAgainstLive { throw 'simulated live cross-check failure' }
+  $failedMsg = ''; try { [void](New-AclBackup $st "$ab4\original" $rootsC @{}) } catch { $failedMsg = $_.Exception.Message }
+  Set-Item -Path function:Test-BackupAgainstLive -Value $realTbl
+  $failedSets = @(Get-ChildItem $ab4 -Directory | Where-Object { $_.Name -like 'original.failed-*' })
+  Expect 'a failed backup never leaves an "original": the incomplete set is KEPT as original.failed-*, nothing partial remains' ($failedMsg -match 'FAILED' -and -not (Test-Path "$ab4\original") -and $failedSets.Count -eq 1 -and @(Get-ChildItem $ab4 -Directory | Where-Object { $_.Name -like '*.partial-*' }).Count -eq 0 -and @(Get-ChildItem $failedSets[0].FullName -File).Count -eq 3)
+
+  Write-Host "`n-- 3d. resumable setup state: partial setup can never be reported as complete; no secrets in the state --"
+  $adm = "$base\adm"; New-Item -ItemType Directory $adm | Out-Null
+  $s0 = Initialize-SetupState $adm
+  Expect 'a new setup state starts in-progress with no phase done' ($s0.status -eq 'in-progress' -and @($s0.phases.PSObject.Properties).Count -eq 0)
+  Set-SetupPhase $adm 'accounts' 'done'; Set-SetupPhase $adm 'admin-lock' 'done'; Set-SetupPhase $adm 'backup' 'started'
+  Expect 'completion is refused while any phase is not done (cannot report a partial setup as complete)' ((Throws { Complete-SetupState $adm }) -and (Get-SetupState $adm).status -ne 'complete')
+  Set-SetupFailed $adm 'backup' ('boom ' * 400)
+  $sf = Get-SetupState $adm
+  Expect 'a failure is recorded with the phase and a bounded message' ($sf.status -eq 'failed' -and $sf.failedPhase -eq 'backup' -and $sf.error.Length -le 500)
+  $s1 = Initialize-SetupState $adm
+  Expect 'resume: re-initialising keeps the phases already done and clears the failure' ($s1.status -eq 'in-progress' -and $s1.failedPhase -eq '' -and $s1.phases.accounts.status -eq 'done' -and $s1.phases.'admin-lock'.status -eq 'done')
+  Expect 'Test-SetupPhaseStarted reports exactly the phases that were entered' ((Test-SetupPhaseStarted $adm 'backup') -and -not (Test-SetupPhaseStarted $adm 'acl-changes'))
+  foreach ($ph in $script:SetupPhases) { Set-SetupPhase $adm $ph 'done' }
+  Complete-SetupState $adm
+  Expect 'only when EVERY phase is done does the state become complete' ((Get-SetupState $adm).status -eq 'complete' -and $script:SetupPhases.Count -eq 7)
+  Expect 'the state file contains no secret-like content' ((Get-Content (Join-Path $adm 'setup-state.json') -Raw) -notmatch '(?i)password|secret|token|pw\b')
+  $setupText = Get-Content (Join-Path (Split-Path $PSScriptRoot -Parent | Join-Path -ChildPath 'windows') 'Setup-Server.ps1') -Raw
+  Expect 'Setup-Server.ps1 never prints, logs or stores a service-account password' ($setupText -notmatch 'shown once' -and $setupText -notmatch '(?m)Write-Host[^\n]*\$pw' -and $setupText -match '\$pw = \$null')
 
   Write-Host "`n-- 4. modification through the link-safe walkers --"
   icacls.exe $root /inheritance:r | Out-Null; icacls.exe $root /grant "*${me}:(OI)(CI)F" "*${USERS}:(OI)(CI)M" "*${EVERYONE}:(OI)(CI)R" | Out-Null      # no /T: inheritance only
@@ -425,6 +536,7 @@ try {
 catch { Expect ("test script aborted: " + ($_.Exception.Message -replace '\s+', ' ')) $false }
 finally {
   foreach ($j in "$B\public\storage", "$root\extlink", "$root\toolslink") { Remove-Link $j }
+  if ($driveMapped -and $letter) { cmd /c "subst ${letter}: /d" 2>&1 | Out-Null }
   if (Test-Path $base) {
     Assert-Disposable $base
     $ErrorActionPreference = 'Continue'

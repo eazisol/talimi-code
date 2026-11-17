@@ -19,13 +19,18 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$BackupDir = 'C:\Talimi-Admin\acl-backup\original',
+  [string]$BackupDir = '',          # default: the validated baseline named by C:\Talimi-Admin\acl-backup\baseline.json (else ...\original)
   [switch]$Apply,
   [switch]$UseIcacls
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\AclTools.ps1"
 $roots = @('C:\Talimi-Staging', 'C:\Talimi-Admin')
+if (-not $BackupDir) {
+  $ptr = Read-BaselinePointer 'C:\Talimi-Admin\acl-backup'
+  $BackupDir = if ($ptr) { [string]$ptr.dir } else { 'C:\Talimi-Admin\acl-backup\original' }
+  Write-Host "Using the rollback baseline: $BackupDir$(if ($ptr) { '  (named by baseline.json)' } else { '  (no pointer file; default)' })"
+}
 Assert-UnderRoots $BackupDir @('C:\Talimi-Admin')
 $m = Test-AclBackup $BackupDir
 if ($m.root -ne 'C:\Talimi-Staging') { throw "Backup root is '$($m.root)', expected C:\Talimi-Staging. Refusing." }

@@ -115,7 +115,7 @@ Write-Host "`n== Part B: server state (informational, read-only) ==" -Foreground
 if (Test-Path 'C:\Talimi-Staging') {
   $r = Invoke-Child 'Setup-Server.ps1'
   $line = ($r.Out | Where-Object { $_ -match 'Dry run finished' } | Select-Object -Last 1)
-  Record 'B1' 'Setup-Server.ps1 dry run (accounts kept, links allowed, owners, backup target)' $(if ($r.Code -eq 0 -and $line) { 'PASS' } else { 'FAIL' }) ((($r.Out | Where-Object { $_ -match 'link (ALLOWED|NOT ALLOWED)|object\(s\) owned|account .*: (EXISTS|missing)|anonymous identity' }) | Select-Object -First 6 | ForEach-Object { $_.Trim() }) -join ' | ')
+  Record 'B1' 'Setup-Server.ps1 dry run (accounts kept, links allowed, owners, backup target)' $(if ($r.Code -eq 0 -and $line) { 'PASS' } else { 'FAIL' }) ((($r.Out | Where-Object { $_ -match 'link (ALLOWED|NOT ALLOWED)|object\(s\) owned|account .*: (EXISTS|missing)|anonymous identity|previous setup attempt|ACL backup plan' }) | Select-Object -First 6 | ForEach-Object { $_.Trim() }) -join ' | ')
   $r = Invoke-Child 'Harden-TalimiPool.ps1'
   Record 'B2' 'Harden-TalimiPool.ps1 preflight' $(if ($r.Code -eq 0) { 'PASS' } elseif ($r.Code -eq 3) { 'INFO' } else { 'FAIL' }) $(if ($r.Code -eq 3) { 'preflight fails closed today (expected before Setup-Server -Apply): ' + ((($r.Out | Where-Object { $_ -match 'problem\(s\) in|^\s+- ' }) | Select-Object -First 4 | ForEach-Object { $_.Trim() }) -join ' | ') } else { "exit $($r.Code)" })
   $am = @(); if ($OtherSitePaths.Count) { $am = @('-OtherSitePaths') + @($OtherSitePaths) }
