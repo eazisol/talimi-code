@@ -34,6 +34,8 @@ function Throws([scriptblock]$b) { try { & $b | Out-Null; $false } catch { $true
 function Remove-Link([string]$p) { if (Test-Path -LiteralPath $p) { cmd /c "rmdir `"$p`"" | Out-Null } }   # removes the link, never its target
 function HasAce([string]$p, [string]$sid) { [bool](@((Get-Item -LiteralPath $p -Force).GetAccessControl('Access').GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $sid }).Count) }
 function Snap([string]$p) { (Read-ObjectSecurity $p).Sddl }
+# Classify a restore result per object: Exact (identical SDDL), Semantic (identical except the OS-managed auto-inherited bit), Different (anything else).
+function Classify([hashtable]$expected, [scriptblock]$actualFor) { $r = @{ Exact = 0; Semantic = 0; Different = @() }; foreach ($k in $expected.Keys) { $a = & $actualFor $k; if ($a -eq $expected[$k]) { $r.Exact++ } elseif ($a -and (Test-DaclSemanticEqual $expected[$k] $a)) { $r.Semantic++ } else { $r.Different += $k } }; $r }
 try {
   New-Item -ItemType Directory -Path "$B\storage\app\public", "$B\app", "$B\public", "$root\tools", $backups, $outside | Out-Null
   Set-Content "$B\app\code.php" '<?php'; Set-Content "$B\storage\app\public\upload.txt" 'x'; Set-Content "$B\.env" 'SECRET=1'; Set-Content "$outside\secret.txt" 'other site'
@@ -50,18 +52,40 @@ try {
   Expect 'Get-TreeObjects lists the link but never enters it (no OUTSIDE\secret.txt, no objects below the link)' ((@(Get-TreeObjects $root) -notcontains "$root\extlink\secret.txt") -and (@(Get-TreeObjects $root) -contains "$root\extlink"))
   Expect 'Invoke-Icacls refuses /T' (Throws { Invoke-Icacls @($root, '/grant', "*${USERS}:R", '/T') $roots })
   Expect 'Read-ObjectSecurity refuses a link (reading it would read the target)' (Throws { Read-ObjectSecurity "$root\extlink" })
-  # ROOT CAUSE of the elevated failure: an inherited CREATOR OWNER ACE is materialized with the object's CURRENT owner whenever its DACL is written.
-  $co = "$base\CoParent"; New-Item -ItemType Directory $co | Out-Null; icacls.exe $co /grant '*S-1-3-0:(OI)(CI)(IO)(F)' | Out-Null
-  New-Item -ItemType Directory "$co\child" | Out-Null
-  $s1 = (Read-ObjectSecurity "$co\child").Sddl
-  Expect 'a child of a CREATOR OWNER template carries an inherited ACE with its OWNER SID' ($s1 -match [regex]::Escape($me))
-  $faked = $s1.Replace($me, 'S-1-5-32-544')                                       # "saved while the owner was Administrators"
-  $diBox = New-Object IO.DirectoryInfo("$co\child"); $secBox = New-Object Security.AccessControl.DirectorySecurity
-  $secBox.SetSecurityDescriptorSddlForm($faked, [Security.AccessControl.AccessControlSections]::Access); $diBox.SetAccessControl($secBox)
-  Expect 'writing a saved DACL re-materializes that ACE with the CURRENT owner (so owners must be restored BEFORE DACLs)' ((Read-ObjectSecurity "$co\child").Sddl -eq $s1 -and (Read-ObjectSecurity "$co\child").Sddl -ne $faked)
-  $cmp = Compare-DaclSddl $faked $s1
-  Expect 'Compare-DaclSddl names the exact differing ACE and SIDs (diagnostics for any future mismatch)' ($cmp -match 'ACE\[' -and $cmp -match 'S-1-5-32-544' -and $cmp -match [regex]::Escape($me))
-  Expect 'Compare-DaclSddl reports identical DACLs as formatting-only' ((Compare-DaclSddl $s1 $s1) -match 'structurally equal')
+  # CREATOR OWNER behaviour is environment-dependent (owner of a new object is the user when not elevated, Administrators when elevated,
+  # and SDDL prints well-known SIDs as aliases such as BA). So the tests OBSERVE what this Windows does instead of assuming it:
+  # the effect of the template is measured against a control parent without it, and SIDs are compared structurally.
+  function Get-Aces([string]$sddl) { @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sddl)).DiscretionaryAcl) }
+  $co = "$base\CoParent"; $co0 = "$base\CoControl"
+  foreach ($d in $co, $co0) { New-Item -ItemType Directory $d | Out-Null }
+  icacls.exe $co /grant '*S-1-3-0:(OI)(CI)(IO)(F)' | Out-Null                                  # template parent; the control parent has none
+  New-Item -ItemType Directory "$co\child", "$co0\child" | Out-Null
+  $sT = Read-ObjectSecurity "$co\child"; $sC = Read-ObjectSecurity "$co0\child"
+  $acesT = Get-Aces $sT.Sddl; $acesC = Get-Aces $sC.Sddl
+  $ownerSid = $sT.OwnerSid
+  $extra = @($acesT | Where-Object { $_.SecurityIdentifier.Value -eq $ownerSid -and ([int]$_.AceFlags -band 16) -and $_.AccessMask -eq 0x1F01FF })
+  $templateEffect = ($acesT.Count -gt $acesC.Count) -or (@($acesC | Where-Object { $_.SecurityIdentifier.Value -eq $ownerSid -and $_.AccessMask -eq 0x1F01FF }).Count -lt $extra.Count)
+  Write-Host ("INFO  observed here: new objects are owned by {0}; CREATOR OWNER template adds {1} ACE(s) vs a control parent (control {2} ACEs, template {3})" -f $ownerSid, ($acesT.Count - $acesC.Count), $acesC.Count, $acesT.Count)
+  if (-not $templateEffect) {
+    Write-Host 'SKIP  this Windows did not materialize a CREATOR OWNER ACE for the child (nothing to prove here); the restore ordering is still asserted below' -ForegroundColor Yellow; $skipped++
+  } else {
+    Expect 'observed: the CREATOR OWNER template materializes an inherited full-control ACE for the child''s OWNER SID' ($extra.Count -ge 1)
+    # fake "saved while the owner was someone else": rewrite that ACE's SID structurally (alias-independent)
+    $fakeSid = if ($ownerSid -eq $USERS) { New-Object Security.Principal.SecurityIdentifier($EVERYONE) } else { New-Object Security.Principal.SecurityIdentifier($USERS) }
+    $rsd = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sT.Sddl)
+    for ($k = 0; $k -lt $rsd.DiscretionaryAcl.Count; $k++) { $ace = $rsd.DiscretionaryAcl[$k]; if ($ace.SecurityIdentifier.Value -eq $ownerSid -and $ace.AccessMask -eq 0x1F01FF -and ([int]$ace.AceFlags -band 16)) { $rsd.DiscretionaryAcl.RemoveAce($k); $rsd.DiscretionaryAcl.InsertAce($k, (New-Object Security.AccessControl.CommonAce($ace.AceFlags, $ace.AceQualifier, $ace.AccessMask, $fakeSid, $false, $null))); break } }
+    $faked = $rsd.GetSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    Expect 'the faked SDDL really differs from the real one' ($faked -ne $sT.Sddl)
+    $diBox = New-Object IO.DirectoryInfo("$co\child"); $secBox = New-Object Security.AccessControl.DirectorySecurity
+    $secBox.SetSecurityDescriptorSddlForm($faked, [Security.AccessControl.AccessControlSections]::Access); $diBox.SetAccessControl($secBox)
+    $after = (Read-ObjectSecurity "$co\child").Sddl
+    $obs = if ($after -eq $sT.Sddl) { 're-materialized with the CURRENT owner' } elseif ($after -eq $faked) { 'kept the saved SID' } else { 'something else' }
+    Write-Host "INFO  observed: writing a saved DACL through the OS path -> $obs"
+    Expect 'observed: the OS path re-materializes owner-dependent ACEs with the CURRENT owner (so owners must be restored BEFORE DACLs)' ($after -eq $sT.Sddl -and $after -ne $faked)
+    $cmp = Compare-DaclSddl $faked $sT.Sddl
+    Expect 'Compare-DaclSddl names the exact differing ACE and both SIDs (diagnostics for any future mismatch)' ($cmp -match 'ACE\[' -and $cmp -match [regex]::Escape($ownerSid) -and $cmp -match [regex]::Escape($fakeSid.Value))
+  }
+  Expect 'Compare-DaclSddl reports identical DACLs as formatting-only' ((Compare-DaclSddl $sT.Sddl $sT.Sddl) -match 'structurally equal')
   icacls.exe $root /remove:g "*$EVERYONE" | Out-Null; icacls.exe $root /remove:g "*$USERS" /T /C 2>$null | Out-Null
   Remove-Link "$root\extlink"; icacls.exe $outside /reset /T /C | Out-Null
 
@@ -127,6 +151,39 @@ try {
   Expect 'restore with the link retargeted outside still repairs the tree but never writes outside' ($res2.Applied -and (Snap "$outside\secret.txt") -eq $outsideNow -and -not (HasAce "$B\app\code.php" $USERS))
   Remove-Link "$B\public\storage"; cmd /c "mklink /J `"$B\public\storage`" `"$B\storage\app\public`"" | Out-Null
 
+  Write-Host "`n-- 5b. OS-managed SE_DACL_AUTO_INHERITED: exact restore of DACLs WITH and WITHOUT the flag, protected or not --"
+  $ax = "$base\AiRoot"; New-Item -ItemType Directory "$ax\dProt", "$ax\dPai" | Out-Null
+  $aiFlag = [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+  Set-DaclExact "$ax\dProt" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1301bf;;;S-1-5-32-545)")                         # protected, no flag
+  Set-DaclExact "$ax\dPai" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")                                                         # protected + flag
+  foreach ($f in "$ax\f1.txt", "$ax\f2.txt", "$ax\dProt\g.txt", "$ax\dPai\h.txt") { Set-Content $f 'x' }                            # children created after their parent's DACL, so inherited ACEs are consistent
+  $f2 = (Read-ObjectSecurity "$ax\f2.txt").Sddl -replace '^D:AI', 'D:'; [void](Set-DaclExact "$ax\f2.txt" $f2)                      # inherited ACEs, NO auto-inherited flag
+  $axObjs = @(Get-TreeObjects $ax); $ax0 = @{}; foreach ($p in $axObjs) { $ax0[$p] = Read-ObjectSecurity $p }
+  Expect 'setup: the tree has objects WITH and WITHOUT the auto-inherited flag, protected and not' (((Get-DaclControlFlags $ax0["$ax\f1.txt"].Sddl) -band $aiFlag) -and -not ((Get-DaclControlFlags $ax0["$ax\f2.txt"].Sddl) -band $aiFlag) -and -not ((Get-DaclControlFlags $ax0["$ax\dProt"].Sddl) -band $aiFlag) -and ((Get-DaclControlFlags $ax0["$ax\dPai"].Sddl) -band $aiFlag))
+  [void](New-AclBackup $ax "$backups\ai-orig" $roots @{})
+  foreach ($p in $axObjs) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)(A;;FR;;;WD)", 'Access'); $it.SetAccessControl($s) }      # OS path: sets the flag everywhere and changes every ACE
+  Write-Host ('INFO  observed: after a write through the OS path, objects carrying the auto-inherited flag = {0} of {1}' -f @($axObjs | Where-Object { (Get-DaclControlFlags (Snap $_)) -band $aiFlag }).Count, $axObjs.Count)
+  $rai = Restore-AclBackup "$backups\ai-orig" $roots -Apply
+  Expect 'every DACL is restored EXACTLY, including presence or absence of the auto-inherited flag, protection and ACE order' ($rai.Applied -and @($ax0.Keys | Where-Object { (Snap $_) -ne $ax0[$_].Sddl }).Count -eq 0)
+  Expect 'objects that had no flag still have none; objects that had it still have it' (-not ((Get-DaclControlFlags (Snap "$ax\f2.txt")) -band $aiFlag) -and ((Get-DaclControlFlags (Snap "$ax\f1.txt")) -band $aiFlag))
+  Expect 'meaningful content intact: four ACEs with the original masks, SIDs, inheritance flags and order on the protected folder' ((Test-DaclSemanticEqual $ax0["$ax\dProt"].Sddl (Snap "$ax\dProt")) -and @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + (Snap "$ax\dProt"))).DiscretionaryAcl).Count -eq 4)
+
+  Write-Host "`n-- 5c. flag present but inherited ACEs stale vs the parent (cannot be reproduced exactly by any API) --"
+  $sx = "$base\StaleRoot"; New-Item -ItemType Directory "$sx\p" | Out-Null
+  [void](Set-DaclExact "$sx\p" ("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)")); Set-Content "$sx\p\c.txt" 'x'
+  [void](Set-DaclExact "$sx\p" ("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;$me)(A;OICI;0x1200a9;;;WD)"))                   # verbatim write: does NOT propagate, so c.txt keeps its older inherited ACEs
+  $sx0 = @{}; foreach ($p in (Get-TreeObjects $sx)) { $sx0[$p] = Read-ObjectSecurity $p }
+  $staleFlag = [bool]((Get-DaclControlFlags $sx0["$sx\p\c.txt"].Sddl) -band $aiFlag)
+  Expect 'setup: c.txt has the auto-inherited flag but fewer inherited ACEs than its parent now provides (stale)' ($staleFlag -and @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p\c.txt"].Sddl)).DiscretionaryAcl).Count -lt @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $sx0["$sx\p"].Sddl)).DiscretionaryAcl).Count)
+  [void](New-AclBackup $sx "$backups\stale-orig" $roots @{})
+  foreach ($p in (Get-TreeObjects $sx)) { $it = Get-Item $p -Force; $s = if ($it.PSIsContainer) { New-Object Security.AccessControl.DirectorySecurity } else { New-Object Security.AccessControl.FileSecurity }; $s.SetSecurityDescriptorSddlForm("D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$me)", 'Access'); $it.SetAccessControl($s) }
+  $rst = Restore-AclBackup "$backups\stale-orig" $roots -Apply
+  $cNow = Snap "$sx\p\c.txt"
+  Expect 'stale case: restore succeeds and reports exactly this object as flag-only (nothing hidden)' ($rst.Applied -and $rst.FlagOnly.Count -eq 1 -and $rst.FlagOnly[0] -like '*\c.txt')
+  Expect 'stale case: ACEs, masks, SIDs, inheritance flags, order and protection are IDENTICAL; only the auto-inherited bit differs' ($cNow -ne $sx0["$sx\p\c.txt"].Sddl -and (Test-DaclSemanticEqual $sx0["$sx\p\c.txt"].Sddl $cNow) -and -not ((Get-DaclControlFlags $cNow) -band $aiFlag))
+  Expect 'stale case: every other object (the protected parent, the root) is restored EXACTLY' (@($sx0.Keys | Where-Object { $_ -notlike '*\c.txt' -and (Snap $_) -ne $sx0[$_].Sddl }).Count -eq 0)
+  Expect 'the semantic comparison never hides a real difference (mask, SID, protection, ACE flags, order, count)' (-not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;0x1301bf;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;FA;;;BA)') -and -not (Test-DaclSemanticEqual 'D:PAI(A;;FA;;;SY)' 'D:AI(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;OICI;FA;;;SY)' 'D:AI(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)(A;;FA;;;BA)' 'D:AI(A;;FA;;;BA)(A;;FA;;;SY)') -and -not (Test-DaclSemanticEqual 'D:AI(A;;FA;;;SY)' 'D:AI(A;;FA;;;SY)(A;;FA;;;BA)') -and (Test-DaclSemanticEqual 'D:(A;ID;FA;;;SY)' 'D:AI(A;ID;FA;;;SY)'))
+
   Write-Host "`n-- 6. fail closed (unchanged guarantees) --"
   Expect 'path outside the allowed roots is rejected' (Throws { Assert-UnderRoots 'C:\Windows' $roots })
   Expect 'icacls on a path outside the roots is rejected before it runs' (Throws { Invoke-Icacls @('C:\Windows', '/grant', 'Everyone:R') $roots })
@@ -167,6 +224,7 @@ try {
     # 9a. owner write: originals are deliberately NOT the current user (SYSTEM and Administrators)
     $ow = "$base\OwnerRoot"; New-Item -ItemType Directory "$ow\d" | Out-Null; Set-Content "$ow\a.txt" 'x'; Set-Content "$ow\d\b.txt" 'x'
     icacls.exe "$ow\a.txt" /setowner "*$SYSTEM" | Out-Null; icacls.exe "$ow\d" /setowner "*$ADMINS" | Out-Null
+    foreach ($p in "$ow\a.txt", "$ow\d") { icacls.exe $p /reset | Out-Null }       # re-materialize inherited ACEs for the CURRENT owner, so the "original" is a state Windows itself produces
     $o0 = @{}; foreach ($p in (Get-TreeObjects $ow)) { $o0[$p] = Read-ObjectSecurity $p }
     Expect '9a setup: originals include SYSTEM and Administrators owners' ($o0["$ow\a.txt"].OwnerSid -eq $SYSTEM -and $o0["$ow\d"].OwnerSid -eq $ADMINS)
     [void](New-AclBackup $ow "$backups\owner-orig" $roots @{})
@@ -187,13 +245,14 @@ try {
     $cp = "$base\CoParent2"; New-Item -ItemType Directory $cp | Out-Null; icacls.exe $cp /grant '*S-1-3-0:(OI)(CI)(IO)(F)' | Out-Null
     $cr = "$cp\OwnerRoot"; New-Item -ItemType Directory "$cr\d" | Out-Null; Set-Content "$cr\a.txt" 'x'; Set-Content "$cr\d\b.txt" 'x'
     $c0 = @{}; foreach ($p in (Get-TreeObjects $cr)) { $c0[$p] = Read-ObjectSecurity $p }
-    Expect '9c setup: DACLs contain an owner-dependent inherited ACE for the original owner' ($c0[$cr].Sddl -match [regex]::Escape($c0[$cr].OwnerSid))
+    $usersAcesBefore = @((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $c0[$cr].Sddl)).DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $USERS }).Count
+    Write-Host ('INFO  9c environment: owner of new objects = {0}; ACEs naming Users on the root before the test = {1}' -f $c0[$cr].OwnerSid, $usersAcesBefore)
     [void](New-AclBackup $cr "$backups\co-orig" $roots @{})
     foreach ($p in (Get-TreeObjects $cr)) { icacls.exe $p /setowner "*$USERS" | Out-Null }
     $cres = Restore-AclBackup "$backups\co-orig" $roots -Apply
     $cbad = @($c0.Keys | Where-Object { (Get-OwnerSid $_) -ne $c0[$_].OwnerSid -or (Read-ObjectSecurity $_).Sddl -ne $c0[$_].Sddl })
     Expect '9c EVERY original owner and DACL (incl. owner-dependent inherited ACEs, flags, order) is restored exactly' ($cres.Applied -and $cbad.Count -eq 0 -and ($cres.Phases -join ',') -eq 'owners,dacl,verify')
-    Expect '9c the restored root carries NO ACE for the temporary owner (Users)' (-not ((Read-ObjectSecurity $cr).Sddl -match [regex]::Escape($USERS)))
+    Expect '9c the restored root has exactly as many ACEs naming the temporary owner (Users) as before (none baked in)' (@((New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + (Read-ObjectSecurity $cr).Sddl)).DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $USERS }).Count -eq $usersAcesBefore)
 
     # 9b. native icacls restore with the PARENT as base
     $nt = "$base\NativeRoot"; New-Item -ItemType Directory "$nt\sub" | Out-Null; Set-Content "$nt\sub\f.txt" 'x'
@@ -206,21 +265,26 @@ try {
     $out = icacls.exe $base /restore $nat1 2>&1 | Out-String
     $okExit = ($LASTEXITCODE -eq 0 -and $out -match 'Successfully processed' -and $out -notmatch 'Failed processing [1-9]')
     $afterRight = Join-Path $base 'after-right.txt'; icacls.exe $nt /save $afterRight /T /C | Out-Null; $a2 = ConvertFrom-AclSave $afterRight
-    Expect '9b native `icacls <PARENT> /restore` of an icacls-made file restores every DACL exactly' ($okExit -and @($before1.Keys | Where-Object { $a2[$_] -ne $before1[$_] }).Count -eq 0)
+    $c1 = Classify $before1 { param($k) $a2[$k] }
+    Write-Host ('INFO  9b native restore of an icacls-made file: exact={0} semantic-only(auto-inherited bit normalized by Windows)={1} different={2}' -f $c1.Exact, $c1.Semantic, $c1.Different.Count)
+    Expect '9b native `icacls <PARENT> /restore` of an icacls-made file restores every DACL (exactly, or differing ONLY in the OS-managed auto-inherited bit)' ($okExit -and $c1.Different.Count -eq 0)
     # our own acl.txt through the native command
     [void](New-AclBackup $nt "$backups\native-own" $roots @{}); $own = ConvertFrom-AclSave "$backups\native-own\acl.txt"
     icacls.exe $nt /inheritance:r | Out-Null; icacls.exe $nt /grant "*${EVERYONE}:(OI)(CI)R" /T /C | Out-Null
     $out2 = icacls.exe $base /restore "$backups\native-own\acl.txt" 2>&1 | Out-String
     $okExit2 = ($LASTEXITCODE -eq 0 -and $out2 -match 'Successfully processed' -and $out2 -notmatch 'Failed processing [1-9]')
-    $bad2 = @($own.Keys | Where-Object { (Read-ObjectSecurity (Join-Path $base $_)).Sddl -ne $own[$_] })
-    Expect '9b native `icacls <PARENT> /restore` of Talimi''s OWN acl.txt restores every DACL exactly' ($okExit2 -and $bad2.Count -eq 0)
-    Expect '9b Restore-AclBackup and the native command agree on the final state' ((Restore-AclBackup "$backups\native-own" $roots -Apply).Applied)
+    $c2 = Classify $own { param($k) (Read-ObjectSecurity (Join-Path $base $k)).Sddl }
+    Write-Host ('INFO  9b native restore of Talimi acl.txt: exact={0} semantic-only={1} different={2}' -f $c2.Exact, $c2.Semantic, $c2.Different.Count)
+    Expect '9b native `icacls <PARENT> /restore` of Talimi''s OWN acl.txt restores every DACL (exactly, or differing ONLY in the OS-managed auto-inherited bit)' ($okExit2 -and $c2.Different.Count -eq 0)
+    $rfin = Restore-AclBackup "$backups\native-own" $roots -Apply
+    Expect '9b the supported restore then returns EVERY DACL to the backup EXACTLY (strict equality, flags included)' ($rfin.Applied -and (Classify $own { param($k) (Read-ObjectSecurity (Join-Path $base $k)).Sddl }).Exact -eq $own.Count)
     } catch { Expect ("privileged section aborted: " + ($_.Exception.Message -replace '\s+', ' ')) $false }     # never a silent pass: an error here is a FAIL
     $ErrorActionPreference = 'Stop'
   }
   @([pscustomobject]@{ Path = 'a'; OwnerSid = 'S-1-5-32-545'; Reparse = 'False' }, [pscustomobject]@{ Path = 'b'; OwnerSid = 'S-1-5-32-544'; Reparse = 'False' }, [pscustomobject]@{ Path = 'c'; OwnerSid = 'S-1-1-0'; Reparse = 'False' }) | Export-Csv "$backups\fake-owners.csv" -NoTypeInformation
   Expect 'risky-owner detection finds Users/Everyone-owned objects, not Administrators' ((Get-RiskyOwnerRows "$backups\fake-owners.csv" @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11')).Count -eq 2)
 }
+catch { Expect ("test script aborted: " + ($_.Exception.Message -replace 's+', ' ')) $false }
 finally {
   foreach ($j in "$B\public\storage", "$root\extlink", "$root\toolslink") { Remove-Link $j }
   if (Test-Path $base) {

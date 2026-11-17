@@ -87,16 +87,53 @@ function Expand-Release([string]$zip, [string]$dest) {
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
 }
 
+# ---- reparse points (junctions/symlinks) ---------------------------------------------------------------------
+# Laravel's `storage:link` leaves backend\public\storage -> backend\storage\app\public in the LIVE tree but not in a release.
+# robocopy /MIR would purge it AND (verified on a disposable tree) delete the real uploads behind it, and /XJ alone does not prevent
+# that. So the exact link path is excluded, every other link stops the deploy, and the link + its target are verified afterwards.
+$StorageLink   = Join-Path $Backend 'public\storage'
+$StorageTarget = Join-Path $Backend 'storage\app\public'
+function Get-ReparsePaths([string]$dir) {            # lists reparse points below $dir; never enters them
+  $found = New-Object System.Collections.Generic.List[string]
+  $stack = New-Object System.Collections.Generic.Stack[string]; $stack.Push($dir)
+  while ($stack.Count) {
+    foreach ($e in (New-Object IO.DirectoryInfo($stack.Pop())).EnumerateFileSystemInfos()) {
+      if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { $found.Add($e.FullName) }
+      elseif ($e.Attributes -band [IO.FileAttributes]::Directory) { $stack.Push($e.FullName) }
+    }
+  }
+  ,$found
+}
+function Get-LinkTargetFull([string]$link) {
+  $t = @((Get-Item -LiteralPath $link -Force).Target)[0]
+  if (-not $t) { return $null }
+  $full = if ([IO.Path]::IsPathRooted($t)) { [IO.Path]::GetFullPath($t) } else { [IO.Path]::GetFullPath((Join-Path (Split-Path $link -Parent) $t)) }
+  $full.TrimEnd([char]92)
+}
+function Assert-OnlyStorageLink {                     # fail closed on any other reparse point in the live backend
+  foreach ($l in (Get-ReparsePaths $Backend)) {
+    if ($l.TrimEnd([char]92) -ine $StorageLink.TrimEnd([char]92)) { throw "Unexpected reparse point in the live backend: $l. Refusing to sync (robocopy would follow or purge it)." }
+    $t = Get-LinkTargetFull $l
+    if ($t -ine $StorageTarget.TrimEnd([char]92)) { throw "Storage link points to '$t', expected '$StorageTarget'. Refusing." }
+  }
+}
+
 # Copies a release tree over the backend. /MIR removes files that no longer exist in the release, but the excluded
-# directories/files below are never read, written or deleted.
+# directories/files below are never read, written or deleted (storage, caches, and the storage LINK itself).
 function Sync-Release([string]$srcDir) {
   foreach ($need in @('artisan', 'vendor\autoload.php', 'bootstrap\app.php', 'public\index.php')) { if (-not (Test-Path (Join-Path $srcDir $need))) { throw "Release is incomplete, missing $need" } }
-  $xd = @((Join-Path $Backend 'storage'), (Join-Path $Backend 'bootstrap\cache'))
+  Assert-OnlyStorageLink
+  $hadLink = Test-Path -LiteralPath $StorageLink
+  $xd = @((Join-Path $Backend 'storage'), (Join-Path $Backend 'bootstrap\cache'), $StorageLink)
   $xf = @('.env', 'web.config', 'version.json')
   $script:switched = $true
-  $null = & robocopy.exe $srcDir $Backend /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD @xd /XF @xf 2>&1
+  $null = & robocopy.exe $srcDir $Backend /MIR /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD @xd /XF @xf 2>&1
   if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
   foreach ($keep in @((Join-Path $Backend '.env'), (Join-Path $Backend 'public\web.config'))) { if (-not (Test-Path $keep)) { throw "Protected file missing after sync: $keep" } }
+  if ($hadLink) {                                     # the link and the uploads behind it must have survived
+    if (-not (Test-Path -LiteralPath $StorageLink) -or -not ((Get-Item -LiteralPath $StorageLink -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'The public\storage link disappeared during the sync.' }
+    if (-not (Test-Path -LiteralPath $StorageTarget -PathType Container)) { throw 'The storage\app\public target disappeared during the sync.' }
+  }
 }
 
 function Apply-Caches {
@@ -148,7 +185,7 @@ try {
     $restoreDir = Join-Path $Releases 'baseline'
     if (-not (Test-Path (Join-Path $restoreDir 'artisan'))) {
       Say 'First artifact deploy: saving a baseline copy of the live backend (excluding .env, storage, caches)'
-      $null = & robocopy.exe $Backend $restoreDir /E /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD (Join-Path $Backend 'storage') (Join-Path $Backend 'bootstrap\cache') (Join-Path $Backend '.git') /XF '.env'
+      $null = & robocopy.exe $Backend $restoreDir /E /XJ /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD (Join-Path $Backend 'storage') (Join-Path $Backend 'bootstrap\cache') (Join-Path $Backend '.git') $StorageLink /XF '.env'
       if ($LASTEXITCODE -ge 8) { throw "baseline copy failed ($LASTEXITCODE)" }
     }
     if (-not $previous) { $previous = 'baseline' }

@@ -367,3 +367,44 @@ Observed on the elevated VPS (commit 1ac7e38, `Test-AclRollback.ps1 -RequireAdmi
 5. New elevated test 9c reproduces the VPS scenario on a disposable folder: a parent with a `CREATOR OWNER` template, owners changed to Users, restore, and an exact check that every original owner and DACL (including owner-dependent inherited ACEs, flags and order) is back and that no ACE for the temporary owner remains.
 
 Offline evidence (non-elevated, disposable folders): 44 PASS, 2 SKIP, exit 0, including the root-cause proof, the diagnostic output, and the phase-order assertion. **Not verified:** the elevated sections 9a, 9b and 9c have not been run by me. Re-run on the VPS: `.\Test-AclRollback.ps1 -RequireAdministrator` (expect 0 FAIL, 0 SKIP). If anything still differs, the failure message now contains the exact ACE-level difference.
+
+## 11. Permanent ACL/restore fix, deployment-sync defect and CI/CD hardening (batch after VPS commit 96335ff)
+
+Status unchanged: **NO-GO**. Nothing below was run on the VPS. All results are offline on disposable folders under `%TEMP%` unless stated.
+
+### 11.1 The DACL mismatch "Expected [DiscretionaryAclPresent, SelfRelative], Actual [..., DiscretionaryAclAutoInherited, ...]"
+Measured behaviour of Windows (reproduced here without elevation, so it is not environment-specific):
+* Every DACL write through the OS inheritance path (`SetNamedSecurityInfo`, which `.NET SetAccessControl` and `Set-Acl` use) **forces `SE_DACL_AUTO_INHERITED` on**, even when the saved DACL did not have it, and **re-computes inherited ACEs from the parent**.
+* A verbatim write (`SetFileSecurity` with the exact binary descriptor) writes the ACEs exactly and **clears** the flag; it can **never set** it, even if the bit is supplied.
+* So the flag can be restored exactly in two cases: original **without** the flag → verbatim write; original **with** the flag and inherited ACEs consistent with the parent → OS path (parents and owners restored first). The only state no API can reproduce is "flag present **and** inherited ACEs that no longer match the parent" (Windows does not create it; it arises after a verbatim write to a parent).
+
+Implementation (`AclTools.ps1`): `Set-DaclExact` chooses the path from the saved descriptor; for the one impossible state it writes the ACEs verbatim and returns `flag-only`. `Restore-AclBackup` verifies **exact SDDL equality** for every object; the only accepted difference is the missing auto-inherited bit on objects explicitly reported as `flag-only`, and only if ACE list (order, type, flags, mask, SID), protection and all other control flags are identical (`Test-DaclSemanticEqual`, with tests for mask, SID, protection, ACE flags, order and count differences). Flag-only objects are counted and listed in a warning. Ownership, `CREATOR OWNER`-derived ACEs (owners are restored first), protected DACLs, ACE order and SIDs are all preserved. The assertion was not weakened.
+
+### 11.2 Environment-dependent tests corrected
+The three failing "CREATOR OWNER" tests assumed the new object's owner SID equals the current user and that SDDL prints that SID literally. Elevated, owners are `Administrators` and SDDL prints `BA`. They now **observe** the environment: the effect of a `CREATOR OWNER` template is measured against a control parent without it; SIDs are compared structurally (`RawSecurityDescriptor`); if this Windows does not materialize such an ACE the test reports SKIP instead of guessing. The elevated native-restore test (9b) classifies each object as exact / semantic-only (the OS-managed bit) / different and fails on "different"; the supported restore must still be exact. A crash in the test body is now a FAIL (it previously could exit 0).
+
+### 11.3 New defect found by the review: `Deploy-Backend.ps1` would destroy customer uploads
+With the original flags (`robocopy /MIR ... /XD storage`), a deploy on a server that has Laravel's `public\storage` junction **purges the junction and deletes the real files behind it** (`storage\app\public`). Reproduced and measured on a disposable tree (`Test-DeployBackend.ps1`, negative control); `/XJ` alone does not prevent it, excluding the link's exact path does. Fixed: every robocopy uses `/XJ` and excludes the exact link path; the deploy stops on any other reparse point or a retargeted link; the link and its target are verified after the sync; the baseline copy neither copies nor follows the link. 14 offline checks pass (link kept, uploads kept, old files purged, `.env` and `web.config` byte-identical, no link needed on a fresh server, extra/retargeted link refused with nothing purged).
+
+### 11.4 Other consistency fixes from the combined review
+* `Harden-TalimiPool.ps1` checked the `public\storage` link as if it were code; reading a link path returns the **target's** ACL (uploads, which the pool may write), so the "pool cannot modify code" gate would have failed forever. It now uses the same non-descending, link-skipping walker as the other scripts, enforces the exact link policy, and also checks `tools\` and `git\`.
+* `Setup-Server.ps1`, `Harden-TalimiPool.ps1`, `Deploy-Backend.ps1` and the test suite now share one link policy (exact `public\storage -> storage\app\public`, nothing else).
+* Workflows: all third-party actions pinned to full commit SHAs (checkout, setup-node, upload-artifact, setup-php); `secrets: inherit` replaced by explicit secrets declared on the reusable workflow; the existing guard job, per-job least privilege, read-only default token, `talimi-staging` project check, run-bound server status and fail-closed production workflow are re-verified automatically.
+* `deploy/scripts/security-regression.mjs` (49 checks, also run in `checks.yml`) asserts: no self-hosted runner, GitHub-hosted ubuntu only, SHA-pinned actions, no `pull_request_target`/`secrets: inherit`, read-only default permissions, guard before every deploy job, only `finalize` can write, Vercel project verified, Vercel Git deploys disabled, production manual-only/fail-closed/unreachable from staging, no service/IIS/binding/SQL/`inetpub`/NOA/destructive-DB commands in any script, appcmd changes only name `$Pool`/`$Site`, no recursive `icacls`, ACL roots guarded, robocopy flags, backup-before-migration, no automatic DB rollback, pull-deployer provenance controls and fail-closed start, no secrets in tracked files, and that this document still records the CPA exposure and NO-GO. A negative test (self-hosted runner, `/XJ` removed, secret reference removed) is caught.
+
+### 11.5 One command for the VPS and the activation sequence
+`deploy\windows\Invoke-AdminValidation.ps1` (elevated) runs the code validations (A1–A6: elevation, syntax/alias checks of every script, Harden self-test, **the elevated ACL suite with 0 skips required**, deploy-sync suite, security regression) and the read-only server checks (B1–B3). It changes nothing on the server, writes a log under `%TEMP%` and exits 1 on any code-validation failure. Activation and rollback are in `docs/release/ACTIVATION-RUNBOOK.md` with explicit STOP conditions; `Setup-Server.ps1 -Apply` and `Harden-TalimiPool.ps1 -Apply` remain disabled until separately approved.
+
+### 11.6 Evidence (offline) and what is still unverified
+| Suite | Result |
+|---|---|
+| `Test-AclRollback.ps1` (not elevated) | 54 PASS, 0 FAIL, 2 SKIP (owner write and native `icacls /restore` need Administrator) |
+| `Test-DeployBackend.ps1` | 14 PASS |
+| `Harden-TalimiPool.ps1 -SelfTest` | 20 PASS |
+| `security-regression.mjs` | 49 PASS (negative test catches regressions) |
+| 15 PowerShell scripts | 0 parse errors, no control characters, no alias collisions |
+| 6 workflows | YAML parses; `lint-migrations.sh` exit 0; `node --check` of the verify scripts OK |
+| Backend subset (Auth/Session/Security filter) | 145 PASS (backend code unchanged in this batch; the full suite last passed 793/793) |
+| **Elevated** `Test-AclRollback.ps1 -RequireAdministrator` | **NOT RUN by the author** — sections 9a/9b/9c must pass on the VPS (run `Invoke-AdminValidation.ps1`) |
+
+Remaining blockers (unchanged or new): the elevated run above; the **CPA `Users`-read (and `IIS_IUSRS` write) exposure remains an unresolved isolation blocker — full CPA isolation is not achieved**; GitHub Free branch/secret limits; artifact `digest` and all workflows unproven live; Vercel prebuilt flow unproven; mysqldump restore test; owner approvals listed in the runbook.

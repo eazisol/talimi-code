@@ -11,6 +11,14 @@ on:
       mode: { type: string, required: true } # deploy | rollback
       components: { type: string, default: both } # both | backend | frontend
       migration_files: { type: string, default: "" }
+    # Explicit secrets only (no "secrets: inherit"): the reusable workflow can read nothing else from the repository.
+    secrets:
+      VERCEL_TOKEN: { required: true }
+      VERCEL_ORG_ID: { required: true }
+      VERCEL_PROJECT_ID: { required: true }
+      QA_EMAIL: { required: false }
+      QA_PASSWORD: { required: false }
+      NOTIFY_WEBHOOK_URL: { required: false }
 
 permissions:
   contents: read
@@ -56,11 +64,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.3"
           extensions: mbstring, pdo_mysql, gd, zip, intl, bcmath, fileinfo
@@ -80,7 +88,7 @@ jobs:
           jq -nc --arg sha "$SHA" --arg sha256 "$(sha256sum backend.zip | cut -d' ' -f1)" --arg mode "$MODE"             --arg run "$GITHUB_RUN_ID" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg wf "$GITHUB_WORKFLOW_REF"             '{sha:$sha,sha256:$sha256,mode:$mode,run:$run,actor:$actor,workflow_ref:$wf}' > meta.json
           cat meta.json
       - name: Upload run artifact (the server downloads THIS, bound to this run id; not an editable release asset)
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: backend-release
           path: |
@@ -130,11 +138,11 @@ jobs:
       deployment_id: ${{ steps.deploy.outputs.id }}
       deployment_url: ${{ steps.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
       - name: Install Vercel CLI (pinned)
@@ -196,11 +204,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
       - name: Smoke-test https://staging.talimi.co and https://api-staging.talimi.co
@@ -224,7 +232,7 @@ jobs:
       contents: write
       issues: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.sha }}
           fetch-depth: 0

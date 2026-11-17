@@ -30,6 +30,10 @@ See **SECURITY-GATE.md section 3**: PHP code that runs as a Talimi identity (the
 ```powershell
 cd <repo>\deploy\windows
 
+# V. ALWAYS FIRST (elevated, changes nothing): the full code + ACL + deploy-sync validation. Stop if the exit code is not 0.
+#    The step-by-step activation with STOP conditions and rollbacks is docs/release/ACTIVATION-RUNBOOK.md.
+.\Invoke-AdminValidation.ps1
+
 # 0. See what exists today (read-only). Replace the CPA path with the real web.config path; this only READS ACLs.
 .\Audit-Isolation.ps1 -OtherSitePaths 'C:\path\to\cpa\web.config'
 

@@ -137,6 +137,65 @@ function Add-LinkSafeGrant([string]$Root, [string]$Sid, [Security.AccessControl.
   $changed
 }
 
+# ---- exact DACL writing (SE_DACL_AUTO_INHERITED) ----------------------------------------------------------------
+# Verified on disposable files (Test-AclRollback.ps1):
+#  * Every write through the OS inheritance path (SetNamedSecurityInfo, which is what .NET SetAccessControl and Set-Acl use) marks the
+#    DACL SE_DACL_AUTO_INHERITED, even when the saved DACL did not have the flag. That produced "Expected [DiscretionaryAclPresent,
+#    SelfRelative] Actual [..., DiscretionaryAclAutoInherited, ...]" on the VPS.
+#  * SetFileSecurity with the exact binary descriptor writes the DACL verbatim and CAN clear the flag, but it can never set it.
+# So an exact restore uses the OS path when the original HAD the flag (the OS sets it, and re-materializes inherited ACEs from the parent,
+# hence owners are restored first) and the verbatim path when it did NOT. Nothing is ignored: verification stays exact string equality.
+if (-not ('TalimiAclNative' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class TalimiAclNative {
+  [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurity(string lpFileName, uint securityInformation, byte[] pSecurityDescriptor);
+}
+'@
+}
+function Get-DaclControlFlags([string]$Sddl) { (New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Sddl)).ControlFlags }
+# Writes the saved DACL verbatim through SetFileSecurity (never sets SE_DACL_AUTO_INHERITED, always clears it).
+function Set-DaclVerbatim([string]$Path, [string]$Sddl) {
+  $raw = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Sddl)
+  $bytes = New-Object byte[] $raw.BinaryLength; $raw.GetBinaryForm($bytes, 0)
+  $full = [IO.Path]::GetFullPath($Path); if ($full.Length -ge 248 -and -not $full.StartsWith('\\?\')) { $full = '\\?\' + $full }
+  if (-not [TalimiAclNative]::SetFileSecurity($full, 4, $bytes)) { throw "SetFileSecurity failed for $Path (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }     # 4 = DACL_SECURITY_INFORMATION
+}
+# Returns "exact" (read-back equals the saved SDDL) or "flag-only": the saved DACL had SE_DACL_AUTO_INHERITED but also inherited ACEs that no
+# longer match the parent (a state Windows itself does not create). The OS path would replace those ACEs with the parent's, changing permissions,
+# so the ACEs are restored verbatim instead and ONLY the flag bit, which no API can set, is missing. Anything else different throws.
+function Set-DaclExact([string]$Path, [string]$Sddl) {
+  $hasFlag = [bool]((Get-DaclControlFlags $Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited)
+  if ($hasFlag) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($item.PSIsContainer) { $sec = New-Object Security.AccessControl.DirectorySecurity } else { $sec = New-Object Security.AccessControl.FileSecurity }
+    $sec.SetSecurityDescriptorSddlForm($Sddl, [Security.AccessControl.AccessControlSections]::Access)    # DACL section only (Set-Acl would need SeSecurityPrivilege)
+    $item.SetAccessControl($sec)
+    if ((Read-ObjectSecurity $Path).Sddl -eq $Sddl) { return 'exact' }
+    Set-DaclVerbatim $Path $Sddl
+    $now = (Read-ObjectSecurity $Path).Sddl
+    if ($now -ne $Sddl -and (Test-DaclSemanticEqual $Sddl $now) -and -not ((Get-DaclControlFlags $now) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited)) { return 'flag-only' }
+    return 'exact'
+  }
+  Set-DaclVerbatim $Path $Sddl
+  'exact'
+}
+
+# Semantic comparison, used ONLY to classify the result of the native `icacls /restore`, whose handling of the OS-managed flag we do not control.
+# Equal means: identical ACE list (order, type, flags, mask, SID) and identical control flags EXCEPT the auto-inherited bit. The protected bit,
+# inheritance flags on every ACE, masks and SIDs are never ignored. The supported restore (Restore-AclBackup) is always checked for EXACT equality.
+function Test-DaclSemanticEqual([string]$Expected, [string]$Actual) {
+  $e = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Expected); $a = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Actual)
+  $mask = -bnot [int][Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+  if (([int]$e.ControlFlags -band $mask) -ne ([int]$a.ControlFlags -band $mask)) { return $false }
+  $ea = @($e.DiscretionaryAcl); $aa = @($a.DiscretionaryAcl)
+  if ($ea.Count -ne $aa.Count) { return $false }
+  for ($k = 0; $k -lt $ea.Count; $k++) {
+    if ($ea[$k].AceType -ne $aa[$k].AceType -or [int]$ea[$k].AceFlags -ne [int]$aa[$k].AceFlags -or $ea[$k].AccessMask -ne $aa[$k].AccessMask -or $ea[$k].SecurityIdentifier.Value -ne $aa[$k].SecurityIdentifier.Value) { return $false }
+  }
+  $true
+}
+
 # Creates a complete, verified backup set: acl.txt (name relative to the PARENT, then SDDL; links omitted), owners.csv, manifest.json.
 function New-AclBackup([string]$Root, [string]$Dir, [string[]]$Roots, [hashtable]$AllowedLinks = @{}) {
   Assert-UnderRoots $Root $Roots; Assert-UnderRoots $Dir $Roots
@@ -208,8 +267,8 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
   }
   Write-Host ("Restore plan: {0} object ACL(s) from {1}\acl.txt (names relative to '{2}'); {3} owner(s) differ from the original; {4} object(s) no longer exist (skipped); {5} object(s) now behind a link (skipped, never written)" -f $items.Count, $Dir, $parent, $ownerDiffs.Count, $missing, $linked)
   $ownerDiffs | Select-Object -First 10 | ForEach-Object { Write-Host ("   owner {0}: {1} -> {2}" -f $_.Path, $_.Current, $_.Original) }
-  if (-not $Apply) { return [pscustomobject]@{ Applied = $false; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @() } }
-  $phases = New-Object System.Collections.Generic.List[string]
+  if (-not $Apply) { return [pscustomobject]@{ Applied = $false; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @(); FlagOnly = @() } }
+  $phases = New-Object System.Collections.Generic.List[string]; $flagOnly = @{}
   # SEQUENCE MATTERS. Inherited ACEs that come from a CREATOR OWNER template on a parent are materialized with the object's
   # CURRENT owner whenever its DACL is written (proved in Test-AclRollback.ps1). Writing DACLs while owners are still wrong bakes
   # the wrong owner SID into those ACEs, and restoring the owner afterwards cannot repair them. Therefore: owners first.
@@ -220,10 +279,7 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
     $p = Join-Path $parent $i.Name; Assert-UnderRoots $p $Roots
     if (-not (Test-Path -LiteralPath $p)) { continue }
     if (-not (Test-LinkFreePath $p $root $cache)) { continue }
-    $item = Get-Item -LiteralPath $p -Force -ErrorAction Stop
-    if ($item.PSIsContainer) { $sec = New-Object Security.AccessControl.DirectorySecurity } else { $sec = New-Object Security.AccessControl.FileSecurity }
-    $sec.SetSecurityDescriptorSddlForm($i.Sddl, [Security.AccessControl.AccessControlSections]::Access)    # DACL section only (Set-Acl would need SeSecurityPrivilege)
-    $item.SetAccessControl($sec)
+    if ((Set-DaclExact $p $i.Sddl) -eq 'flag-only') { $flagOnly[$p] = $true }      # OS path when the original had the flag, verbatim write when it did not
   }
   $phases.Add('dacl')
   # independent verification (re-reads everything from disk; nothing is assumed from the write path): ALL mismatches are collected
@@ -232,7 +288,11 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
     $p = Join-Path $parent $i.Name
     if (-not (Test-Path -LiteralPath $p) -or -not (Test-LinkFreePath $p $root $cache)) { continue }
     $now = Read-ObjectSecurity $p
-    if ($now.Sddl -ne $i.Sddl) { $problems.Add("DACL of $p differs from the backup: " + (Compare-DaclSddl $i.Sddl $now.Sddl)) }
+    if ($now.Sddl -ne $i.Sddl) {
+      # the ONLY accepted difference: the auto-inherited bit that Windows cannot be told to set, and only on objects reported as flag-only
+      if ($flagOnly.ContainsKey($p) -and (Test-DaclSemanticEqual $i.Sddl $now.Sddl) -and -not ((Get-DaclControlFlags $now.Sddl) -band [Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited)) { continue }
+      $problems.Add("DACL of $p differs from the backup: " + (Compare-DaclSddl $i.Sddl $now.Sddl))
+    }
   }
   foreach ($r in $rows) {
     if (-not ((Test-Path -LiteralPath $r.Path) -and (Test-LinkFreePath $r.Path $root $cache))) { continue }
@@ -240,8 +300,9 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
   }
   $phases.Add('verify')
   if ($problems.Count) { throw ("Verification failed ({0} problem(s)). First: {1}" -f $problems.Count, (($problems | Select-Object -First 5) -join ' || ')) }
-  Write-Host 'Restore verified: DACLs and owners equal the backup.' -ForegroundColor Green
-  [pscustomobject]@{ Applied = $true; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @($phases) }
+  if ($flagOnly.Count) { Write-Host ("WARNING: {0} object(s) were restored with identical ACEs, masks, SIDs, inheritance flags and protection, but WITHOUT the OS-managed auto-inherited bit (their saved inherited ACEs no longer matched the parent; Windows cannot set the bit itself). First: {1}" -f $flagOnly.Count, (@($flagOnly.Keys | Select-Object -First 3) -join '; ')) -ForegroundColor Yellow }
+  Write-Host ('Restore verified: DACLs and owners equal the backup ({0} exactly, {1} flag-only).' -f ($items.Count - $flagOnly.Count), $flagOnly.Count) -ForegroundColor Green
+  [pscustomobject]@{ Applied = $true; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @($phases); FlagOnly = @($flagOnly.Keys) }
 }
 
 # Structured difference of two DACL SDDL strings: control flags (protected / auto-inherited), ACE count, and the first differing ACEs

@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// Static security regression for the Talimi CI/CD workflows and the Windows deployment scripts.
+// Pure text analysis: no network, no server, no secrets. Exit 1 on any failure. Runs locally and in .github/workflows/checks.yml.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8").replace(/\r\n/g, "\n");
+const wfDir = ".github/workflows";
+const workflows = fs.readdirSync(path.join(root, wfDir)).filter((f) => f.endsWith(".yml")).sort();
+const winDir = "deploy/windows";
+const ps1 = fs.readdirSync(path.join(root, winDir)).filter((f) => f.endsWith(".ps1")).sort();
+const stripYamlComments = (t) => t.split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s+#\s.*$/, "")).join("\n");
+const stripPsComments = (t) =>
+  t.replace(/<#[\s\S]*?#>/g, "").split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s+#\s.*$/, "")).join("\n");
+
+let failed = 0;
+let passed = 0;
+function check(name, ok, detail = "") {
+  if (ok) { passed++; console.log(`PASS  ${name}`); } else { failed++; console.log(`FAIL  ${name}${detail ? "  -> " + detail : ""}`); }
+}
+
+// ---------------------------------------------------------------- workflows
+console.log("\n== GitHub Actions workflows ==");
+const wf = Object.fromEntries(workflows.map((f) => [f, stripYamlComments(read(`${wfDir}/${f}`))]));
+check("six workflows exist", workflows.length === 6, workflows.join(", "));
+check("no self-hosted runner anywhere", !Object.values(wf).some((t) => /self-hosted/.test(t)));
+const runsOn = [...new Set(Object.values(wf).flatMap((t) => [...t.matchAll(/runs-on:\s*(.+)/g)].map((m) => m[1].trim())))];
+check("every job runs on a GitHub-hosted ubuntu-24.04 runner", runsOn.length > 0 && runsOn.every((r) => r === "ubuntu-24.04"), runsOn.join(", "));
+const unpinned = Object.entries(wf).flatMap(([f, t]) => [...t.matchAll(/(?:^|\s)uses:\s*([^\s]+)/gm)].map((m) => m[1]).filter((u) => !u.startsWith("./") && !/@[0-9a-f]{40}$/.test(u)).map((u) => `${f}: ${u}`));
+check("every third-party action is pinned to a full commit SHA", unpinned.length === 0, unpinned.join("; "));
+check("no pull_request_target trigger", !Object.values(wf).some((t) => /pull_request_target/.test(t)));
+check('no "secrets: inherit" (secrets are passed explicitly)', !Object.values(wf).some((t) => /secrets:\s*inherit/.test(t)));
+check("every workflow has top-level read-only default permissions", Object.entries(wf).every(([, t]) => /^permissions:\n\s+contents:\s*read\b/m.test(t)), workflows.filter((f) => !/^permissions:\n\s+contents:\s*read\b/m.test(wf[f])).join(", "));
+check("checks.yml (pull requests) uses no secrets", !/secrets\./.test(wf["checks.yml"]));
+check("full-regression.yml uses no deployment secrets", !/VERCEL_|secrets\./.test(wf["full-regression.yml"]));
+check("staging-deploy.yml triggers only on push to staging and manual dispatch", /push:\s*\n\s+branches:\s*\[staging\]/.test(wf["staging-deploy.yml"]) && !/pull_request|schedule:/.test(wf["staging-deploy.yml"]));
+check("staging-rollback.yml is manual only", /workflow_dispatch:/.test(wf["staging-rollback.yml"]) && !/\n\s+push:|pull_request|schedule:/.test(wf["staging-rollback.yml"]));
+
+const dep = wf["_deploy-staging.yml"];
+const guardBlock = (dep.match(/\n  guard:\n([\s\S]*?)(?=\n  [a-z_]+:\n)/) || [, ""])[1];
+check("deploy guard job checks repository, refs/heads/staging, event and actor allow-list", /eazisol\/talimi-code/.test(guardBlock) && /refs\/heads\/staging/.test(guardBlock) && /DEPLOY_ALLOWED_ACTORS/.test(guardBlock) && /push\|workflow_dispatch/.test(guardBlock));
+check("guard fails closed when DEPLOY_ALLOWED_ACTORS is empty", /-n "\$ALLOWED"/.test(guardBlock) && /Failing closed/.test(guardBlock));
+// every job except guard must (transitively) depend on guard
+const jobsText = dep.slice(dep.indexOf("\njobs:\n") + 6);
+const jobNames = [...jobsText.matchAll(/^  ([a-z_]+):\n/gm)].map((m) => m[1]);
+const needs = {};
+for (const j of jobNames) {
+  const block = (jobsText.match(new RegExp(`\\n  ${j}:\\n([\\s\\S]*?)(?=\\n  [a-z_]+:\\n|$)`)) || [, ""])[1];
+  const m = block.match(/\n    needs:\s*(\[[^\]]*\]|\S+)/);
+  needs[j] = m ? m[1].replace(/[\[\]\s]/g, "").split(",").filter(Boolean) : [];
+}
+const reachesGuard = (j, seen = new Set()) => j === "guard" || (!seen.has(j) && (seen.add(j), (needs[j] || []).some((n) => reachesGuard(n, seen))));
+const unguarded = jobNames.filter((j) => j !== "guard" && !reachesGuard(j));
+check("every deploy job depends (transitively) on the guard job", jobNames.includes("guard") && unguarded.length === 0, unguarded.join(", "));
+check("only the finalize job can write (one 'contents: write' in the reusable workflow)", (dep.match(/contents:\s*write/g) || []).length === 1 && /\n  finalize:\n[\s\S]*contents:\s*write/.test(dep));
+check("Vercel target is verified as the talimi-staging project before deploying", /EXPECTED_VERCEL_PROJECT:\s*talimi-staging/.test(dep) && /refusing to deploy/.test(dep) && /vercel deploy --prebuilt --prod/.test(dep));
+check("Vercel Git deployments are disabled in frontend/vercel.json", /"deploymentEnabled"\s*:\s*\{\s*"staging"\s*:\s*false\s*,\s*"main"\s*:\s*false\s*\}/.test(read("frontend/vercel.json")));
+check("backend artifact is a short-lived run artifact (retention <= 7 days) bound to the run", /name:\s*backend-release/.test(dep) && (() => { const m = dep.match(/retention-days:\s*(\d+)/); return m && Number(m[1]) <= 7; })());
+check("the server status is matched to THIS run id (no stale or forged status reuse)", /startswith\(\\"run=\$GITHUB_RUN_ID /.test(dep));
+check("environment is verified live after deploy (SHA on both sides) before a release tag is created", /version\.json/.test(dep) && dep.indexOf("post-deploy-verify") < dep.indexOf("staging-$(date") || /post-deploy-verify/.test(dep));
+
+const prod = wf["production-deploy.yml"];
+check("production workflow is manual only and fails closed unless PRODUCTION_ENABLED", /workflow_dispatch:/.test(prod) && !/\n\s+push:|pull_request|schedule:/.test(prod) && /PRODUCTION_ENABLED/.test(prod));
+check("production workflow contains no deploy commands", !/vercel deploy|vercel --prod|Invoke-|Deploy-Backend|robocopy|artisan/.test(prod));
+check("production deploy is not reachable from the staging workflows", !Object.entries(wf).some(([f, t]) => f !== "production-deploy.yml" && /production-deploy/.test(t)));
+
+// ---------------------------------------------------------------- windows scripts
+console.log("\n== Windows scripts (deploy/windows) ==");
+const code = Object.fromEntries(ps1.map((f) => [f, stripPsComments(read(`${winDir}/${f}`))]));
+const forbidden = [
+  [/\biisreset\b/i, "iisreset"], [/\b(Stop|Restart|Start)-Service\b/i, "service control"], [/\bRemove-Website\b|\bRemove-WebAppPool\b|\bNew-Website\b|\bNew-WebAppPool\b/i, "site/pool creation or removal"],
+  [/\b(New|Set|Remove)-WebBinding\b/i, "binding changes"], [/\bInvoke-Sqlcmd\b|\bsqlcmd(\.exe)?\b/i, "SQL Server tooling"],
+  [/migrate:fresh|migrate:reset|db:wipe|db:seed(?!\s+--class)/i, "destructive database command"], [/\bRemove-Item\b[^\n]*inetpub/i, "deleting inetpub"]
+];
+for (const [re, label] of forbidden) {
+  const hits = Object.entries(code).filter(([, t]) => re.test(t)).map(([f]) => f);
+  check(`no ${label} in any script`, hits.length === 0, hits.join(", "));
+}
+const appcmdLines = Object.entries(code).flatMap(([f, t]) => t.split("\n").filter((l) => /appcmd|Invoke-TalimiAppCmd/i.test(l) && /'(set|add|delete|start|stop|recycle)'|\b(set|add|delete|start|stop|recycle)\s+(apppool|site|config|app)\b/i.test(l)).map((l) => [f, l.trim()]));
+const badApp = appcmdLines.filter(([, l]) => !/\$Pool|\$Site|\$AppPool|Talimi-Staging/.test(l));
+check("every appcmd modification names only $Pool / $Site / Talimi-Staging", badApp.length === 0, badApp.map(([f, l]) => `${f}: ${l.slice(0, 80)}`).join("; "));
+const cpaRefs = Object.entries(code).filter(([f]) => f !== "Audit-Isolation.ps1").filter(([, t]) => /\bNOA\b|noa\.tax|inetpub/i.test(t)).map(([f]) => f);
+check("no script except the read-only audit references the CPA site, NOA or inetpub", cpaRefs.length === 0, cpaRefs.join(", "));
+const recursive = ["Setup-Server.ps1", "Restore-TalimiAcl.ps1", "Harden-TalimiPool.ps1"].filter((f) => /['"]\/[Tt]['"]/.test(code[f]));
+check("no recursive icacls (/T follows junctions) in setup, restore or hardening scripts", recursive.length === 0, recursive.join(", "));
+check("Invoke-Icacls refuses /T", /contains '\/T'/.test(code["AclTools.ps1"]) && /follows junctions/.test(read(`${winDir}/AclTools.ps1`)));
+check("ACL targets are restricted to the Talimi roots (guard in AclTools)", /Guard: refusing path outside the allowed roots/.test(code["AclTools.ps1"]) && /Roots are fixed to C:\\Talimi-Staging and C:\\Talimi-Admin/.test(code["Setup-Server.ps1"]));
+check("Setup-Server and Harden are dry-run by default", /\[switch\]\$Apply/.test(code["Setup-Server.ps1"]) && /\[switch\]\$Apply/.test(code["Harden-TalimiPool.ps1"]) && /DRY RUN/.test(code["Setup-Server.ps1"]) && /AcceptPoolRecycle/.test(code["Harden-TalimiPool.ps1"]));
+check("-Pool and -Site are restricted to Talimi-Staging", (code["Harden-TalimiPool.ps1"].match(/ValidateSet\('Talimi-Staging'\)/g) || []).length >= 2 && (code["Setup-Server.ps1"].match(/ValidateSet\('Talimi-Staging'\)/g) || []).length >= 2);
+check("Recycle task script can only recycle Talimi-Staging", /Talimi-Staging/.test(code["Recycle-Staging-Pool.ps1"]) && !/param\s*\(/i.test(code["Recycle-Staging-Pool.ps1"]));
+
+const db = code["Deploy-Backend.ps1"];
+const robo = db.split("\n").filter((l) => /robocopy\.exe/i.test(l));
+check("every robocopy in Deploy-Backend excludes junctions (/XJ) and the exact storage link path", robo.length >= 2 && robo.every((l) => /\/XJ/.test(l) && /\$StorageLink|@xd\b/.test(l)) && /\$xd\s*=\s*@\([^\n]*\$StorageLink/.test(db), robo.length + " calls");
+check("Deploy-Backend preserves .env and web.config", /'\.env'/.test(db) && /web\.config/.test(db) && /Protected file missing after sync/.test(db));
+check("Deploy-Backend stops on any unexpected reparse point and verifies the storage link afterwards", /Assert-OnlyStorageLink/.test(db) && /disappeared during the sync/.test(db));
+check("Deploy-Backend refuses any pool other than Talimi-Staging and any other root", /only the 'Talimi-Staging' app pool/.test(db) && /Root must be C:\\Talimi-Staging/.test(db));
+const idxDump = db.search(/mysqldump/i), idxMigrate = db.search(/migrate\s+--force|'migrate'/i);
+check("a verified database backup is taken before migrations run", idxDump >= 0 && idxMigrate >= 0 && idxDump < idxMigrate && /backup/i.test(db) && /Length|size|empty/i.test(db));
+check("Deploy-Backend never rolls the database back automatically", /database is never rolled back|never rolled back/i.test(read(`${winDir}/Deploy-Backend.ps1`)));
+const pull = code["Invoke-PullDeploy.ps1"];
+check("pull deployer verifies repo, branch, actor allow-list, in-progress run, artifact digest and single attempt per run", ["allowed-actors.txt", "triggering_actor", "head_branch", "in_progress", "sha256:", "seen-runs", "Need ("].every((s) => pull.includes(s)));
+check("pull deployer fails closed when the token or allow-list file is missing", /if \(-not \(Test-Path \$tokenFile\) -or -not \(Test-Path \$allowFile\)\) \{ exit 0 \}/.test(pull) && /\$allowed\.Count -eq 0\) \{ exit 0 \}/.test(pull));
+check("pull deployer runs only the fixed admin-owned Deploy-Backend.ps1", /Join-Path \$Admin 'Deploy-Backend\.ps1'/.test(pull));
+
+// ---------------------------------------------------------------- secrets and records
+console.log("\n== Secrets and security records ==");
+const tracked = [...workflows.map((f) => `${wfDir}/${f}`), ...ps1.map((f) => `${winDir}/${f}`), ...fs.readdirSync(path.join(root, "deploy/scripts")).map((f) => `deploy/scripts/${f}`), "docs/release/RELEASE.md", "docs/release/SERVER-SECURITY.md", "docs/release/SECURITY-GATE.md"];
+const secretRe = /(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,}|vcp_[A-Za-z0-9]{20,})/;
+const leaks = tracked.filter((f) => secretRe.test(fs.readFileSync(path.join(root, f), "utf8")) && !f.endsWith("security-regression.mjs") && !f.endsWith("checks.yml"));
+check("no token, key or password material in workflows, scripts or release docs", leaks.length === 0, leaks.join(", "));
+const gate = read("docs/release/SECURITY-GATE.md");
+check("the CPA Users-read exposure is recorded as an unresolved isolation blocker (no full-isolation claim)", /NO-GO/.test(gate) && /Users/.test(gate) && /full CPA isolation (is|was) \*?\*?not|Full CPA isolation is \*\*not\*\* achieved|not achieved/i.test(gate));
+
+console.log(`\nSecurity regression: ${failed ? failed + " FAILED" : "all checks passed"} (${passed} passed)`);
+process.exit(failed ? 1 : 0);

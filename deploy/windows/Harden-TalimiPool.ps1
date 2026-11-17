@@ -49,6 +49,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Root -ne 'C:\Talimi-Staging' -or $Admin -ne 'C:\Talimi-Admin') { throw 'Roots are fixed to C:\Talimi-Staging and C:\Talimi-Admin.' }
 $B = "$Root\source\backend"
+. "$PSScriptRoot\AclTools.ps1"      # Get-TreeObjects (lists a link, never enters it), Test-IsLink, Test-TreeLinks
+# The only reparse point allowed in the tree (Laravel storage:link). Its object must never be ACL-checked as code: reading a link path returns the TARGET's ACL (uploads, which the pool may write).
+$AllowedLinks = @{ "$B\public\storage" = "$B\storage\app\public" }
+function Get-CodeTargets([string]$Tree) { foreach ($p in (Get-TreeObjects $Tree)) { if (Test-IsLink $p) { continue }; if ((Get-Item -LiteralPath $p -Force).PSIsContainer) { $p } } }
 $stateDir = "$Admin\iis-backup"; $stateFile = "$stateDir\pool-hardening-state.json"
 $anonSection = 'system.webServer/security/authentication/anonymousAuthentication'
 
@@ -118,6 +122,7 @@ if ($SelfTest) {
   $tokenCurrent = @($SID_EVERYONE, $SID_USERS, $SID_AUTH, $poolSidT, $SID_IISUSRS)
   $tokenAfter   = @($SID_EVERYONE, $SID_USERS, $SID_AUTH, $poolSidT)
   $fail = 0
+  function Throws2([scriptblock]$b) { try { & $b | Out-Null; $false } catch { $true } }
   function Expect([string]$name, [bool]$cond) { if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green } else { Write-Host "FAIL  $name" -ForegroundColor Red; $script:fail++ } }
   $rx = New-Ace $poolSidT 'ReadAndExecute'
   Expect 'pool ReadAndExecute only -> cannot modify code' (@(Test-CodeObject 'app' @($rx) $null $tokenAfter).Count -eq 0)
@@ -133,6 +138,15 @@ if ($SelfTest) {
   Expect 'Administrators owner + SYSTEM Full -> clean' (@(Test-CodeObject 'app' @($rx, (New-Ace 'S-1-5-18' 'FullControl')) 'S-1-5-32-544' $tokenAfter).Count -eq 0)
   $st = @($rx, (New-Ace $poolSidT 'Modify'))
   Expect 'storage Modify gives the pool read+write (needed)' ((((Get-EffectiveBits $st $tokenAfter) -band $WRITE) -ne 0) -and (((Get-EffectiveBits $st $tokenAfter) -band $READ) -ne 0))
+  # the storage link must never be treated as code (its ACL would be the uploads folder's)
+  $lt = Join-Path ([IO.Path]::GetTempPath()) ('talimi-acltest-hl-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory "$lt\public", "$lt\storage\app\public\u1" | Out-Null
+  try {
+    cmd /c "mklink /J `"$lt\public\storage`" `"$lt\storage\app\public`"" | Out-Null
+    $ct = @(Get-CodeTargets "$lt\public")
+    Expect 'code walker returns public but NOT the storage link nor anything behind it' (($ct -contains "$lt\public") -and -not ($ct | Where-Object { $_ -like '*\public\storage*' -or $_ -like '*\u1' }))
+    Expect 'link policy accepts exactly the Laravel storage link' ((@(Test-TreeLinks $lt @{ "$lt\public\storage" = "$lt\storage\app\public" })).Count -eq 1)
+    Expect 'link policy rejects the same link when it is not on the allow-list' ((Throws2 { Test-TreeLinks $lt @{} }))
+  } finally { if (Test-Path "$lt\public\storage") { cmd /c "rmdir `"$lt\public\storage`"" | Out-Null }; icacls.exe $lt /reset /T /C 2>&1 | Out-Null; [IO.Directory]::Delete($lt, $true) }
   # static health asset selection (synthetic folder under %TEMP%, deleted afterwards)
   $sd = Join-Path ([IO.Path]::GetTempPath()) ('talimi-static-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $sd | Out-Null
   try {
@@ -203,11 +217,12 @@ foreach ($p in $procs) { $o = Invoke-CimMethod -InputObject $p -MethodName GetOw
 if (-not $procs.Count) { Write-Host '  No Talimi php-cgi.exe is running now (send one request to the API, then re-run, to see its owner).' -ForegroundColor Yellow }
 
 Write-Host "`n== 4. FAIL-CLOSED: the pool must not be able to modify code or tooling ==" -ForegroundColor Cyan
+if (Test-Path -LiteralPath $B) { try { $lk = @(Test-TreeLinks $B $AllowedLinks); Write-Host ("  reparse points in the backend: {0} (only the exact Laravel storage link is allowed)" -f $lk.Count) -ForegroundColor Green } catch { $failures.Add("Link policy: $($_.Exception.Message)") } }
 $poolSid = try { (New-Object Security.Principal.NTAccount("IIS APPPOOL\$Pool")).Translate([Security.Principal.SecurityIdentifier]).Value } catch { $null }
 if (-not $poolSid) { $failures.Add("Cannot resolve IIS APPPOOL\$Pool to a SID; the model cannot be evaluated.") ; $poolSid = 'S-1-0-0' }
 $tokenCurrent = @($SID_EVERYONE, $SID_USERS, $SID_AUTH, $poolSid); if ($mgm -ne 'true') { $tokenCurrent += $SID_IISUSRS }
 $tokenAfter   = @($SID_EVERYONE, $SID_USERS, $SID_AUTH, $poolSid)
-$codeObjects = @($Root, "$Root\php83", "$Root\php83\php.ini", "$Root\php83\php-cgi.exe", "$Root\source", $B, "$B\artisan", "$B\composer.json", "$B\composer.lock", "$B\.env", "$B\public\index.php", "$B\public\web.config", "$B\bootstrap\app.php")
+$codeObjects = @($Root, "$Root\tools", "$Root\git", "$Root\php83", "$Root\php83\php.ini", "$Root\php83\php-cgi.exe", "$Root\source", $B, "$B\artisan", "$B\composer.json", "$B\composer.lock", "$B\.env", "$B\public\index.php", "$B\public\web.config", "$B\bootstrap\app.php")
 $codeTrees = @("$B\app", "$B\config", "$B\database", "$B\routes", "$B\resources", "$B\public", "$B\bootstrap", "$Root\php83\ext")   # directories scanned recursively (bootstrap\cache excluded)
 $codeObjects += @("$B\vendor")                                                                                                      # vendor: top level (children inherit)
 $seen = @{}
@@ -215,8 +230,8 @@ $pairs = if ($AnonymousOnly) { Write-Host '  -AnonymousOnly: code-write gate ski
 foreach ($pair in $pairs) {
   $name = $pair[0]; $tok = $pair[1]; $probs = New-Object System.Collections.Generic.List[string]; $n = 0
   $targets = New-Object System.Collections.Generic.List[string]
-  foreach ($p in $codeObjects) { if (Test-Path -LiteralPath $p) { $targets.Add($p) } else { if (-not $seen.ContainsKey($p)) { Write-Host "  (missing, skipped) $p" -ForegroundColor DarkYellow; $seen[$p] = 1 } } }
-  foreach ($t in $codeTrees) { if (Test-Path -LiteralPath $t) { $targets.Add($t); Get-ChildItem -LiteralPath $t -Directory -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$B\bootstrap\cache*" } | ForEach-Object { $targets.Add($_.FullName) } } }
+  foreach ($p in $codeObjects) { if ((Test-Path -LiteralPath $p) -and -not (Test-IsLink $p)) { $targets.Add($p) } else { if (-not $seen.ContainsKey($p)) { Write-Host "  (missing, skipped) $p" -ForegroundColor DarkYellow; $seen[$p] = 1 } } }
+  foreach ($t in $codeTrees) { if (Test-Path -LiteralPath $t) { foreach ($d in (Get-CodeTargets $t)) { if ($d -notlike "$B\bootstrap\cache*") { $targets.Add($d) } } } }
   foreach ($p in ($targets | Select-Object -Unique)) {
     if ($p -like "$B\bootstrap\cache*") { continue }
     $n++; $live = Get-LiveAces $p
