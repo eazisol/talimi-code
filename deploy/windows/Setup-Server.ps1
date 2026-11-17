@@ -31,7 +31,6 @@
 param(
   [switch]$Apply,
   [switch]$ReregisterTasks,
-  [switch]$AllowInternalReparse,
   [string]$DeployUser = 'svc-talimi-deploy',
   [string]$Root  = 'C:\Talimi-Staging',
   [string]$Admin = 'C:\Talimi-Admin',
@@ -46,6 +45,10 @@ $Roots = @($Root, $Admin)
 $WorkerUser = 'svc-talimi-worker'
 $B = "$Root\source\backend"
 $poolAcct = "IIS AppPool\$Pool"
+# The ONLY reparse point allowed in the tree: Laravel's `php artisan storage:link` (public\storage -> storage\app\public).
+# Exact link path AND exact target; any other link (inside or outside the tree) stops the script. Recursive icacls (/T) is never used
+# because it follows junctions and changes ACLs of their targets (proved in Test-AclRollback.ps1).
+$AllowedLinks = @{ "$B\public\storage" = "$B\storage\app\public" }
 $step = 0
 $mode = if ($Apply) { 'APPLYING' } else { 'DRY RUN' }
 function Step([string]$why, [string]$exe, [string[]]$a) {
@@ -82,15 +85,19 @@ elseif ($anon -eq '') { Write-Host "  site '$Site' anonymous identity: the appli
 else { Write-Host "  site '$Site' anonymous identity: '$anon'. PHP/static files may run as this account; removing it from the Talimi tree would break the site." -ForegroundColor Red }
 $anonOk = ($anon -eq '')
 # 0c. tree facts
-$treeCount = 0; $links = @(); $riskyRows = @()
+$treeCount = 0; $links = @(); $riskyRows = @(); $badLinks = $false
 if (Test-Path -LiteralPath $Root) {
   $objs = @(Get-TreeObjects $Root); $treeCount = $objs.Count
-  $links = @($objs | Where-Object { [IO.File]::GetAttributes($_) -band [IO.FileAttributes]::ReparsePoint })
+  $links = @($objs | Where-Object { Test-IsLink $_ })
+  foreach ($l in $links) {
+    $t = @((Get-Item -LiteralPath $l -Force).Target)[0]
+    try { [void](Test-TreeLinks $Root $AllowedLinks @($l)); Write-Host ("    link ALLOWED (exact Laravel storage link, kept untouched, never followed): {0} -> {1}" -f $l, $t) -ForegroundColor Green }
+    catch { Write-Host ("    link NOT ALLOWED: {0} -> {1}  ({2})" -f $l, $t, $_.Exception.Message) -ForegroundColor Red; $badLinks = $true }
+  }
   $poolSid = try { Get-SidString $poolAcct } catch { $null }; $workerSid = try { Get-SidString $WorkerUser } catch { $null }
   $risky = @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-568', 'S-1-5-17') + @($poolSid, $workerSid | Where-Object { $_ })
   $riskyRows = @($objs | Where-Object { -not ([IO.File]::GetAttributes($_) -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { [pscustomobject]@{ Path = $_; OwnerSid = (Get-OwnerSid $_) } } | Where-Object { $risky -contains $_.OwnerSid })
   Write-Host ("  tree {0}: {1} objects, {2} reparse point(s), {3} object(s) owned by Users/Everyone/IUSR/pool/worker (these get owner = Administrators; every other owner is left alone)" -f $Root, $treeCount, $links.Count, $riskyRows.Count)
-  $links | ForEach-Object { Write-Host ("    link: {0} -> {1}" -f $_, @((Get-Item -LiteralPath $_ -Force).Target)[0]) -ForegroundColor Yellow }
 } else { Write-Host "  tree $Root does not exist on this machine." -ForegroundColor Yellow }
 $origDir = "$Admin\acl-backup\original"
 $bkDir = if (Test-Path -LiteralPath $origDir) { "$Admin\acl-backup\run-$(Get-Date -Format yyyyMMdd-HHmmss)" } else { $origDir }
@@ -98,6 +105,7 @@ Write-Host ("  ACL backup target: {0} ({1})" -f $bkDir, $(if ($bkDir -eq $origDi
 if ($Apply) {
   if (-not (Test-Path -LiteralPath $Root)) { throw "$Root does not exist." }
   if (-not (Test-Path -LiteralPath $B)) { throw "$B does not exist." }
+  if ($badLinks) { throw 'The tree contains a reparse point that is not on the allow-list (see above). Recursive operations would follow it. Refusing.' }
   if (-not $anonOk) { throw "Site anonymous identity is not the pool identity. Run first: Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle (validated, with rollback), then re-run this script." }
 }
 $ownerNote = ''
@@ -124,10 +132,10 @@ Step 'secrets folder: Administrators+SYSTEM full, deploy read' icacls.exe @("$Ad
   'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${DeployUser}:(OI)(CI)R")
 
 # ---------------- 3. verified backup of DACLs AND owners (fail closed) ----------------
-Write-Host "[bk] Backup DACLs (icacls /save) + owners (owners.csv) + manifest/SHA-256 -> $bkDir" -ForegroundColor Cyan
-Write-Host "     rollback: .\Restore-TalimiAcl.ps1 -Apply   (native equivalent for the DACL part: icacls C:\ /restore $bkDir\acl.txt, i.e. the PARENT of the tree, not the tree itself)"
+Write-Host "[bk] Backup DACLs + owners (read in-process; links are listed, never entered or read) + manifest/SHA-256 -> $bkDir" -ForegroundColor Cyan
+Write-Host "     rollback: .\Restore-TalimiAcl.ps1 -Apply   (verifies every DACL and owner; never writes through a link)"
 if ($Apply) {
-  $m = if ($AllowInternalReparse) { New-AclBackup $Root $bkDir $Roots -AllowInternalReparse } else { New-AclBackup $Root $bkDir $Roots }
+  $m = New-AclBackup $Root $bkDir $Roots $AllowedLinks
   Write-Host ("     backup OK: {0} objects, {1} reparse point(s), manifest verified" -f $m.objects, $m.reparsePoints) -ForegroundColor Green
   Invoke-Icacls @($bkDir, '/inheritance:r', '/grant:r', 'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F') $Roots | Out-Null
   New-Item -ItemType Directory -Force -Path "$Root\releases", "$Root\backups", "$Root\deploy-logs", "$Root\logs" | Out-Null      # only AFTER the backup
@@ -135,9 +143,10 @@ if ($Apply) {
 
 # ---------------- 4. ACLs ----------------
 Step 'Stop inheriting from C:\ (keep copies of current entries first)' icacls.exe @($Root, '/inheritance:d')
-foreach ($grp in 'BUILTIN\Users', 'NT AUTHORITY\Authenticated Users', 'Everyone', 'BUILTIN\IIS_IUSRS', 'NT AUTHORITY\IUSR') {
-  Step "Remove $grp from the Talimi tree (read, create, write, everything)" icacls.exe @($Root, '/remove:g', $grp, '/T', '/C')
-}
+$stripSids = @('S-1-5-32-545', 'S-1-5-11', 'S-1-1-0', 'S-1-5-32-568', 'S-1-5-17')
+$step++; Write-Host ("[{0:00}] Remove explicit entries of Users, Authenticated Users, Everyone, IIS_IUSRS and IUSR from every object of the Talimi tree (link-safe walker; links are never entered)" -f $step) -ForegroundColor Cyan
+Write-Host "     Remove-LinkSafeGrants $Root  (SIDs: $($stripSids -join ', '); replaces 'icacls /remove:g ... /T', which follows junctions)"
+if ($Apply) { $n = Remove-LinkSafeGrants $Root $stripSids $Roots $AllowedLinks; Write-Host ("     explicit entries removed on {0} object(s); verified none remain" -f $n) }
 Write-Host ("[--] Owner = Administrators ONLY for the {0} object(s) owned by Users/Everyone/Authenticated Users/IIS_IUSRS/IUSR/pool/worker (original owners are in owners.csv)" -f $riskyRows.Count) -ForegroundColor Cyan
 if ($Apply) {
   $ownRows = @(Import-Csv (Join-Path $bkDir 'owners.csv') | Where-Object { $_.Reparse -ne 'True' -and $risky -contains $_.OwnerSid })
@@ -146,8 +155,11 @@ if ($Apply) {
 }
 Step 'Base rights: SYSTEM+Administrators full; IIS pool, deploy and worker accounts read/execute only' icacls.exe @($Root, '/grant:r',
   'NT AUTHORITY\SYSTEM:(OI)(CI)F', 'BUILTIN\Administrators:(OI)(CI)F', "${poolAcct}:(OI)(CI)RX", "${DeployUser}:(OI)(CI)RX", "${WorkerUser}:(OI)(CI)RX")
-Step 'Application writes: storage (pool, deploy, worker)' icacls.exe @("$B\storage", '/grant', "${poolAcct}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M", '/T')
-Step 'bootstrap\cache' icacls.exe @("$B\bootstrap\cache", '/grant', "${poolAcct}:(OI)(CI)M", "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M", '/T')
+foreach ($w in @(@('storage', "$B\storage"), @('bootstrap\cache', "$B\bootstrap\cache"))) {
+  $step++; Write-Host ("[{0:00}] Application writes: {1} = Modify for pool, deploy, worker (link-safe walker; replaces 'icacls ... /T')" -f $step, $w[0]) -ForegroundColor Cyan
+  Write-Host "     Add-LinkSafeGrant $($w[1])  ($poolAcct, $DeployUser, $WorkerUser : Modify)"
+  if ($Apply) { foreach ($acct in $poolAcct, $DeployUser, $WorkerUser) { $n = Add-LinkSafeGrant $w[1] (Get-SidString $acct) ([Security.AccessControl.FileSystemRights]::Modify) $Roots $AllowedLinks; Write-Host ("     {0}: {1} object(s) updated" -f $acct, $n) } }
+}
 Step 'Deploy account may replace application code (the pool and worker may NOT)' icacls.exe @($B, '/grant', "${DeployUser}:(OI)(CI)M")
 Step 'IIS static files (public) readable by IUSR (read only; unused once anonymous = pool identity)' icacls.exe @("$B\public", '/grant', 'IUSR:(OI)(CI)RX')
 Step 'Deploy history, releases, worker logs' icacls.exe @("$Root\releases", '/grant', "${DeployUser}:(OI)(CI)M")
