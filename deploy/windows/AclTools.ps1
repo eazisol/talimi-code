@@ -208,8 +208,15 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
   }
   Write-Host ("Restore plan: {0} object ACL(s) from {1}\acl.txt (names relative to '{2}'); {3} owner(s) differ from the original; {4} object(s) no longer exist (skipped); {5} object(s) now behind a link (skipped, never written)" -f $items.Count, $Dir, $parent, $ownerDiffs.Count, $missing, $linked)
   $ownerDiffs | Select-Object -First 10 | ForEach-Object { Write-Host ("   owner {0}: {1} -> {2}" -f $_.Path, $_.Current, $_.Original) }
-  if (-not $Apply) { return [pscustomobject]@{ Applied = $false; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked } }
-  foreach ($i in $items) {                                    # parents first
+  if (-not $Apply) { return [pscustomobject]@{ Applied = $false; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @() } }
+  $phases = New-Object System.Collections.Generic.List[string]
+  # SEQUENCE MATTERS. Inherited ACEs that come from a CREATOR OWNER template on a parent are materialized with the object's
+  # CURRENT owner whenever its DACL is written (proved in Test-AclRollback.ps1). Writing DACLs while owners are still wrong bakes
+  # the wrong owner SID into those ACEs, and restoring the owner afterwards cannot repair them. Therefore: owners first.
+  foreach ($d in $ownerDiffs) { Invoke-Icacls @($d.Path, '/setowner', ('*' + $d.Original)) $Roots | Out-Null }
+  $phases.Add('owners')
+  foreach ($d in $ownerDiffs) { if ((Get-OwnerSid $d.Path) -ne $d.Original) { throw "Owner of $($d.Path) is still not the original after /setowner (expected $($d.Original)); stopping before any DACL is written" } }
+  foreach ($i in $items) {                                    # then DACLs, parents first
     $p = Join-Path $parent $i.Name; Assert-UnderRoots $p $Roots
     if (-not (Test-Path -LiteralPath $p)) { continue }
     if (-not (Test-LinkFreePath $p $root $cache)) { continue }
@@ -218,13 +225,41 @@ function Restore-AclBackup([string]$Dir, [string[]]$Roots, [switch]$Apply) {
     $sec.SetSecurityDescriptorSddlForm($i.Sddl, [Security.AccessControl.AccessControlSections]::Access)    # DACL section only (Set-Acl would need SeSecurityPrivilege)
     $item.SetAccessControl($sec)
   }
-  foreach ($d in $ownerDiffs) { Invoke-Icacls @($d.Path, '/setowner', ('*' + $d.Original)) $Roots | Out-Null }
-  foreach ($i in $items) {                                    # verification: every restorable DACL and owner must equal the backup
+  $phases.Add('dacl')
+  # independent verification (re-reads everything from disk; nothing is assumed from the write path): ALL mismatches are collected
+  $problems = New-Object System.Collections.Generic.List[string]
+  foreach ($i in $items) {
     $p = Join-Path $parent $i.Name
     if (-not (Test-Path -LiteralPath $p) -or -not (Test-LinkFreePath $p $root $cache)) { continue }
-    if ((Read-ObjectSecurity $p).Sddl -ne $i.Sddl) { throw "Verification failed: DACL of $p differs from the backup" }
+    $now = Read-ObjectSecurity $p
+    if ($now.Sddl -ne $i.Sddl) { $problems.Add("DACL of $p differs from the backup: " + (Compare-DaclSddl $i.Sddl $now.Sddl)) }
   }
-  foreach ($r in $rows) { if ((Test-Path -LiteralPath $r.Path) -and (Test-LinkFreePath $r.Path $root $cache) -and (Get-OwnerSid $r.Path) -ne $r.OwnerSid) { throw "Verification failed: owner of $($r.Path) differs from the backup" } }
+  foreach ($r in $rows) {
+    if (-not ((Test-Path -LiteralPath $r.Path) -and (Test-LinkFreePath $r.Path $root $cache))) { continue }
+    $o = Get-OwnerSid $r.Path; if ($o -ne $r.OwnerSid) { $problems.Add("owner of $($r.Path) is $o, backup says $($r.OwnerSid)") }
+  }
+  $phases.Add('verify')
+  if ($problems.Count) { throw ("Verification failed ({0} problem(s)). First: {1}" -f $problems.Count, (($problems | Select-Object -First 5) -join ' || ')) }
   Write-Host 'Restore verified: DACLs and owners equal the backup.' -ForegroundColor Green
-  [pscustomobject]@{ Applied = $true; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked }
+  [pscustomobject]@{ Applied = $true; OwnerDiffs = $ownerDiffs.Count; Missing = $missing; Linked = $linked; Phases = @($phases) }
+}
+
+# Structured difference of two DACL SDDL strings: control flags (protected / auto-inherited), ACE count, and the first differing ACEs
+# (index, type, flags, mask, SID) so the exact cause (e.g. a materialized CREATOR OWNER SID, ACE order, inheritance flags) is visible.
+function Compare-DaclSddl([string]$Expected, [string]$Actual) {
+  try {
+    $e = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Expected); $a = New-Object Security.AccessControl.RawSecurityDescriptor ('O:SYG:SY' + $Actual)
+    $out = New-Object System.Collections.Generic.List[string]
+    if ($e.ControlFlags -ne $a.ControlFlags) { $out.Add("control flags expected [$($e.ControlFlags)] actual [$($a.ControlFlags)]") }
+    $ea = @($e.DiscretionaryAcl); $aa = @($a.DiscretionaryAcl)
+    if ($ea.Count -ne $aa.Count) { $out.Add("ACE count expected $($ea.Count) actual $($aa.Count)") }
+    for ($k = 0; $k -lt [Math]::Max($ea.Count, $aa.Count) -and $out.Count -lt 6; $k++) {
+      $x = if ($k -lt $ea.Count) { $ea[$k] } else { $null }; $y = if ($k -lt $aa.Count) { $aa[$k] } else { $null }
+      $sx = if ($x) { '{0}/{1}/0x{2:x}/{3}' -f $x.AceType, $x.AceFlags, $x.AccessMask, $x.SecurityIdentifier.Value } else { '(none)' }
+      $sy = if ($y) { '{0}/{1}/0x{2:x}/{3}' -f $y.AceType, $y.AceFlags, $y.AccessMask, $y.SecurityIdentifier.Value } else { '(none)' }
+      if ($sx -ne $sy) { $out.Add("ACE[$k] expected $sx actual $sy") }
+    }
+    if ($out.Count -eq 0) { $out.Add('structurally equal but the SDDL strings differ (formatting)') }
+    $out -join '; '
+  } catch { "cannot parse for comparison ($($_.Exception.Message)); expected=$Expected actual=$Actual" }
 }

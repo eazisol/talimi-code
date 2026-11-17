@@ -50,6 +50,18 @@ try {
   Expect 'Get-TreeObjects lists the link but never enters it (no OUTSIDE\secret.txt, no objects below the link)' ((@(Get-TreeObjects $root) -notcontains "$root\extlink\secret.txt") -and (@(Get-TreeObjects $root) -contains "$root\extlink"))
   Expect 'Invoke-Icacls refuses /T' (Throws { Invoke-Icacls @($root, '/grant', "*${USERS}:R", '/T') $roots })
   Expect 'Read-ObjectSecurity refuses a link (reading it would read the target)' (Throws { Read-ObjectSecurity "$root\extlink" })
+  # ROOT CAUSE of the elevated failure: an inherited CREATOR OWNER ACE is materialized with the object's CURRENT owner whenever its DACL is written.
+  $co = "$base\CoParent"; New-Item -ItemType Directory $co | Out-Null; icacls.exe $co /grant '*S-1-3-0:(OI)(CI)(IO)(F)' | Out-Null
+  New-Item -ItemType Directory "$co\child" | Out-Null
+  $s1 = (Read-ObjectSecurity "$co\child").Sddl
+  Expect 'a child of a CREATOR OWNER template carries an inherited ACE with its OWNER SID' ($s1 -match [regex]::Escape($me))
+  $faked = $s1.Replace($me, 'S-1-5-32-544')                                       # "saved while the owner was Administrators"
+  $diBox = New-Object IO.DirectoryInfo("$co\child"); $secBox = New-Object Security.AccessControl.DirectorySecurity
+  $secBox.SetSecurityDescriptorSddlForm($faked, [Security.AccessControl.AccessControlSections]::Access); $diBox.SetAccessControl($secBox)
+  Expect 'writing a saved DACL re-materializes that ACE with the CURRENT owner (so owners must be restored BEFORE DACLs)' ((Read-ObjectSecurity "$co\child").Sddl -eq $s1 -and (Read-ObjectSecurity "$co\child").Sddl -ne $faked)
+  $cmp = Compare-DaclSddl $faked $s1
+  Expect 'Compare-DaclSddl names the exact differing ACE and SIDs (diagnostics for any future mismatch)' ($cmp -match 'ACE\[' -and $cmp -match 'S-1-5-32-544' -and $cmp -match [regex]::Escape($me))
+  Expect 'Compare-DaclSddl reports identical DACLs as formatting-only' ((Compare-DaclSddl $s1 $s1) -match 'structurally equal')
   icacls.exe $root /remove:g "*$EVERYONE" | Out-Null; icacls.exe $root /remove:g "*$USERS" /T /C 2>$null | Out-Null
   Remove-Link "$root\extlink"; icacls.exe $outside /reset /T /C | Out-Null
 
@@ -106,6 +118,7 @@ try {
   Expect 'restore without -Apply changes nothing' ((-not $dry.Applied) -and (HasAce "$B\app\code.php" $USERS))
   $res = Restore-AclBackup "$backups\second" $roots -Apply
   Expect 'restore -Apply returns every saved DACL to the backup state (verified inside the function)' ($res.Applied -and @($orig.Keys | Where-Object { (Snap $_) -ne $orig[$_] }).Count -eq 0)
+  Expect 'restore phases run in the required order: owners, then DACLs, then independent verification' (($res.Phases -join ',') -eq 'owners,dacl,verify')
   # the link is retargeted OUTSIDE after the backup: restore must not write through it
   icacls.exe "$outside\secret.txt" /grant "*${EVERYONE}:W" | Out-Null; $outsideNow = Snap "$outside\secret.txt"
   Remove-Link "$B\public\storage"; cmd /c "mklink /J `"$B\public\storage`" `"$outside`"" | Out-Null
@@ -169,6 +182,18 @@ try {
     $rows2 = @(Import-Csv "$backups\owner-orig2\owners.csv"); $rows2[0].OwnerSid = 'S-1-5-21-1-2-3-9999'; $rows2 | Export-Csv "$backups\owner-orig2\owners.csv" -NoTypeInformation -Encoding UTF8
     $mj2 = Get-Content "$backups\owner-orig2\manifest.json" -Raw | ConvertFrom-Json; $mj2.ownersSha256 = (Get-FileHash "$backups\owner-orig2\owners.csv" -Algorithm SHA256).Hash; $mj2 | ConvertTo-Json | Set-Content "$backups\owner-orig2\manifest.json" -Encoding UTF8
     Expect '9a an unrestorable owner (unknown SID) still fails closed even when elevated' (Throws { Restore-AclBackup "$backups\owner-orig2" $roots -Apply })
+
+    # 9c. the failure seen on the VPS: parent with a CREATOR OWNER template (as %TEMP% and many data folders have), owners changed, restore
+    $cp = "$base\CoParent2"; New-Item -ItemType Directory $cp | Out-Null; icacls.exe $cp /grant '*S-1-3-0:(OI)(CI)(IO)(F)' | Out-Null
+    $cr = "$cp\OwnerRoot"; New-Item -ItemType Directory "$cr\d" | Out-Null; Set-Content "$cr\a.txt" 'x'; Set-Content "$cr\d\b.txt" 'x'
+    $c0 = @{}; foreach ($p in (Get-TreeObjects $cr)) { $c0[$p] = Read-ObjectSecurity $p }
+    Expect '9c setup: DACLs contain an owner-dependent inherited ACE for the original owner' ($c0[$cr].Sddl -match [regex]::Escape($c0[$cr].OwnerSid))
+    [void](New-AclBackup $cr "$backups\co-orig" $roots @{})
+    foreach ($p in (Get-TreeObjects $cr)) { icacls.exe $p /setowner "*$USERS" | Out-Null }
+    $cres = Restore-AclBackup "$backups\co-orig" $roots -Apply
+    $cbad = @($c0.Keys | Where-Object { (Get-OwnerSid $_) -ne $c0[$_].OwnerSid -or (Read-ObjectSecurity $_).Sddl -ne $c0[$_].Sddl })
+    Expect '9c EVERY original owner and DACL (incl. owner-dependent inherited ACEs, flags, order) is restored exactly' ($cres.Applied -and $cbad.Count -eq 0 -and ($cres.Phases -join ',') -eq 'owners,dacl,verify')
+    Expect '9c the restored root carries NO ACE for the temporary owner (Users)' (-not ((Read-ObjectSecurity $cr).Sddl -match [regex]::Escape($USERS)))
 
     # 9b. native icacls restore with the PARENT as base
     $nt = "$base\NativeRoot"; New-Item -ItemType Directory "$nt\sub" | Out-Null; Set-Content "$nt\sub\f.txt" 'x'
