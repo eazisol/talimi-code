@@ -151,7 +151,7 @@ function New-AclBackup([string]$Root, [string]$Dir, [string[]]$Roots, [hashtable
   foreach ($p in $objects) {
     if (Test-IsLink $p) { $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = 'reparse'; Reparse = $true }); continue }
     $s = Read-ObjectSecurity $p
-    $lines.Add($p.Substring($parent.Length + 1)); $lines.Add($s.Sddl); $lines.Add('')
+    $lines.Add($p.Substring($parent.Length + 1)); $lines.Add($s.Sddl)
     $rows.Add([pscustomobject]@{ Path = $p; OwnerSid = $s.OwnerSid; Reparse = $false }); $n++
   }
   if ($n -ne $objects.Count - $links.Count) { throw 'Object count mismatch while writing the backup. Not continuing (fail closed).' }

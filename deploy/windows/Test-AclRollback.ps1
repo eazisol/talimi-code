@@ -3,10 +3,23 @@
   OFFLINE test of the link-safe ACL backup / modification / restore logic used by Setup-Server.ps1.
   Works only on a disposable folder it creates under %TEMP% (talimi-acltest-<guid>) and deletes afterwards. It models
   Laravel's public\storage link with a junction. Never touches C:\Talimi-*, IIS, services, accounts, CPA or any other path.
-  Needs no administrator rights, so checks that need Administrator are reported as SKIP, never as PASS.
+  Without elevation, the checks that need Administrator are reported as SKIP, never as PASS. When run as Administrator
+  (section 9) it ALSO tests, on disposable folders only: owner restoration to originals other than the current user
+  (SYSTEM, Administrators) and the native `icacls <PARENT> /restore` (an icacls-made file and Talimi's own acl.txt),
+  and any failure there is a hard FAIL. -RequireAdministrator turns "not elevated" itself into a FAIL (use it on the VPS).
+  -AttemptPrivileged runs section 9 even when not elevated, to show that privileged failures are reported clearly.
 #>
+[CmdletBinding()]
+param([switch]$RequireAdministrator, [switch]$AttemptPrivileged)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\AclTools.ps1"
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char]92)
+# Privileged operations are only ever allowed on the disposable folder this script created under %TEMP%.
+function Assert-Disposable([string]$p) {
+  $full = [IO.Path]::GetFullPath($p).TrimEnd([char]92)
+  if (-not ($full.StartsWith($tempRoot + [char]92, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $full -Leaf) -like 'talimi-acltest-*')) { throw "Refusing privileged test outside a disposable %TEMP%\talimi-acltest-* folder: $p" }
+}
 $base = Join-Path ([IO.Path]::GetTempPath()) ('talimi-acltest-' + [guid]::NewGuid().ToString('N'))
 $root = Join-Path $base 'Talimi-Test'           # plays C:\Talimi-Staging
 $B = "$root\source\backend"                     # plays backend
@@ -119,14 +132,78 @@ try {
   $mj | ConvertTo-Json | Set-Content "$backups\owners-changed\manifest.json" -Encoding UTF8
   Expect 'an original owner that differs from the current owner is detected and planned (dry run)' ((Restore-AclBackup "$backups\owners-changed" $roots).OwnerDiffs -eq 1)
   Expect 'owner restore that cannot be performed fails closed (no silent success)' (Throws { Restore-AclBackup "$backups\owners-changed" $roots -Apply })
-  Write-Host 'SKIP  owner WRITE success path (icacls /setowner to another principal) needs Administrator; only its fail-closed behaviour is tested here.' -ForegroundColor Yellow; $skipped++
-  Write-Host 'SKIP  native `icacls <PARENT> /restore` of acl.txt needs Administrator (it exits 1300 without it); the supported rollback is Restore-TalimiAcl.ps1.' -ForegroundColor Yellow; $skipped++
+  Write-Host "`n-- 8. syntax that needs no privilege: icacls /setowner accepts the *SID form --"
+  Set-Content "$base\ownme.txt" 'x'
+  Expect 'icacls /setowner *<SID> works (own SID; the form Restore-AclBackup uses)' ((Throws { Invoke-Icacls @("$base\ownme.txt", '/setowner', ('*' + $me)) $roots }) -eq $false -and (Get-OwnerSid "$base\ownme.txt") -eq $me)
+
+  Write-Host "`n-- 9. PRIVILEGED (Administrator): owner write + native icacls restore, disposable folders only --"
+  if (-not $isAdmin -and -not $AttemptPrivileged) {
+    if ($RequireAdministrator) { Expect 'Administrator elevation (required by -RequireAdministrator)' $false }
+    else {
+      Write-Host 'SKIP  owner WRITE restore (original owner other than the current user) needs Administrator. Run elevated, or pass -RequireAdministrator to make this a failure.' -ForegroundColor Yellow; $skipped++
+      Write-Host 'SKIP  native `icacls <PARENT> /restore` (own acl.txt and an icacls-made file) needs Administrator (exit 1300 without it). Run elevated.' -ForegroundColor Yellow; $skipped++
+    }
+  } else {
+    try {
+    $ErrorActionPreference = 'Continue'      # native icacls may write to stderr (e.g. the deliberately wrong restore base); results are checked via exit codes and state
+    Assert-Disposable $base
+    $privs = (whoami /priv) -join "`n"
+    if ($isAdmin) { Expect 'elevated token holds SeRestorePrivilege and SeTakeOwnershipPrivilege (needed by setowner/restore)' ($privs -match 'SeRestorePrivilege' -and $privs -match 'SeTakeOwnershipPrivilege') }
+    $SYSTEM = 'S-1-5-18'; $ADMINS = 'S-1-5-32-544'
+
+    # 9a. owner write: originals are deliberately NOT the current user (SYSTEM and Administrators)
+    $ow = "$base\OwnerRoot"; New-Item -ItemType Directory "$ow\d" | Out-Null; Set-Content "$ow\a.txt" 'x'; Set-Content "$ow\d\b.txt" 'x'
+    icacls.exe "$ow\a.txt" /setowner "*$SYSTEM" | Out-Null; icacls.exe "$ow\d" /setowner "*$ADMINS" | Out-Null
+    $o0 = @{}; foreach ($p in (Get-TreeObjects $ow)) { $o0[$p] = Read-ObjectSecurity $p }
+    Expect '9a setup: originals include SYSTEM and Administrators owners' ($o0["$ow\a.txt"].OwnerSid -eq $SYSTEM -and $o0["$ow\d"].OwnerSid -eq $ADMINS)
+    [void](New-AclBackup $ow "$backups\owner-orig" $roots @{})
+    foreach ($p in (Get-TreeObjects $ow)) { icacls.exe $p /setowner "*$USERS" | Out-Null }
+    icacls.exe "$ow\a.txt" /grant "*${EVERYONE}:W" | Out-Null                                                   # DACL change too
+    Expect '9a mutation changed owners to Users' (@(Get-TreeObjects $ow | Where-Object { (Get-OwnerSid $_) -ne $USERS }).Count -eq 0)
+    $dr = Restore-AclBackup "$backups\owner-orig" $roots
+    Expect '9a dry run plans the owner restore and changes nothing' ((-not $dr.Applied) -and $dr.OwnerDiffs -ge 3 -and (Get-OwnerSid "$ow\a.txt") -eq $USERS)
+    $rr = Restore-AclBackup "$backups\owner-orig" $roots -Apply
+    $bad = @($o0.Keys | Where-Object { (Get-OwnerSid $_) -ne $o0[$_].OwnerSid -or (Read-ObjectSecurity $_).Sddl -ne $o0[$_].Sddl })
+    Expect '9a every ORIGINAL owner (SYSTEM, Administrators, ...) and DACL is restored exactly' ($rr.Applied -and $bad.Count -eq 0)
+    $ow2 = "$base\OwnerRoot2"; New-Item -ItemType Directory $ow2 | Out-Null; Set-Content "$ow2\f.txt" 'x'; [void](New-AclBackup $ow2 "$backups\owner-orig2" $roots @{})
+    $rows2 = @(Import-Csv "$backups\owner-orig2\owners.csv"); $rows2[0].OwnerSid = 'S-1-5-21-1-2-3-9999'; $rows2 | Export-Csv "$backups\owner-orig2\owners.csv" -NoTypeInformation -Encoding UTF8
+    $mj2 = Get-Content "$backups\owner-orig2\manifest.json" -Raw | ConvertFrom-Json; $mj2.ownersSha256 = (Get-FileHash "$backups\owner-orig2\owners.csv" -Algorithm SHA256).Hash; $mj2 | ConvertTo-Json | Set-Content "$backups\owner-orig2\manifest.json" -Encoding UTF8
+    Expect '9a an unrestorable owner (unknown SID) still fails closed even when elevated' (Throws { Restore-AclBackup "$backups\owner-orig2" $roots -Apply })
+
+    # 9b. native icacls restore with the PARENT as base
+    $nt = "$base\NativeRoot"; New-Item -ItemType Directory "$nt\sub" | Out-Null; Set-Content "$nt\sub\f.txt" 'x'
+    $nat1 = Join-Path $base 'native-icacls.txt'; icacls.exe $nt /save $nat1 /T /C | Out-Null
+    $before1 = ConvertFrom-AclSave $nat1
+    icacls.exe $nt /inheritance:r | Out-Null; icacls.exe $nt /grant "*${USERS}:(OI)(CI)M" /T /C | Out-Null
+    $out = icacls.exe $nt /restore $nat1 2>&1 | Out-String                                                      # WRONG base (the folder itself)
+    $afterWrong = Join-Path $base 'after-wrong.txt'; icacls.exe $nt /save $afterWrong /T /C | Out-Null
+    Expect '9b the OLD documented command (restore with the folder itself as base) does not restore' (@((ConvertFrom-AclSave $afterWrong).Keys | Where-Object { (ConvertFrom-AclSave $afterWrong)[$_] -ne $before1[$_] }).Count -gt 0)
+    $out = icacls.exe $base /restore $nat1 2>&1 | Out-String
+    $okExit = ($LASTEXITCODE -eq 0 -and $out -match 'Successfully processed' -and $out -notmatch 'Failed processing [1-9]')
+    $afterRight = Join-Path $base 'after-right.txt'; icacls.exe $nt /save $afterRight /T /C | Out-Null; $a2 = ConvertFrom-AclSave $afterRight
+    Expect '9b native `icacls <PARENT> /restore` of an icacls-made file restores every DACL exactly' ($okExit -and @($before1.Keys | Where-Object { $a2[$_] -ne $before1[$_] }).Count -eq 0)
+    # our own acl.txt through the native command
+    [void](New-AclBackup $nt "$backups\native-own" $roots @{}); $own = ConvertFrom-AclSave "$backups\native-own\acl.txt"
+    icacls.exe $nt /inheritance:r | Out-Null; icacls.exe $nt /grant "*${EVERYONE}:(OI)(CI)R" /T /C | Out-Null
+    $out2 = icacls.exe $base /restore "$backups\native-own\acl.txt" 2>&1 | Out-String
+    $okExit2 = ($LASTEXITCODE -eq 0 -and $out2 -match 'Successfully processed' -and $out2 -notmatch 'Failed processing [1-9]')
+    $bad2 = @($own.Keys | Where-Object { (Read-ObjectSecurity (Join-Path $base $_)).Sddl -ne $own[$_] })
+    Expect '9b native `icacls <PARENT> /restore` of Talimi''s OWN acl.txt restores every DACL exactly' ($okExit2 -and $bad2.Count -eq 0)
+    Expect '9b Restore-AclBackup and the native command agree on the final state' ((Restore-AclBackup "$backups\native-own" $roots -Apply).Applied)
+    } catch { Expect ("privileged section aborted: " + ($_.Exception.Message -replace '\s+', ' ')) $false }     # never a silent pass: an error here is a FAIL
+    $ErrorActionPreference = 'Stop'
+  }
   @([pscustomobject]@{ Path = 'a'; OwnerSid = 'S-1-5-32-545'; Reparse = 'False' }, [pscustomobject]@{ Path = 'b'; OwnerSid = 'S-1-5-32-544'; Reparse = 'False' }, [pscustomobject]@{ Path = 'c'; OwnerSid = 'S-1-1-0'; Reparse = 'False' }) | Export-Csv "$backups\fake-owners.csv" -NoTypeInformation
   Expect 'risky-owner detection finds Users/Everyone-owned objects, not Administrators' ((Get-RiskyOwnerRows "$backups\fake-owners.csv" @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11')).Count -eq 2)
 }
 finally {
   foreach ($j in "$B\public\storage", "$root\extlink", "$root\toolslink") { Remove-Link $j }
-  if (Test-Path $base) { icacls.exe $base /reset /T /C 2>&1 | Out-Null; [IO.Directory]::Delete($base, $true) }
+  if (Test-Path $base) {
+    Assert-Disposable $base
+    $ErrorActionPreference = 'Continue'
+    if ($isAdmin) { icacls.exe $base /setowner '*S-1-5-32-544' /T /C 2>&1 | Out-Null }     # disposable tree only (links already removed): let cleanup succeed after owner tests
+    icacls.exe $base /reset /T /C 2>&1 | Out-Null; [IO.Directory]::Delete($base, $true)
+  }
 }
 Write-Host ("`nOffline ACL rollback test: {0}; skipped (need Administrator): {1}" -f $(if ($fail) { "$fail FAILED" } else { 'all executed checks passed' }), $skipped)
 exit $(if ($fail) { 1 } else { 0 })
