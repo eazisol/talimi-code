@@ -29,7 +29,7 @@ STOP if the exit code is not 0 (the log path is printed). Part B is informationa
 .\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle        # recycles ONLY Talimi-Staging
 ```
 STOP: preflight exit 3 (read the printed reason), a custom (non-IUSR) anonymous account, any other application on the pool.
-Rollback (also automatic when the health check fails): `.\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle`.
+Rollback (also automatic when the health check fails): `.\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle [-RunId <id>]` (restores the snapshot of that run, starts the Talimi pool, verifies health; exit 2 = CRITICAL, see SECURITY-GATE 12). Before any apply read SECURITY-GATE 12.5.
 Why first: removing IUSR/IIS_IUSRS from the tree would otherwise break PHP and static files.
 
 ## Step 2 — Talimi file ACLs
@@ -53,7 +53,7 @@ STOP if the preflight exits 3: it names the ACE that lets the pool modify code, 
 ```powershell
 .\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle      # manualGroupMembership=true; validates /up, /api/v1/plans, a safe static file, PHP identity
 ```
-STOP (automatic revert) on any health, static-file or PHP-identity failure. Manual rollback: `.\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle`.
+STOP (automatic revert) on any health, static-file or PHP-identity failure. Manual rollback: `.\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle [-RunId <id>]` (restores the snapshot of that run, starts the Talimi pool, verifies health; exit 2 = CRITICAL, see SECURITY-GATE 12). Before any apply read SECURITY-GATE 12.5.
 Then: `.\Audit-Isolation.ps1` and `node deploy\scripts\post-deploy-verify.mjs`.
 
 ## Step 5 — enable the pull deployer and do ONE manual staging deploy

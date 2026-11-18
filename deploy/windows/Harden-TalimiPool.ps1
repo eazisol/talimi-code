@@ -17,20 +17,24 @@
   identity, IUSR, Users or Everyone OWN those objects (an owner can rewrite the ACL). Only storage and bootstrap\cache
   may be writable. Required read/write rights must be present.
 
-  Apply: records current values -> sets manualGroupMembership=true and (if the site's anonymous identity is IUSR) the
-  anonymous identity to the pool identity (userName empty) -> IIS recycles the Talimi pool -> validation: /up, /api/v1/plans,
-  a static file, and php-cgi.exe must run as the pool identity (not IUSR). Any failure reverts automatically.
-  Rollback restores the recorded values (also available manually, see examples).
+  Apply (IisHardening.ps1): refuses unless the site is healthy now -> writes an immutable run record with an EXACT snapshot of the pool and of the
+  SITE's own applicationHost.config anonymousAuthentication location -> sets manualGroupMembership=true and (if the effective anonymous identity is
+  IUSR) the site's anonymous identity to the pool identity -> bounded wait/start of ONLY the Talimi pool -> bounded HTTP health (/up, /api/v1/plans,
+  static asset with exact content) + php-cgi.exe owner. On any failure: exact restore from THIS run's snapshot (no override -> `appcmd clear config`),
+  start the Talimi pool if needed, verify config identity and all health endpoints. If that does not give a healthy site: CRITICAL, exit code 2,
+  diagnostics file + exact recovery commands.
+  Exit codes: 0 ok | 1 refused or failed-but-restored-and-healthy | 2 CRITICAL (site not healthy) | 3 preflight failed (fail closed).
+  Rollback restores the snapshot of one run (-RunId, default: newest applied/failed run). The legacy pool-hardening-state.json is never used.
 
 .EXAMPLE
   .\Harden-TalimiPool.ps1                                  # preflight + dry run, changes nothing
   .\Harden-TalimiPool.ps1 -SelfTest                        # offline test of the permission model, needs no IIS
   .\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle   # STEP 1 (before Setup-Server.ps1 -Apply): only IUSR -> pool identity, validated, with rollback
   .\Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle        # administrator, after review and approval
-  .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle
-  # manual rollback:
+  .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle [-RunId <id>]
+  # manual recovery (see docs/release/SECURITY-GATE.md 'IIS recovery'): use the snapshot in $Admin\iis-backup\runs\run-<id>.json, NEVER blindly set IUSR:
   appcmd set apppool "Talimi-Staging" /processModel.manualGroupMembership:false
-  appcmd set config "Talimi-Staging" -section:system.webServer/security/authentication/anonymousAuthentication /userName:IUSR /commit:apphost
+  appcmd start apppool "Talimi-Staging"
 #>
 [CmdletBinding()]
 param(
@@ -40,6 +44,7 @@ param(
   [switch]$NoAutoRollback,
   [switch]$SelfTest,
   [switch]$AnonymousOnly,
+  [string]$RunId = '',
   [ValidateSet('Talimi-Staging')][string]$Pool = 'Talimi-Staging',
   [ValidateSet('Talimi-Staging')][string]$Site = 'Talimi-Staging',
   [string]$Root = 'C:\Talimi-Staging',
@@ -50,11 +55,11 @@ $ErrorActionPreference = 'Stop'
 if ($Root -ne 'C:\Talimi-Staging' -or $Admin -ne 'C:\Talimi-Admin') { throw 'Roots are fixed to C:\Talimi-Staging and C:\Talimi-Admin.' }
 $B = "$Root\source\backend"
 . "$PSScriptRoot\AclTools.ps1"      # Get-TreeObjects (lists a link, never enters it), Test-IsLink, Test-TreeLinks
+. "$PSScriptRoot\IisHardening.ps1"   # exact snapshots, bounded start/health, verified rollback, run records, diagnostics
 # The only reparse point allowed in the tree (Laravel storage:link). Its object must never be ACL-checked as code: reading a link path returns the TARGET's ACL (uploads, which the pool may write).
 $AllowedLinks = @{ "$B\public\storage" = "$B\storage\app\public" }
 function Get-CodeTargets([string]$Tree) { foreach ($p in (Get-TreeObjects $Tree)) { if (Test-IsLink $p) { continue }; if ((Get-Item -LiteralPath $p -Force).PSIsContainer) { $p } } }
-$stateDir = "$Admin\iis-backup"; $stateFile = "$stateDir\pool-hardening-state.json"
-$anonSection = 'system.webServer/security/authentication/anonymousAuthentication'
+$stateDir = "$Admin\iis-backup"
 
 # ======================= permission model (no external calls) =======================
 $SID_EVERYONE = 'S-1-1-0'; $SID_USERS = 'S-1-5-32-545'; $SID_AUTH = 'S-1-5-11'; $SID_IISUSRS = 'S-1-5-32-568'; $SID_IUSR = 'S-1-5-17'
@@ -165,32 +170,39 @@ if ($SelfTest) {
   exit $(if ($fail) { 1 } else { 0 })
 }
 
-# ======================= IIS helpers =======================
-$appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe'
+# ======================= IIS helpers (library: IisHardening.ps1) =======================
+# Snapshot, exact restore, bounded start, bounded health, run records and diagnostics live in IisHardening.ps1 (tested offline by Test-IisHardening.ps1).
+$appcmd = $script:AppCmdPath
 if (-not (Test-Path $appcmd)) { throw 'appcmd.exe not found. Run this on the IIS server (use -SelfTest to test the model offline).' }
-# NOTE: 'Ac' is a built-in alias of Add-Content and aliases win over functions, so the helper must have a unique name.
-function Invoke-TalimiAppCmd([string[]]$CmdArgs) {
-  $o = & $appcmd @CmdArgs 2>&1 | Out-String
-  if ($LASTEXITCODE -ne 0) { throw "appcmd $($CmdArgs -join ' ') failed: $o" }
-  $o.Trim()
-}
 function Get-PoolSetting([string]$attr) { try { Invoke-TalimiAppCmd @('list', 'apppool', $Pool, "/text:$attr") } catch { $null } }
 function Assert-Administrator { if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) { throw 'Run as Administrator.' } }
-function Get-AnonymousUser { $x = Invoke-TalimiAppCmd @('list', 'config', $Site, "-section:$anonSection"); if ($x -match 'userName="([^"]*)"') { $Matches[1] } else { '' } }
-function Set-AnonymousUser([string]$u) { Invoke-TalimiAppCmd @('set', 'config', $Site, "-section:$anonSection", "/userName:$u", '/commit:apphost') | Out-Null }
-function Restore-FromState {
-  if (-not (Test-Path $stateFile)) { throw "No state file at $stateFile. Manual rollback: see the .EXAMPLE section of this script." }
-  $st = Get-Content $stateFile -Raw | ConvertFrom-Json
-  Invoke-TalimiAppCmd @('set', 'apppool', $Pool, "/processModel.manualGroupMembership:$($st.manualGroupMembership)") | Out-Null
-  Write-Host "manualGroupMembership restored to $($st.manualGroupMembership)"
-  if ($st.anonymousChanged) { Set-AnonymousUser $st.anonymousUserName; Write-Host "Site '$Site' anonymous identity restored to '$($st.anonymousUserName)'" }
+function Exit-Outcome($r) {
+  # exit codes: 0 success | 1 refused / failed but the site is back and healthy | 2 CRITICAL: the site is not healthy, manual recovery needed
+  switch ($r.Outcome) {
+    'success'     { Write-Host "Validation OK (run $($r.RunId)). Now run Audit-Isolation.ps1 and deploy\scripts\post-deploy-verify.mjs." -ForegroundColor Green; exit 0 }
+    'rolled-back' { Write-Host "The change failed and was ROLLED BACK; configuration restored exactly and the site is healthy again (run $($r.RunId)). Reason: $($r.Error)" -ForegroundColor Yellow; Write-Host "Diagnostics: $($stateDir)\runs\run-$($r.RunId)-diagnostics.txt" -ForegroundColor Yellow; exit 1 }
+    'refused'     { Write-Host "REFUSED, nothing was changed: $($r.Error)" -ForegroundColor Yellow; exit 1 }
+    'failed-no-rollback' { Write-Host "The change FAILED and -NoAutoRollback was set (run $($r.RunId)): $($r.Error)  Roll back with: .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle -RunId $($r.RunId)" -ForegroundColor Red; exit 1 }
+    default       { Write-Host $r.Error -ForegroundColor Red; exit 2 }
+  }
 }
 
 Write-Host ($(if ($Rollback) { '*** ROLLBACK ***' } elseif ($Apply) { '*** APPLYING ***' } else { '*** DRY RUN / PREFLIGHT: read-only, nothing is changed ***' })) -ForegroundColor Yellow
 if ($Rollback) {
   Assert-Administrator
   if (-not $AcceptPoolRecycle) { throw 'Rollback recycles the Talimi pool. Re-run with -AcceptPoolRecycle.' }
-  Restore-FromState; exit 0
+  # restores the snapshot of ONE specific run (the newest unfinished/failed/validated one, or -RunId). The legacy pool-hardening-state.json is never used.
+  $rr = Select-RollbackRun $stateDir $RunId
+  Write-Host "Rolling back run $($rr.id) (status $($rr.status), started $($rr.startedAt))." -ForegroundColor Yellow
+  $rbAsset = Get-SafeStaticAsset "$B\public"
+  $rb = Invoke-IisRollback $rr.before $Pool $Site $ApiUrl $rbAsset $Root
+  $rb.Actions | ForEach-Object { Write-Host "  restored: $_" }
+  Write-Host ("  pool state: {0} (explicit starts: {1}); remaining config differences: {2}; health: {3}" -f $rb.PoolState, $rb.ExplicitStarts, $(if ($rb.ConfigDifferences.Count) { $rb.ConfigDifferences -join '; ' } else { 'none' }), $(if ($rb.Health) { Format-HealthResults $rb.Health.Results } else { 'not checked' }))
+  if ($rb.Ok) { $rr.status = 'rolled-back'; $rr.rollback = $rb; Save-IisRun $stateDir $rr; Write-Host 'Rollback verified: configuration identical to the snapshot, pool Started, all health endpoints OK.' -ForegroundColor Green; exit 0 }
+  $dg = ''; try { $dg = Get-IisDiagnostics $Pool 60 } catch { $dg = "diagnostics failed: $($_.Exception.Message)" }
+  $df = Join-Path (Join-Path $stateDir 'runs') "run-$($rr.id)-rollback-diagnostics.txt"; try { Set-Content -LiteralPath $df -Value $dg -Encoding ascii } catch { }
+  Write-Host "CRITICAL: rollback did not return a healthy site. Diagnostics: $df. Recovery: appcmd start apppool `"$Pool`"; then check /up, /api/v1/plans and the static asset." -ForegroundColor Red
+  exit 2
 }
 
 # ======================= PREFLIGHT (read-only) =======================
@@ -207,7 +219,9 @@ $foreign = @($apps | Where-Object { $_ -notlike "$Site/*" -and $_ -ne $Site })
 if ($foreign.Count) { throw "Refusing: other applications use pool '$Pool': $($foreign -join ', ')" }
 
 Write-Host "`n== 3. Identity that runs PHP and handles anonymous requests ==" -ForegroundColor Cyan
-$anonUser = Get-AnonymousUser
+$snap0 = Get-IisSnapshot $Pool $Site; $anonUser = $snap0.effectiveAnonUser
+Write-Host ("  Site-level override in applicationHost.config: {0}; pool state: {1}" -f $(if ($snap0.anonOverride) { 'present' } else { 'none (inherited)' }), $snap0.poolState)
+if ($anonUser -eq '?') { $failures.Add('Cannot read the effective anonymous identity of the site.') }
 Write-Host "  Site anonymous identity: '$anonUser'  (empty = the pool identity)"
 $anonNeedsChange = $false
 if ($anonUser -eq 'IUSR') { $anonNeedsChange = $true; Write-Host '  -> IUSR is a member of IIS_IUSRS. Apply will set the site anonymous identity to the pool identity (userName empty).' -ForegroundColor Yellow }
@@ -265,12 +279,30 @@ $asset = Get-SafeStaticAsset "$B\public"
 if ($asset) { Write-Host ("  will request /{0} and expect HTTP 200{1}" -f $asset.Name, $(if ($asset.Dedicated) { " with the exact content '$($asset.ExpectedContent)'" } else { ' (no dedicated health file yet; deploy one so the check verifies content)' })) -ForegroundColor Green }
 else { $failures.Add("No safe static asset in $B\public. Create the harmless health file: Set-Content -Path '$B\public\$STATIC_HEALTH_NAME' -Value '$STATIC_HEALTH_CONTENT' -Encoding ascii (or deploy the release that contains it). .htaccess, dot-files and config files are never used.") ; Write-Host '  none found (fail closed)' -ForegroundColor Red }
 
+Write-Host "`n== 5c. Access that dropping IIS_IUSRS would remove (read-only, differential: token today vs token after) ==" -ForegroundColor Cyan
+if ($AnonymousOnly) { Write-Host '  -AnonymousOnly: IIS_IUSRS stays in the worker token, nothing is lost.' -ForegroundColor Green }
+else {
+  # A pool whose worker token loses a right it needs (PHP temp/session/log/extension directories, the PHP binaries) can crash in a loop -> WAS Rapid-Fail Protection stops the pool -> HTTP 503.
+  $lossPaths = New-Object System.Collections.Generic.List[string]
+  foreach ($p in @($Root, "$Root\php83", "$Root\php83\php-cgi.exe", "$Root\php83\php.ini", "$Root\php83\ext", "$B\public", "$B\public\web.config", "$B\vendor", "$B\.env", "$B\storage", "$B\bootstrap\cache", "$B\storage\logs", "$B\storage\framework")) { $lossPaths.Add($p) }
+  $iniKeys = @(Get-PhpIniPaths "$Root\php83\php.ini")
+  foreach ($k in $iniKeys) { Write-Host ("  php.ini {0} = {1}" -f $k.Key, $k.Path); $lossPaths.Add($k.Path) }
+  foreach ($d in @("$env:windir\Temp", "$env:windir\TEMP", "$Root\tmp", "$Root\temp")) { if (Test-Path -LiteralPath $d) { $lossPaths.Add($d) } }
+  $loss = @(Get-AccessLoss $lossPaths.ToArray() $tokenCurrent $tokenAfter)
+  if ($loss.Count) {
+    $loss | ForEach-Object { Write-Host ("    would LOSE {0,-10} {1}" -f $_.Lost, $_.Path) -ForegroundColor Red }
+    $failures.Add("Dropping IIS_IUSRS from the worker token would remove access the Talimi pool needs on $($loss.Count) path(s) (see list above). Grant the pool identity (IIS APPPOOL\$Pool) the needed rights explicitly (Setup-Server.ps1), re-run the dry run, then apply. Use -AnonymousOnly meanwhile.")
+  } else { Write-Host '  No access would be lost on the checked paths.' -ForegroundColor Green }
+}
+
 Write-Host "`n== 6. Commands that -Apply would run (Talimi only) ==" -ForegroundColor Cyan
-Write-Host "  appcmd list apppool `"$Pool`" /config /xml        (export to $stateDir\apppool-before.xml)"
+Write-Host "  (read-only) snapshot of the pool and of the site's own applicationHost.config location -> $stateDir\runs\run-<id>.json"
 if ($anonNeedsChange) { Write-Host "  appcmd set config `"$Site`" -section:$anonSection /userName:`"`" /commit:apphost" }
 if (-not $AnonymousOnly) { Write-Host "  appcmd set apppool `"$Pool`" /processModel.manualGroupMembership:true" }
-Write-Host "  validate: GET $ApiUrl/up, /api/v1/plans, a safe static asset (never .htaccess); php-cgi.exe owner must be IIS APPPOOL\$Pool; automatic revert on any failure"
-Write-Host "  rollback: .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle"
+Write-Host "  start: bounded wait, then 'appcmd start apppool `"$Pool`"' (Talimi pool only, at most 2 explicit starts)"
+Write-Host "  validate (bounded retries): GET $ApiUrl/up, /api/v1/plans, a safe static asset (never .htaccess); php-cgi.exe owner must be IIS APPPOOL\$Pool"
+Write-Host "  on failure: exact restore from THIS run's snapshot, start the Talimi pool, verify config + health; exit 2 + diagnostics if still unhealthy"
+Write-Host "  rollback: .\Harden-TalimiPool.ps1 -Rollback -AcceptPoolRecycle [-RunId <id>]"
 if ($mgm -eq 'true' -and -not $anonNeedsChange) { Write-Host "`nAlready hardened (manualGroupMembership=true, anonymous identity is the pool)." -ForegroundColor Green }
 
 if ($failures.Count) {
@@ -286,48 +318,8 @@ Assert-Administrator
 if (-not $AcceptPoolRecycle) { throw 'This recycles the Talimi-Staging pool (brief restart of Talimi only). Re-run with -AcceptPoolRecycle.' }
 if ($AnonymousOnly -and -not $anonNeedsChange) { Write-Host 'Nothing to do: the site anonymous identity is already the pool identity.' -ForegroundColor Green; exit 0 }
 if (-not $AnonymousOnly -and $mgm -eq 'true' -and -not $anonNeedsChange) { exit 0 }
-New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
-Invoke-TalimiAppCmd @('list', 'apppool', $Pool, '/config', '/xml') | Set-Content "$stateDir\apppool-before.xml" -Encoding utf8
-Invoke-TalimiAppCmd @('list', 'config', $Site, "-section:$anonSection") | Set-Content "$stateDir\anonymous-before.txt" -Encoding utf8
-$state = [ordered]@{ at = (Get-Date -Format s); pool = $Pool; manualGroupMembership = $mgm; anonymousChanged = $anonNeedsChange; anonymousUserName = $anonUser }
-if (Test-Path $stateFile) {
-  $old = Get-Content $stateFile -Raw | ConvertFrom-Json
-  if ($old.anonymousChanged -and -not $anonNeedsChange) { $state = [ordered]@{ at = $old.at; pool = $Pool; manualGroupMembership = $old.manualGroupMembership; anonymousChanged = $true; anonymousUserName = $old.anonymousUserName } }   # keep the ORIGINAL values of an interrupted earlier run
-  else { Copy-Item $stateFile "$stateDir\pool-hardening-state.$(Get-Date -Format yyyyMMdd-HHmmss).json" }
-}
-$state | ConvertTo-Json | Set-Content $stateFile -Encoding ascii
-
-try {
-  if ($anonNeedsChange) { Set-AnonymousUser '' }
-  if (-not $AnonymousOnly) { Invoke-TalimiAppCmd @('set', 'apppool', $Pool, '/processModel.manualGroupMembership:true') | Out-Null }
-  Write-Host 'Applied. IIS recycles the Talimi pool; validating...' -ForegroundColor Yellow
-  Start-Sleep -Seconds 15
-  $ok = $false
-  foreach ($i in 1..6) {
-    try {
-      $r1 = Invoke-WebRequest "$ApiUrl/up" -UseBasicParsing -TimeoutSec 20
-      $r2 = Invoke-WebRequest "$ApiUrl/api/v1/plans" -UseBasicParsing -TimeoutSec 30
-      if ($r1.StatusCode -eq 200 -and $r2.StatusCode -eq 200) { $ok = $true; break }
-    } catch { Start-Sleep -Seconds 10 }
-  }
-  if (-not $ok) { throw 'Health check failed after the change (/up or /api/v1/plans).' }
-  # static files must still be served now that anonymous requests run as the pool identity (not IUSR).
-  # Only a safe, visible, allow-listed asset is requested (never .htaccess / dot-files / config); the dedicated health file must return its exact content.
-  $asset = Get-SafeStaticAsset "$B\public"
-  if (-not $asset) { throw 'No safe static asset in public (see preflight).' }
-  $r3 = Invoke-WebRequest "$ApiUrl/$($asset.Name)" -UseBasicParsing -TimeoutSec 20
-  if ($r3.StatusCode -ne 200) { throw "Static asset $($asset.Name) returned HTTP $($r3.StatusCode), expected 200." }
-  if ($asset.Dedicated) {
-    $body = if ($r3.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r3.Content) } else { [string]$r3.Content }
-    if ($body.Trim() -ne $asset.ExpectedContent) { throw "Static asset $($asset.Name) returned unexpected content." }
-  }
-  Write-Host "  static asset OK: $($asset.Name) (HTTP 200$(if ($asset.Dedicated) { ', exact content' }))"
-  $after = @(Get-CimInstance Win32_Process -Filter "Name='php-cgi.exe'" | Where-Object { $_.ExecutablePath -like "$Root\*" })
-  foreach ($p in $after) { $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner; if ("$($o.Domain)\$($o.User)" -notlike "IIS APPPOOL\$Pool") { throw "php-cgi.exe still runs as $($o.Domain)\$($o.User), not the pool identity." } }
-  if (-not $after.Count) { Write-Host 'Warning: no php-cgi.exe visible to confirm its owner; check manually.' -ForegroundColor Yellow }
-  Write-Host 'Validation OK. Now run Audit-Isolation.ps1 and deploy\scripts\post-deploy-verify.mjs.' -ForegroundColor Green
-} catch {
-  Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
-  if (-not $NoAutoRollback) { Write-Host 'Reverting to the recorded values...' -ForegroundColor Yellow; Restore-FromState } else { Write-Host 'Auto-rollback disabled: run -Rollback -AcceptPoolRecycle.' -ForegroundColor Yellow }
-  exit 1
-}
+# One immutable run record (snapshot taken at the start of THIS run), bounded pool start and bounded HTTP health, verified rollback, critical outcome with diagnostics.
+# The site must be healthy BEFORE the change, otherwise the run is refused and nothing is touched.
+$mode = $(if ($AnonymousOnly) { 'AnonymousOnly' } else { 'Full' })
+$result = Invoke-PoolHardening -Pool $Pool -Site $Site -Mode $mode -ApiUrl $ApiUrl -StateDir $stateDir -Asset $asset -Root $Root -NoAutoRollback:$NoAutoRollback
+Exit-Outcome $result

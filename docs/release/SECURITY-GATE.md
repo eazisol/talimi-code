@@ -492,3 +492,57 @@ Get-Content C:\Talimi-Admin\setup-state.json            # status must be "comple
 Do not delete, rename or edit `C:\Talimi-Admin\acl-backup\original`; it stays as evidence and `baseline.json` records why it is not used. Stop conditions: `Invoke-AdminValidation` exit ≠ 0; the plan says BLOCKED; the cross-check reports the tree differs from the failed attempt (review first); `SETUP INCOMPLETE` (read the reason, fix, re-run to resume).
 
 **Not verified:** `Setup-Server.ps1 -Apply` itself was not executed (it needs the real `C:\Talimi-*` tree and Administrator); its blocks (name computation, validated backup, baseline recovery, state machine) are tested; the elevated run on the real Windows Server 2025 must still pass. Verdict remains **NO-GO**.
+
+## 12. IIS pool hardening failure on the VPS: rollback defects fixed, pool-stop cause still open (2026-11-18)
+
+Status unchanged: **NO-GO**. This section supersedes the state-file / rollback descriptions in sections 8-10 (`pool-hardening-state.json` is no longer used). Nothing below was run on the VPS; no `-Apply`, no IIS restart, no change to CPA or Production. Results are offline (a simulator of appcmd + applicationHost.config, disposable folders under `%TEMP%`).
+
+### 12.1 What the VPS showed
+`Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle` -> API HTTP 503, `Talimi-Staging` pool **Stopped**; the rollback set `manualGroupMembership=false` but also set the anonymous identity to **IUSR**, and did not start the pool. Recovered by hand (pool started, site-level anonymous identity cleared to an empty user name). Verified state afterwards: pool Started, anonymous identity empty, `/up`, `/api/v1/plans`, `/talimi-health.txt` all HTTP 200.
+
+### 12.2 Root cause, split into PROVEN (from the code) and NOT PROVEN
+| # | Finding | Evidence |
+|---|---|---|
+| 1 | **Wrong IUSR on rollback (proven).** The old script re-used `pool-hardening-state.json` of an EARLIER, completed run. When a second run had nothing to change for the anonymous identity it kept `anonymousChanged=true, anonymousUserName=IUSR` from that earlier run; the rollback then wrote IUSR back although the site had been on the pool identity before the failing run. | old lines 289-298 / 181-187; scenario 3 of Test-IisHardening.ps1: a legacy state file containing IUSR is ignored |
+| 2 | **Effective vs site-scoped config (proven).** The old code read the MERGED anonymous identity (`appcmd list config`), so "inherited IUSR", "site override with empty user name" and "site override IUSR" looked alike and "no override" could never be restored. The new snapshot reads `<location path="Talimi-Staging">` in `applicationHost.config` and restores "no override" with `appcmd clear config ... /commit:apphost`, an override attribute by attribute. | IisHardening.ps1 `Get-IisSnapshot`, `Restore-IisSnapshot` |
+| 3 | **Rollback never started the pool or checked health (proven).** It set two values and exited 0. A pool stopped by WAS stayed stopped (HTTP 503). | old `Restore-FromState` |
+| 4 | **Health loop (proven).** Fixed 15 s sleep, 6 tries, any exception -> sleep; no pool-state awareness, no distinction between "starting", "Stopped" and "wrong content". | old lines 300-313 |
+| 5 | **Why WAS stopped the pool (NOT PROVEN).** With `manualGroupMembership=true` the worker token no longer contains `IIS_IUSRS`. A worker that cannot read/write a path it needed through that group (PHP temp/session/log/extension directories, binaries) crashes repeatedly; WAS **Rapid-Fail Protection** (5 crashes in 5 min by default) then stops the pool and HTTP answers 503. This is the most likely mechanism, but the System/Application/HTTPERR events from the VPS were not available, so it is a hypothesis. | needs `Collect-IisDiagnostics.ps1` output from the VPS |
+
+### 12.3 What changed (all in `deploy/windows`)
+* `IisHardening.ps1` (new library): exact snapshot/restore of pool + site apphost location, per-run immutable record `C:\Talimi-Admin\iis-backup\runs\run-<id>.json`, `Ensure-PoolStarted` (bounded wait, at most 2 explicit `start apppool Talimi-Staging`), `Test-TalimiHealth` (bounded retries of `/up`, `/api/v1/plans`, the safe static asset with exact content; stops early if the pool is seen Stopped), `Invoke-IisRollback` (restore -> compare snapshot to live -> start pool -> health), `Get-IisDiagnostics`, `Get-PhpIniPaths`, `Get-AccessLoss`.
+* `Harden-TalimiPool.ps1`: apply and rollback now use the library. The legacy shared state file is not read. **Refuses to change anything unless the site is healthy now.** New preflight 5c (differential): lists paths where the pool token would LOSE read/write once `IIS_IUSRS` is gone (PHP directories taken from `php.ini` plus Talimi paths); a loss fails the preflight (exit 3) for the full mode.
+* Exit codes: 0 ok | 1 refused, or failed but restored and healthy | 2 **CRITICAL** (site still unhealthy after rollback: message with pool state, remaining config differences, health, diagnostics file, exact recovery commands) | 3 preflight failed.
+* `Collect-IisDiagnostics.ps1` (new, read-only): pool settings, worker processes, WAS/W3SVC/FastCGI/Application Error events, HTTPERR tail.
+* Scope: every write names `Talimi-Staging` only (`Assert-TalimiScope`); nothing reads or touches CPA, bindings, other pools/sites, services.
+
+### 12.4 Tests (offline)
+`Test-IisHardening.ps1`: 42 PASS / 0 FAIL against the simulator, covering: stale-state rollback no longer writes IUSR; override present/absent/IUSR/empty restored exactly (incl. `clear config`); CPA pool + site byte-identical before and after; pool that stops at the recycle (transient: recovered by the bounded start; persistent: rolled back and restarted); health-check failure (bounded, rolled back); successful rollback verified (config identical, pool Started, all endpoints OK); rollback that cannot heal -> outcome `critical`, exit 2, diagnostics file; baseline-unhealthy run refused with no write; start/health retry counts bounded (waits counted, never slept). Also in `Invoke-AdminValidation.ps1` (A5b) and `security-regression.mjs` (72 checks).
+
+### 12.5 Safe VPS validation procedure (nothing here changes IIS until step 5, and step 5 needs separate approval)
+```powershell
+# Administrator PowerShell on the VPS, after updating the checkout to the pushed fix commit
+Set-Location "C:\Talimi-Staging\source\deploy\windows"
+.\Invoke-AdminValidation.ps1 -InstallPortableNode      # A5b must PASS; must exit 0
+.\Collect-IisDiagnostics.ps1 -SinceMinutes 1440 -OutFile C:\Talimi-Admin\iis-backup\diag-before.txt    # READ-ONLY: find the WAS event that stopped the pool (ids 5002/5009/5010/5011/5057/5059)
+.\Harden-TalimiPool.ps1                                 # DRY RUN: preflight incl. 5c. Anything listed under "would LOSE" must be fixed first
+.\Harden-TalimiPool.ps1 -AnonymousOnly                  # DRY RUN of the smaller step
+```
+5. (only after review of the diagnostics and the 5c list, and explicit approval): `.\Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle` first; the full mode only when 5c is clean. Expected on success: exit 0 and a `runs\run-<id>.json` with status `validated`. Expected on failure: exit 1 (restored, healthy) or exit 2 (CRITICAL: follow the printed recovery commands).
+Stop conditions: A5b FAIL; the diagnostics show a different cause than the access loss; preflight 5c lists paths; the run is refused because the site is unhealthy.
+
+### 12.6 IIS recovery (manual, Talimi pool only)
+```powershell
+$a = "$env:windir\System32\inetsrv\appcmd.exe"
+& $a list apppool "Talimi-Staging" /text:state
+& $a set apppool "Talimi-Staging" /processModel.manualGroupMembership:false     # only if the run record says it was false
+& $a start apppool "Talimi-Staging"
+# anonymous identity: read "before.anonOverride/anonAttributes" in C:\Talimi-Admin\iis-backup\runs\run-<id>.json
+#   anonOverride=false -> & $a clear config "Talimi-Staging" -section:system.webServer/security/authentication/anonymousAuthentication /commit:apphost
+#   anonOverride=true  -> set each recorded attribute: & $a set config "Talimi-Staging" -section:system.webServer/security/authentication/anonymousAuthentication /userName:<recorded> /commit:apphost
+# NEVER set IUSR unless the record says it was the explicit original value.
+```
+Then check `/up`, `/api/v1/plans`, `/talimi-health.txt` (all 200).
+
+### 12.7 Not verified
+Real `appcmd clear config ... /commit:apphost` and the empty `/userName:` syntax on Windows Server 2025, the actual WAS reason for the stop, and the whole flow on the VPS. Verdict remains **NO-GO**.
