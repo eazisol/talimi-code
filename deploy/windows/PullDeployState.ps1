@@ -97,3 +97,88 @@ function Test-StateFoldersWritable([string[]]$Dirs) {
   }
   , $bad
 }
+
+# ---- keeping tokens and signed download URLs out of logs and commit statuses ---------------------------------------------------
+# Applied to EVERY log line and every status description. Signed artifact URLs carry a short-lived credential in their query string.
+function Protect-LogText([string]$Text, [string[]]$Secrets = @()) {
+  $t = [string]$Text
+  foreach ($s in @($Secrets)) { if ($s -and $s.Length -ge 6) { $t = $t.Replace($s, '[token]') } }
+  $t = [regex]::Replace($t, 'https?://[^\s''"<>)\]]+', '[url]')
+  $t = [regex]::Replace($t, '(?i)\b(bearer|token|basic)\s+[A-Za-z0-9_\-\.=+/]{8,}', '$1 [token]')
+  $t = [regex]::Replace($t, '(gh[pousr]_|github_pat_)[A-Za-z0-9_]{6,}', '[token]')
+  $t = [regex]::Replace($t, '(?i)\b(sig|sv|se|sp|sr|st|spr|skoid|sktid|token|x-amz-signature|x-amz-credential|jwt)=[^&\s]+', '$1=[redacted]')
+  $t
+}
+
+# ---- artifact download (Windows PowerShell 5.1 safe) ---------------------------------------------------------------------------
+# WHY NOT Invoke-WebRequest -MaximumRedirection 0: on Windows PowerShell 5.1 a 302 then throws an InvalidOperationException whose
+# .Response is $null, so `$_.Exception.Response.Headers['Location']` is "Cannot index into a null array" (Staging Deploy #21) and the
+# redirect target is never read. HttpWebRequest with AllowAutoRedirect = $false returns the 3xx response normally, headers included.
+# These two functions throw messages that contain only the HTTP status or the network status - never a URL or a header value.
+# (Test seam: they are defined only when nothing named like them exists yet, so Test-PullDeploy.ps1 can stand in for the network.)
+function New-GetRequest([string]$Url, [hashtable]$Headers, [int]$TimeoutMs, [int]$ReadWriteMs) {
+  $req = [Net.HttpWebRequest]::Create($Url)
+  $req.Method = 'GET'; $req.AllowAutoRedirect = $false; $req.Timeout = $TimeoutMs; $req.ReadWriteTimeout = $ReadWriteMs
+  $req.UserAgent = 'talimi-pull-deployer'
+  foreach ($k in @($Headers.Keys)) {
+    if ($k -eq 'User-Agent') { $req.UserAgent = [string]$Headers[$k] }
+    elseif ($k -eq 'Accept') { $req.Accept = [string]$Headers[$k] }
+    else { $req.Headers[$k] = [string]$Headers[$k] }
+  }
+  $req
+}
+function Get-ResponseSafe([Net.HttpWebRequest]$Req, [string]$What) {
+  try { return [Net.HttpWebResponse]$Req.GetResponse() }
+  catch [Net.WebException] {
+    if ($_.Exception.Response) { return [Net.HttpWebResponse]$_.Exception.Response }      # 4xx / 5xx still carry a response
+    throw "$What failed: network error ($($_.Exception.Status))"                          # DNS, TLS, connect, timeout: no response at all
+  }
+  catch { throw "$What failed: $($_.Exception.GetType().Name)" }
+}
+if (-not (Test-Path function:Get-ArtifactRedirect)) {
+  # Asks the GitHub API for the artifact and returns the signed download URL (the Location of its 302). Sends the Authorization header
+  # to api.github.com only.
+  function Get-ArtifactRedirect([string]$Url, [hashtable]$Headers) {
+    $resp = Get-ResponseSafe (New-GetRequest $Url $Headers 60000 60000) 'artifact redirect request'
+    try {
+      $code = [int]$resp.StatusCode
+      if ($code -in 301, 302, 303, 307, 308) {
+        $loc = [string]$resp.Headers['Location']
+        if ([string]::IsNullOrWhiteSpace($loc)) { throw "artifact redirect (HTTP $code) carried no Location header" }
+        return $loc
+      }
+      throw "artifact redirect request returned HTTP $code (expected a redirect)"
+    } finally { $resp.Close() }
+  }
+}
+if (-not (Test-Path function:Save-SignedUrl)) {
+  # Downloads the signed URL to a file WITHOUT any Authorization header. At most 3 further redirects, never from https to another scheme.
+  function Save-SignedUrl([string]$Url, [string]$OutFile) {
+    $scheme = ([Uri]$Url).Scheme
+    try {
+      for ($hop = 0; $hop -le 3; $hop++) {
+        $resp = Get-ResponseSafe (New-GetRequest $Url @{} 60000 120000) 'artifact download'
+        try {
+          $code = [int]$resp.StatusCode
+          if ($code -in 301, 302, 303, 307, 308) {
+            $next = [string]$resp.Headers['Location']
+            if ([string]::IsNullOrWhiteSpace($next)) { throw "artifact download redirect (HTTP $code) carried no Location header" }
+            $u = New-Object Uri ([Uri]$Url), $next
+            if ($u.Scheme -ne $scheme) { throw 'artifact download redirect changes the URL scheme (refused)' }
+            $Url = $u.AbsoluteUri; continue
+          }
+          if ($code -ne 200) { throw "artifact download returned HTTP $code" }
+          $fs = [IO.File]::Create($OutFile)
+          try { $resp.GetResponseStream().CopyTo($fs) } finally { $fs.Dispose() }
+          return
+        } finally { $resp.Close() }
+      }
+      throw 'artifact download: too many redirects'
+    } catch {
+      Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue           # never leave a partial file behind
+      $m = $_.Exception.Message
+      if ($m -like 'artifact download*') { throw $m }
+      throw "artifact download failed: $($_.Exception.GetType().Name)"                   # e.g. connection reset while streaming
+    }
+  }
+}

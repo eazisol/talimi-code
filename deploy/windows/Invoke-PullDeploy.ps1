@@ -43,7 +43,7 @@ $ErrorActionPreference = 'Stop'
 $MaxTransientErrors = 5                                            # API / network / download errors tolerated per run before it is rejected
 $Releases = Join-Path $Root 'releases'
 $LogDir = Join-Path $Root 'deploy-logs'
-function Log([string]$m) { try { Add-Content (Join-Path $LogDir 'pull-deploy.log') ("[{0}] {1}" -f (Get-Date -Format s), $m) } catch { [Console]::Error.WriteLine($m) } }
+function Log([string]$m) { $m = Protect-LogText $m @($token); try { Add-Content (Join-Path $LogDir 'pull-deploy.log') ("[{0}] {1}" -f (Get-Date -Format s), $m) } catch { [Console]::Error.WriteLine($m) } }
 try { New-Item -ItemType Directory -Force -Path $Releases, $LogDir | Out-Null } catch { [Console]::Error.WriteLine("pull-deploy: cannot create $Releases / $LogDir : $($_.Exception.Message)"); exit 1 }
 $tokenFile = Join-Path $Admin 'secrets\github-deploy.token'
 $allowFile = Join-Path $Admin 'allowed-actors.txt'
@@ -68,6 +68,7 @@ catch {
 $seenFile = Join-Path $Releases 'seen-runs.txt'
 
 function Set-Status([string]$sha, [string]$state, [string]$desc) {
+  $desc = Protect-LogText $desc @($token)
   $body = @{ state = $state; context = 'talimi/staging-backend'; description = $desc.Substring(0, [math]::Min(140, $desc.Length)) } | ConvertTo-Json
   Invoke-RestMethod "$api/statuses/$sha" -Method Post -Headers $h -Body $body -ContentType 'application/json' | Out-Null
 }
@@ -107,8 +108,9 @@ function Invoke-Run($run) {
     Need ($arts.Count -eq 1) 'more than one backend-release artifact'
     $art = $arts[0]
     Need ($art.workflow_run.id -eq $run.id -and $art.workflow_run.head_sha -eq $sha) 'artifact is not bound to this run'
-    Need ($art.digest -match '^sha256:([0-9a-f]{64})$') 'GitHub did not report an artifact digest (refusing unverifiable artifact)'
-    $wantDigest = $Matches[1]
+    $dm = [regex]::Match([string]$art.digest, '^sha256:([0-9a-f]{64})$')            # explicit match object: no dependence on the automatic $Matches variable
+    Need $dm.Success 'GitHub did not report an artifact digest (refusing unverifiable artifact)'
+    $wantDigest = $dm.Groups[1].Value
 
     # 7a: the CI jobs and the migration gate of a deploy run. Still running / not reported yet = DEFER; finished without success = final.
     $isDeployRun = ($run.path -eq '.github/workflows/staging-deploy.yml')
@@ -121,11 +123,11 @@ function Invoke-Run($run) {
 
     # 6: download + digest
     $wrap = Join-Path $Releases "incoming-$runId.zip"
-    $loc = $null
-    try { Invoke-WebRequest "$api/actions/artifacts/$($art.id)/zip" -Headers $h -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop | Out-Null }
-    catch { $loc = $_.Exception.Response.Headers['Location'] }
-    if (-not ($loc -like 'https://*')) { throw 'artifact download redirect missing (GitHub may not have finalized the artifact yet)' }   # transient: retried, bounded
-    Invoke-WebRequest $loc -OutFile $wrap -UseBasicParsing                         # signed URL: no Authorization header is sent
+    # Network problems and HTTP errors throw sanitized, non-'provenance' messages (transient: retried, bounded). The signed URL is a
+    # short-lived credential: it is never logged or reported (Protect-LogText), and no Authorization header is sent to it.
+    $loc = Get-ArtifactRedirect "$api/actions/artifacts/$($art.id)/zip" $h
+    Need ($loc -like 'https://*') 'artifact download location is not an https URL (refusing)'
+    Save-SignedUrl $loc $wrap
     Need ((Get-FileHash $wrap -Algorithm SHA256).Hash.ToLower() -eq $wantDigest) 'artifact bytes do not match the digest GitHub reports'
 
     # unpack wrapper (zip-slip safe) -> meta.json + backend.zip

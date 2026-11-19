@@ -9,6 +9,24 @@ The poller wrote the run id to `releases\seen-runs.txt` as soon as it saw the ru
 `backend-release` yet, so the poller exited 0. Every later poll skipped the run for good, nothing was ever reported, and the workflow's
 "wait for the server" step timed out after 30 minutes.
 
+## Second defect: "Cannot index into a null array" (Staging Deploy #21)
+
+The artifact download used `Invoke-WebRequest ... -MaximumRedirection 0` and read the redirect from `$_.Exception.Response.Headers['Location']`.
+On **Windows PowerShell 5.1** (what the VPS runs) a 302 with `-MaximumRedirection 0` throws an `InvalidOperationException` whose `.Response` is
+`$null`, so the lookup indexed `$null`: "Cannot index into a null array". It was treated as transient, retried 5 times and then reported.
+(Reproduced on 5.1 against a loopback HTTP server; `Test-PullDeploy.ps1` keeps that reproduction as a test.)
+
+Now (`PullDeployState.ps1`):
+* `Get-ArtifactRedirect` uses `HttpWebRequest` with `AllowAutoRedirect = $false`, which returns the 3xx response normally, headers included.
+  It sends the `Authorization` header to `api.github.com` only. Non-redirect answers, 4xx/5xx, missing `Location` and network failures (DNS, TLS,
+  refused, timeout, dropped connection - no response at all) become clear errors such as `HTTP 404` or `network error (ConnectFailure)`.
+* `Save-SignedUrl` downloads the signed URL with **no** Authorization header, 60 s / 120 s timeouts, at most 3 redirects, never changing the
+  URL scheme, and deletes any partial file on failure. The poller still requires the signed URL to be `https://`.
+* The digest is extracted with `[regex]::Match` (no reliance on `$Matches`) and the downloaded bytes are still hashed against the digest GitHub reports,
+  then `backend.zip` against `meta.json`, plus every other gate.
+* `Protect-LogText` runs over every log line and every commit-status description: URLs (signed URLs and their `sig=` query strings), the token itself,
+  `Bearer ...` values and `ghp_` / `github_pat_` shaped strings are replaced. Error messages from the helpers carry only a status code or network status.
+
 ## Run lifecycle now
 
 | State | When | Written to `seen-runs.txt`? | Reported to GitHub (`talimi/staging-backend`) |

@@ -1,18 +1,24 @@
 ﻿<#
 .SYNOPSIS
   OFFLINE end-to-end tests for Invoke-PullDeploy.ps1 and PullDeployState.ps1. The REAL poller script runs against a mocked GitHub API
-  (Invoke-RestMethod / Invoke-WebRequest are replaced by functions in this file's scope) with a fake Deploy-Backend.ps1, in temp folders.
-  No network, no VPS, no C:\Talimi-*, no IIS, no MySQL, no CPA, no real deployment.
+  (Invoke-RestMethod, Get-ArtifactRedirect and Save-SignedUrl are replaced by functions in this file's scope) with a fake Deploy-Backend.ps1,
+  in temp folders. The real download helpers are tested against a real HTTP server on 127.0.0.1 (loopback only).
+  No internet, no VPS, no C:\Talimi-*, no IIS, no MySQL, no CPA, no real deployment.
+
+  Regression for "Staging Deploy #21" ("Cannot index into a null array" after 5 transient retries): on Windows PowerShell 5.1,
+  Invoke-WebRequest -MaximumRedirection 0 throws an InvalidOperationException with a $null .Response on a 302, so
+  $_.Exception.Response.Headers['Location'] indexed $null. The earlier mock of that call modelled a response that 5.1 never produces.
 
   Regression for "Staging Deploy #19": the run id was written to seen-runs.txt BEFORE the build job had uploaded the artifact, the poller
   then exited 0, and every later poll skipped the run for ever -> the workflow waited 30 minutes and failed.
 #>
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'PullDeployState.ps1')
+$RealGetRedirect = ${function:Get-ArtifactRedirect}; $RealSaveSigned = ${function:Save-SignedUrl}     # captured before the end-to-end mocks replace them
 $Poller = Join-Path $PSScriptRoot 'Invoke-PullDeploy.ps1'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -TypeDefinition 'public class TdResp { public System.Collections.Hashtable Headers = new System.Collections.Hashtable(); } public class TdEx : System.Exception { public TdResp Response = new TdResp(); public TdEx() : base("redirect") {} }'
-$fail = 0; $ran = 0; $MinChecks = 70
+$fail = 0; $ran = 0; $MinChecks = 100
 function Expect([string]$name, [scriptblock]$cond) {
   $script:ran++
   $ok = $false; $why = ''
@@ -49,13 +55,20 @@ function Invoke-RestMethod {
   if ($Uri -match '/compare/') { return @{ status = $global:Api.compare } }
   throw "unmocked GitHub call: $Uri"
 }
-function Invoke-WebRequest {
-  param([Parameter(Position = 0)][string]$Uri, $Headers, $OutFile, $MaximumRedirection, [switch]$UseBasicParsing)
+# The two network helpers are replaced for the end-to-end scenarios (their REAL implementations are tested against a real local HTTP
+# server in section 1b, using the copies captured right after the dot-source above).
+function Get-ArtifactRedirect([string]$Url, [hashtable]$Headers) {
   $global:Api.calls++
-  if ($OutFile) { $null = $Uri -match 'signed.example/(\d+)'; Copy-Item -LiteralPath $global:Api.zipFor[$Matches[1]] -Destination $OutFile -Force; return }
-  $e = New-Object TdEx
-  $null = $Uri -match 'artifacts/(\d+)/zip'; if (-not $global:Api.noRedirect) { $e.Response.Headers['Location'] = 'https://signed.example/' + (([int]$Matches[1]) - 9000) }
-  throw $e
+  if ($global:Api.noRedirect) { throw 'artifact redirect (HTTP 302) carried no Location header' }
+  if ($global:Api.redirectError) { throw $global:Api.redirectError }
+  $null = $Url -match 'artifacts/(\d+)/zip'
+  return ('https://signed.example/' + (([int]$Matches[1]) - 9000) + '?sig=SECRETSIG&sv=2021-06-08')
+}
+function Save-SignedUrl([string]$Url, [string]$OutFile) {
+  $global:Api.calls++
+  if ($global:Api.downloadError) { throw $global:Api.downloadError }
+  $null = $Url -match 'signed.example/(\d+)'
+  Copy-Item -LiteralPath $global:Api.zipFor[$Matches[1]] -Destination $OutFile -Force
 }
 
 # ------------------------------------------------------------------ sandbox ------------------------------------------------------
@@ -143,6 +156,100 @@ Expect 'lock kind: wrapped in an outer exception still classified' { (Get-LockFa
 Expect 'lock kind: unrelated error -> other' { (Get-LockFailureKind (New-Object InvalidOperationException 'x')) -eq 'other' }
 Expect 'state folders writable: existing folder -> none reported' { (Test-StateFoldersWritable @($u)).Count -eq 0 }
 Expect 'state folders writable: missing folder is reported with its path' { $b = Test-StateFoldersWritable @((Join-Path $u 'nope\deeper')); $b.Count -eq 1 -and $b[0] -like '*nope*' }
+
+# ========================================================= 1b. artifact download helpers against a REAL local HTTP server =======
+$port = 20000 + (Get-Random -Maximum 20000)
+$routes = [hashtable]::Synchronized(@{})
+$listener = New-Object Net.HttpListener; $listener.Prefixes.Add("http://127.0.0.1:$port/"); $listener.Start()
+$srvRs = [runspacefactory]::CreateRunspace(); $srvRs.Open(); $srvPs = [powershell]::Create(); $srvPs.Runspace = $srvRs
+[void]$srvPs.AddScript({
+  param($l, $routes)
+  while ($l.IsListening) {
+    try { $c = $l.GetContext() } catch { break }
+    try {
+      $r = $c.Response; $p = $c.Request.Url.AbsolutePath; $rt = $routes[$p]
+      $routes['_seen_' + $p] = @{ auth = [string]$c.Request.Headers['Authorization'] }
+      if (-not $rt) { $r.StatusCode = 404 }
+      elseif ($rt.abort) { $r.Abort(); continue }
+      else {
+        $r.StatusCode = $rt.code
+        if ($rt.location) { $r.AddHeader('Location', $rt.location) }
+        if ($rt.body) { $b = [Text.Encoding]::ASCII.GetBytes($rt.body); $r.ContentLength64 = $b.Length; $r.OutputStream.Write($b, 0, $b.Length) }
+      }
+      $r.Close()
+    } catch { }
+  }
+}).AddArgument($listener).AddArgument($routes)
+$null = $srvPs.BeginInvoke()
+$srv = "http://127.0.0.1:$port"; $apiHdr = @{ Authorization = 'Bearer ghp_FAKE_TOKEN_FOR_TESTS'; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'talimi-pull-deployer' }
+$routes['/redir'] = @{ code = 302; location = "$srv/file?sig=SECRETSIG&se=2026" }
+$routes['/file'] = @{ code = 200; body = 'zipbytes' }
+$routes['/ok200'] = @{ code = 200; body = 'x' }
+$routes['/gone'] = @{ code = 404 }
+$routes['/boom'] = @{ code = 500 }
+$routes['/forbidden'] = @{ code = 403 }
+$routes['/noloc'] = @{ code = 302 }
+$routes['/hop'] = @{ code = 302; location = '/file' }
+$routes['/loop'] = @{ code = 302; location = '/loop' }
+$routes['/downgrade'] = @{ code = 302; location = 'https://127.0.0.1:1/x?sig=SECRETSIG' }
+$routes['/abort'] = @{ abort = $true }
+function Err([scriptblock]$b) { try { & $b | Out-Null; '' } catch { $_.Exception.Message } }
+$out1 = Join-Path $u 'dl.zip'
+
+Expect 'REPRODUCTION of #21 on Windows PowerShell 5.1: Invoke-WebRequest -MaximumRedirection 0 throws with a NULL .Response, so the old Location lookup is "Cannot index into a null array"' {
+  if ($PSVersionTable.PSVersion.Major -ne 5) { return $true }          # the defect is specific to Windows PowerShell 5.1 (the VPS runs it)
+  try { Invoke-WebRequest "$srv/redir" -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop | Out-Null; $false }
+  catch {
+    $nullResp = ($null -eq $_.Exception.Response)
+    $msg = try { $null = $_.Exception.Response.Headers['Location']; 'no error' } catch { $_.Exception.Message }
+    $nullResp -and $msg -match 'null array'
+  }
+}
+Expect 'Get-ArtifactRedirect (real, loopback server): returns the Location of the 302' { (& $RealGetRedirect "$srv/redir" $apiHdr) -eq "$srv/file?sig=SECRETSIG&se=2026" }
+Expect 'Get-ArtifactRedirect sends the Authorization header to the API endpoint' { $routes['_seen_/redir'].auth -eq 'Bearer ghp_FAKE_TOKEN_FOR_TESTS' }
+Expect 'Get-ArtifactRedirect: a 200 instead of a redirect is an error that names only the status' { $m = Err { & $RealGetRedirect "$srv/ok200" $apiHdr }; $m -like '*returned HTTP 200*' }
+Expect 'Get-ArtifactRedirect: 404 -> "HTTP 404" (a 4xx response is read, not a null-array crash)' { (Err { & $RealGetRedirect "$srv/gone" $apiHdr }) -like '*HTTP 404*' }
+Expect 'Get-ArtifactRedirect: 403 and 500 are reported by status' { (Err { & $RealGetRedirect "$srv/forbidden" $apiHdr }) -like '*HTTP 403*' -and (Err { & $RealGetRedirect "$srv/boom" $apiHdr }) -like '*HTTP 500*' }
+Expect 'Get-ArtifactRedirect: 302 without a Location header -> clear error, never a null index' { $m = Err { & $RealGetRedirect "$srv/noloc" $apiHdr }; $m -like '*no Location header*' -and $m -notmatch 'null' }
+Expect 'Get-ArtifactRedirect: connection refused (no HTTP response at all) -> "network error", no URL in the message' { $m = Err { & $RealGetRedirect 'http://127.0.0.1:1/secret-path?sig=SECRETSIG' $apiHdr }; $m -like '*network error*' -and $m -notmatch '127\.0\.0\.1|secret-path|SECRETSIG|null array' }
+Expect 'Get-ArtifactRedirect: connection dropped by the server -> "network error"' { (Err { & $RealGetRedirect "$srv/abort" $apiHdr }) -like '*network error*' }
+Expect 'no helper error message contains the token' { (Err { & $RealGetRedirect "$srv/gone" $apiHdr }) -notmatch 'ghp_|Bearer' }
+Expect 'Save-SignedUrl (real): downloads the bytes' { & $RealSaveSigned "$srv/file?sig=SECRETSIG" $out1; (Get-Content $out1 -Raw) -eq 'zipbytes' }
+Expect 'Save-SignedUrl sends NO Authorization header to the signed URL' { $routes['_seen_/file'].auth -eq '' }
+Expect 'Save-SignedUrl follows a relative redirect (same scheme)' { Remove-Item $out1 -Force; & $RealSaveSigned "$srv/hop" $out1; (Get-Content $out1 -Raw) -eq 'zipbytes' }
+Expect 'Save-SignedUrl: 403 -> "HTTP 403" and no partial file' { $m = Err { & $RealSaveSigned "$srv/forbidden?sig=SECRETSIG" $out1 }; $m -like '*HTTP 403*' -and $m -notmatch 'SECRETSIG|127\.0\.0\.1' -and -not (Test-Path $out1) }
+Expect 'Save-SignedUrl: redirect loop is cut off' { (Err { & $RealSaveSigned "$srv/loop" $out1 }) -like '*too many redirects*' }
+Expect 'Save-SignedUrl: a redirect that changes the scheme is refused' { $m = Err { & $RealSaveSigned "$srv/downgrade" $out1 }; $m -like '*scheme*' -and $m -notmatch 'SECRETSIG' }
+Expect 'Save-SignedUrl: network failure -> "network error" without the URL, no file' { $m = Err { & $RealSaveSigned 'http://127.0.0.1:1/x?sig=SECRETSIG' $out1 }; $m -like '*network error*' -and $m -notmatch 'SECRETSIG|127\.0\.0\.1' -and -not (Test-Path $out1) }
+Expect 'Save-SignedUrl: connection dropped by the server -> clean error' { (Err { & $RealSaveSigned "$srv/abort" $out1 }) -like 'artifact download*' }
+
+# log / status hygiene
+Expect 'Protect-LogText removes signed URLs and their query strings' { $t = Protect-LogText 'failed https://pipelines.actions.githubusercontent.com/x/y.zip?sig=ABCDEF&se=2026 end'; $t -notmatch 'pipelines|ABCDEF|sig=' -and $t -match 'end' }
+Expect 'Protect-LogText removes the exact token and token-shaped strings and Bearer values' { $t = Protect-LogText 'a ghp_abcdefghijklmnop b github_pat_11ABCDEFG_xyz c Authorization: Bearer abcdefgh12345678 d SECRETTOKEN123' @('SECRETTOKEN123'); $t -notmatch 'ghp_abc|github_pat_11|abcdefgh12345678|SECRETTOKEN123' }
+Expect 'Protect-LogText removes bare sig= parameters' { (Protect-LogText 'x sig=AAAA&sv=2021') -notmatch 'AAAA|2021' }
+Expect 'Protect-LogText leaves ordinary messages readable' { (Protect-LogText 'provenance: actor not in allowed-actors.txt') -eq 'provenance: actor not in allowed-actors.txt' }
+Expect 'Protect-LogText tolerates empty input and null secrets' { (Protect-LogText '' @($null, '')) -eq '' }
+
+# end-to-end: a failing download never leaks the signed URL or the token into the log or the commit statuses
+$sb = New-Sandbox 'leak'
+$script:Api.runs = @(New-Run 44); Add-GoodJobs 44; Add-Artifact 44
+$global:Api.downloadError = 'Unable to connect: https://pipelines.actions.githubusercontent.com/abc/artifact.zip?sig=SECRETSIG&se=2026 Authorization: Bearer ghp_FAKE_TOKEN_FOR_TESTS'
+1..5 | ForEach-Object { Invoke-Poll $sb | Out-Null }
+$allText = ((Log-Text $sb) + "`n" + (($global:Api.statuses | ForEach-Object { $_.description }) -join "`n"))
+Expect 'download errors are retried, then given up and reported - WITHOUT the signed URL, host, signature or token anywhere in the log or statuses' { $allText -match 'gave up after 5' -and $allText -notmatch 'SECRETSIG|ghp_FAKE|pipelines\.actions|signed\.example' }
+$sb = New-Sandbox 'leak-ok'
+$script:Api.runs = @(New-Run 45); Add-GoodJobs 45; Add-Artifact 45
+Invoke-Poll $sb | Out-Null
+$allText = ((Log-Text $sb) + "`n" + (($global:Api.statuses | ForEach-Object { $_.description }) -join "`n"))
+Expect 'successful download: signed URL and token never appear in the log or statuses either' { (Deploys $sb) -eq 1 -and $allText -notmatch 'SECRETSIG|ghp_FAKE|signed\.example' }
+$sb = New-Sandbox 'http-404'
+$script:Api.runs = @(New-Run 46); Add-GoodJobs 46; Add-Artifact 46
+$global:Api.redirectError = 'artifact redirect request returned HTTP 404 (expected a redirect)'
+Invoke-Poll $sb | Out-Null
+Expect 'HTTP error on the redirect request -> logged with the status, run stays retryable' { (Seen $sb) -notcontains '46' -and (Log-Text $sb) -match 'transient error 1/5.*HTTP 404' }
+$global:Api.redirectError = $null; Invoke-Poll $sb | Out-Null
+Expect 'HTTP error clears -> deployed' { (Deploys $sb) -eq 1 }
+$global:Api.downloadError = $null
 
 # ========================================================= 2. the regression: artifact not ready ================================
 $sb = New-Sandbox 'late-artifact'
@@ -350,14 +457,20 @@ Expect 'the claim happens AFTER the artifact check, the job check, the digest ch
 Expect 'an empty artifact list defers instead of exiting' { $code -match 'if \(\$arts\.Count -eq 0\) \{ return \(Defer' -and $code -notmatch 'if \(-not \$arts\) \{ exit 0 \}' }
 Expect 'status reporting failures are logged, not swallowed' { $code -match 'function Report' -and $code -match "could not report" -and $code -notmatch 'try \{ Set-Status \$sha .failure. "\$tag \$msg" \} catch \{ \}' }
 Expect 'the lock failure is diagnosed (busy vs denied) instead of a silent exit 0' { $code -match 'Get-LockFailureKind' -and $code -notmatch 'catch \{ exit 0 \}' }
+Expect 'the poller no longer reads a redirect from $_.Exception.Response, no longer calls Invoke-WebRequest / Invoke-RestMethod for the artifact, and extracts the digest with [regex]::Match' { $code -notmatch 'Exception\.Response' -and $code -notmatch 'Invoke-WebRequest' -and $code -match '\[regex\]::Match\(\[string\]\$art\.digest' -and $code -match 'Get-ArtifactRedirect' -and $code -match 'Save-SignedUrl' }
+Expect 'digest verification is intact: the reported sha256 is required, the downloaded bytes are hashed against it, https is required for the signed URL' { $code -match "\^sha256:" -and $code -match 'artifact bytes do not match the digest GitHub reports' -and $code -match "\`$loc -like 'https://\*'" -and $code.IndexOf('Save-SignedUrl') -lt $code.IndexOf('do not match the digest') }
+Expect 'every log line and status description goes through Protect-LogText' { $code -match 'function Log\(\[string\]\$m\) \{ \$m = Protect-LogText' -and $code -match '\$desc = Protect-LogText' }
 Expect 'the poller still runs only the fixed admin-owned Deploy-Backend.ps1' { $code -match "Join-Path \`$Admin 'Deploy-Backend\.ps1'" }
 
+try { $listener.Stop(); $srvPs.Dispose(); $srvRs.Dispose() } catch { }
 Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host "Test-PullDeploy: $($ran - $fail) passed, $fail failed ($ran checks)"
 if ($ran -lt $MinChecks) { Write-Host "FAIL  only $ran checks ran (expected at least $MinChecks): the suite did not execute fully" -ForegroundColor Red; exit 1 }
 if ($fail -gt 0) { exit 1 }
 exit 0
+
+
 
 
 
