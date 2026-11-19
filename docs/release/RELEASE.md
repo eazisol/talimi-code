@@ -23,7 +23,7 @@ push/merge to `staging`
 | Workflow | Trigger |
 |---|---|
 | `checks.yml` | pull requests to staging/main; reused by deploy |
-| `staging-deploy.yml` | push to `staging`; manual "Run workflow" (redeploy / recovery) |
+| `staging-deploy.yml` | **manual only** ("Run workflow"); automatic push trigger disabled 2026-11-19 until the release is reviewed and approved |
 | `staging-rollback.yml` | manual only |
 | `full-regression.yml` | weekly + manual |
 | `production-deploy.yml` | manual; **fails closed, not active** |

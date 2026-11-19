@@ -37,7 +37,7 @@ check("the security regression is a mandatory step of the PR/deploy checks (chec
 check("the staging deploy cannot proceed without the checks workflow (CI jobs) succeeding", /uses:\s*\.\/\.github\/workflows\/checks\.yml/.test(wf["staging-deploy.yml"]) && /needs:\s*\[?[^\n]*checks/.test(wf["staging-deploy.yml"]));
 check("checks.yml (pull requests) uses no secrets", !/secrets\./.test(wf["checks.yml"]));
 check("full-regression.yml uses no deployment secrets", !/VERCEL_|secrets\./.test(wf["full-regression.yml"]));
-check("staging-deploy.yml triggers only on push to staging and manual dispatch", /push:\s*\n\s+branches:\s*\[staging\]/.test(wf["staging-deploy.yml"]) && !/pull_request|schedule:/.test(wf["staging-deploy.yml"]));
+check("staging-deploy.yml is MANUAL only (workflow_dispatch): no push, pull_request or schedule trigger until the release is reviewed and approved", /\non:\n\s+workflow_dispatch:/.test(wf["staging-deploy.yml"]) && !/\n\s+push:|pull_request|schedule:/.test(wf["staging-deploy.yml"].split("\njobs:")[0]));
 check("staging-rollback.yml is manual only", /workflow_dispatch:/.test(wf["staging-rollback.yml"]) && !/\n\s+push:|pull_request|schedule:/.test(wf["staging-rollback.yml"]));
 
 const dep = wf["_deploy-staging.yml"];

@@ -3,8 +3,6 @@ name: Staging Deploy
 # Every push/merge to `staging` runs: resolve SHA -> checks -> destructive-migration gate -> deploy (backend, then
 # frontend) -> live verification -> release record. workflow_dispatch = authorized manual redeploy/recovery.
 on:
-  push:
-    branches: [staging]
   workflow_dispatch:
     inputs:
       sha:
