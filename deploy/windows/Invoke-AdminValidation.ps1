@@ -92,6 +92,9 @@ Record 'A5b' 'Test-IisHardening.ps1 (site-scoped apphost snapshot/restore, bound
 # A5c CPA isolation: plan, apply, verification, rollback and critical outcome on DISPOSABLE folders (no real CPA path is touched)
 $r = Invoke-Child 'Test-CpaIsolation.ps1'
 Record 'A5c' 'Test-CpaIsolation.ps1 (CPA least-privilege isolation: preflight, link refusal, apply, verification, exact rollback, critical outcome; disposable folders)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ')
+# A5d Staging database restore drill: mock MySQL server, allowlisted SQL, approval gates, failure handling (no MySQL, no real database)
+$r = Invoke-Child 'Test-RestoreDrill.ps1'
+Record 'A5d' 'Test-RestoreDrill.ps1 (restore-drill allowlist, backup verification, approval gates, cleanup, failure handling; mock MySQL, no real database)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
 # A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 $nodeExe = $null; $nodeSource = ''

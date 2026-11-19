@@ -154,6 +154,11 @@ check("pull deployer runs only the fixed admin-owned Deploy-Backend.ps1", /Join-
 // ---------------------------------------------------------------- secrets and records
 console.log("\n== Secrets and security records ==");
 const tracked = [...workflows.map((f) => `${wfDir}/${f}`), ...ps1.map((f) => `${winDir}/${f}`), ...fs.readdirSync(path.join(root, "deploy/scripts")).map((f) => `deploy/scripts/${f}`), "docs/release/RELEASE.md", "docs/release/SERVER-SECURITY.md", "docs/release/SECURITY-GATE.md"];
+const drillLib = read(winDir + "/RestoreDrill.ps1"), drillRun = read(winDir + "/Invoke-RestoreDrill.ps1");
+check("restore drill: plan-only by default; creating/dropping the temporary database needs -Execute, -ApprovalRef and -ApproveCreateDropTempDatabase", /Execute needs -ApprovalRef/.test(drillLib) && /Execute needs -ApproveCreateDropTempDatabase/.test(drillLib) && /\[switch\]\$Execute/.test(drillRun));
+check("restore drill: every SQL statement goes through the allowlist, only unique talimi_drill_* databases can be created/dropped/restored into, and the live database is never written", /Assert-SafeStatement \$Sql/.test(drillLib) && /talimi_drill_\[0-9\]\{8\}/.test(drillLib) && /Assert-DrillDatabaseName \$Database/.test(drillLib) && !/--databases/.test(drillLib));
+check("restore drill: credentials only in a temporary --defaults-extra-file (never --password), output masked, backup file never deleted, CPA/SQL Server never referenced", /defaults-extra-file/.test(drillLib) && !/--password|\s-p\$/.test(drillLib) && /Mask-Drill/.test(drillLib) && !/Remove-Item[^\r\n]*\$(dumpFile|BackupFile)/.test(drillLib) && !/sqlcmd|sqlserver/i.test(drillLib + drillRun));
+check("the admin validation runs Test-RestoreDrill.ps1 (A5d)", /Test-RestoreDrill\.ps1/.test(read(winDir + "/Invoke-AdminValidation.ps1")));
 const secretRe = /(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,}|vcp_[A-Za-z0-9]{20,})/;
 const leaks = tracked.filter((f) => secretRe.test(fs.readFileSync(path.join(root, f), "utf8")) && !f.endsWith("security-regression.mjs") && !f.endsWith("checks.yml"));
 check("no token, key or password material in workflows, scripts or release docs", leaks.length === 0, leaks.join(", "));
