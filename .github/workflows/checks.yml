@@ -132,6 +132,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ inputs.sha || github.sha }}
+      - name: Migration lint regression test (flags destructive up(), ignores rollback-only down())
+        run: bash deploy/scripts/test-lint-migrations.sh
       - name: Migration safety lint
         id: lint
         env:
