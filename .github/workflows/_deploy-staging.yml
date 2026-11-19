@@ -11,6 +11,8 @@ on:
       mode: { type: string, required: true } # deploy | rollback
       components: { type: string, default: both } # both | backend | frontend
       migration_files: { type: string, default: "" }
+      baseline_sha: { type: string, default: "" }
+      baseline_source: { type: string, default: "" }
     # Explicit secrets only (no "secrets: inherit"): the reusable workflow can read nothing else from the repository.
     secrets:
       VERCEL_TOKEN: { required: true }
@@ -82,10 +84,13 @@ jobs:
         env:
           SHA: ${{ inputs.sha }}
           MODE: ${{ inputs.mode == 'rollback' && 'rollback' || 'deploy' }}
+          MIGRATION_FILES: ${{ inputs.migration_files }}
+          BASELINE_SHA: ${{ inputs.baseline_sha }}
+          BASELINE_SOURCE: ${{ inputs.baseline_source }}
         run: |
           zip -qr ../backend.zip . -x ".env" ".env.*" "storage/*" "bootstrap/cache/*" "tests/*" "node_modules/*" ".git/*" "public/web.config" "public/version.json" "database/*.sqlite"
           cd ..
-          jq -nc --arg sha "$SHA" --arg sha256 "$(sha256sum backend.zip | cut -d' ' -f1)" --arg mode "$MODE"             --arg run "$GITHUB_RUN_ID" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg wf "$GITHUB_WORKFLOW_REF"             '{sha:$sha,sha256:$sha256,mode:$mode,run:$run,actor:$actor,workflow_ref:$wf}' > meta.json
+          jq -nc --arg sha "$SHA" --arg sha256 "$(sha256sum backend.zip | cut -d' ' -f1)" --arg mode "$MODE"             --arg run "$GITHUB_RUN_ID" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg wf "$GITHUB_WORKFLOW_REF"             --arg mig "$MIGRATION_FILES" --arg base "$BASELINE_SHA" --arg src "$BASELINE_SOURCE" '{sha:$sha,sha256:$sha256,mode:$mode,run:$run,actor:$actor,workflow_ref:$wf,baseline_sha:$base,baseline_source:$src,migrations:($mig|split("\n")|map(select(length>0)|split("/")|last|sub("[.]php$";"")))}' > meta.json
           cat meta.json
       - name: Upload run artifact (the server downloads THIS, bound to this run id; not an editable release asset)
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

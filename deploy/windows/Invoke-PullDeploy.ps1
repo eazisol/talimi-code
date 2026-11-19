@@ -33,6 +33,7 @@ param(
   [string]$Repo  = 'eazisol/talimi-code'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'MigrationGate.ps1')                    # baseline + approved-migration assertions (pure functions)
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Releases = Join-Path $Root 'releases'
 $LogDir = Join-Path $Root 'deploy-logs'
@@ -120,6 +121,13 @@ try {
       Need (@($ci | Where-Object { $_.conclusion -ne 'success' }).Count -eq 0) 'a CI check job did not succeed'
       $gate = @($jobs | Where-Object { $_.name -like 'Migration approval gate*' })
       Need ($gate.Count -eq 1 -and $gate[0].conclusion -eq 'success') 'migration approval gate did not succeed'
+      # trustworthy baseline + the migration list the gate reviewed (fail closed on artifacts built without them)
+      Need ($meta.PSObject.Properties['baseline_sha'] -and $meta.PSObject.Properties['baseline_source'] -and $meta.PSObject.Properties['migrations']) 'meta.json lacks the verified migration baseline (artifact built without the baseline gate)'
+      try { Assert-DeploymentBaseline ([string]$meta.baseline_source) ([string]$meta.baseline_sha) (Test-Path (Join-Path $Releases 'current.json')) } catch { Need $false $_.Exception.Message }
+      $approvedNames = @($meta.migrations | Where-Object { $_ })
+      foreach ($n in $approvedNames) { Need ([string]$n -cmatch '^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[A-Za-z0-9_]+$') "invalid migration name in meta.json: $n" }
+      $approvedFile = Join-Path $tmp 'approved-migrations.txt'
+      [IO.File]::WriteAllLines($approvedFile, [string[]]$approvedNames)            # an empty list is a valid, explicit "no migrations approved"
     } else {
       Need ($run.path -eq '.github/workflows/staging-rollback.yml') 'rollback artifact from a non-rollback workflow'
       $sha7 = $sha.Substring(0, 7)
@@ -133,7 +141,7 @@ try {
 
     Set-Status $sha 'pending' "$tag deploying"
     $a2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Admin 'Deploy-Backend.ps1'), '-Sha', $sha, '-ReleaseZip', $zip)
-    if ($meta.mode -eq 'rollback') { $a2 += '-SkipMigrations' }
+    if ($meta.mode -eq 'rollback') { $a2 += '-SkipMigrations' } else { $a2 += @('-ApprovedMigrationsFile', $approvedFile) }
     $out = & powershell.exe @a2 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $line = ($out | Where-Object { $_ -like 'DEPLOY_RESULT=*' } | Select-Object -Last 1)

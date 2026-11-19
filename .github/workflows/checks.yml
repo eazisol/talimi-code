@@ -14,6 +14,14 @@ on:
         description: Commit SHA to validate (defaults to the triggering commit)
         type: string
         default: ""
+      baseline_mode:
+        description: "diff = push / pull request validation (compare with the previous push). verified = staging deploy: compare with the last VERIFIED release and fail closed when there is none."
+        type: string
+        default: diff
+      bootstrap_baseline_sha:
+        description: "First release only: operator-attested baseline commit (see docs/release/FIRST-RELEASE-BOOTSTRAP.md)"
+        type: string
+        default: ""
     outputs:
       migrations_changed:
         description: "true when backend/database/migrations changed vs. the previous commit"
@@ -21,6 +29,12 @@ on:
       migration_files:
         description: Newline separated list of added/changed migration files
         value: ${{ jobs.migrations.outputs.files }}
+      baseline_sha:
+        description: "Commit that migration detection compared against (verified deployed release or first-release attestation); empty for push/PR validation"
+        value: ${{ jobs.migrations.outputs.baseline_sha }}
+      baseline_source:
+        description: "verified-tag:<tag> | bootstrap-attested | empty"
+        value: ${{ jobs.migrations.outputs.baseline_source }}
       destructive_migrations:
         description: "true when a changed migration contains drop/truncate/delete operations"
         value: ${{ jobs.migrations.outputs.destructive }}
@@ -124,22 +138,34 @@ jobs:
       changed: ${{ steps.detect.outputs.changed }}
       files: ${{ steps.detect.outputs.files }}
       destructive: ${{ steps.lint.outputs.destructive }}
+      baseline_sha: ${{ steps.baseline.outputs.base_sha }}
+      baseline_source: ${{ steps.baseline.outputs.baseline_source }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Baseline regression tests (verified-release baseline, first-release bootstrap, fail-closed detection)
+        run: bash deploy/scripts/test-baseline.sh
+      - id: baseline
+        name: Resolve the trusted deployment baseline (staging deploys only; fails closed)
+        if: inputs.baseline_mode == 'verified'
+        env:
+          HEAD_SHA: ${{ inputs.sha || github.sha }}
+          BOOTSTRAP_BASELINE_SHA: ${{ inputs.bootstrap_baseline_sha }}
+        run: bash deploy/scripts/resolve-baseline.sh
       - id: detect
         run: bash deploy/scripts/detect-migrations.sh
         env:
-          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
+          REQUIRE_BASE: ${{ inputs.baseline_mode == 'verified' && '1' || '' }}
+          BASE_SHA: ${{ steps.baseline.outputs.base_sha || github.event.before || github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ inputs.sha || github.sha }}
       - name: Migration lint regression test (flags destructive up(), ignores rollback-only down())
         run: bash deploy/scripts/test-lint-migrations.sh
       - name: Migration safety lint
         id: lint
         env:
-          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha || '' }}
+          BASE_SHA: ${{ steps.baseline.outputs.base_sha || github.event.before || github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ inputs.sha || github.sha }}
         run: bash deploy/scripts/lint-migrations.sh

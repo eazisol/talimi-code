@@ -13,6 +13,18 @@ on:
         description: "I approve migrations that drop/truncate/delete data (a verified DB backup is taken first)"
         type: boolean
         default: false
+      plan_only:
+        description: "Plan only: run checks, resolve the baseline and list the migrations that would run. Deploys NOTHING. Do this first."
+        type: boolean
+        default: false
+      approved_migration_count:
+        description: "Review gate: when migrations are pending, type the number the plan run listed (the deploy is refused unless it matches)."
+        required: false
+        default: ""
+      bootstrap_baseline_sha:
+        description: "FIRST RELEASE ONLY: baseline commit derived from the staging database (docs/release/FIRST-RELEASE-BOOTSTRAP.md). Ignored once a verified release exists."
+        required: false
+        default: ""
 
 # One staging deployment at a time, shared with rollback. Newer pushes queue behind the running one.
 concurrency:
@@ -51,6 +63,8 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       sha: ${{ needs.prepare.outputs.sha }}
+      baseline_mode: verified
+      bootstrap_baseline_sha: ${{ inputs.bootstrap_baseline_sha }}
 
   gate:
     name: Migration approval gate
@@ -61,7 +75,32 @@ jobs:
         env:
           DESTRUCTIVE: ${{ needs.checks.outputs.destructive_migrations }}
           APPROVED: ${{ inputs.approve_destructive_migrations }}
+          PLAN_ONLY: ${{ inputs.plan_only }}
+          FILES: ${{ needs.checks.outputs.migration_files }}
+          BASELINE_SHA: ${{ needs.checks.outputs.baseline_sha }}
+          BASELINE_SOURCE: ${{ needs.checks.outputs.baseline_source }}
+          APPROVED_COUNT: ${{ inputs.approved_migration_count }}
+          TARGET_SHA: ${{ needs.prepare.outputs.sha }}
         run: |
+          count=0; [ -n "$FILES" ] && count="$(printf '%s\n' "$FILES" | grep -c .)"
+          [ -n "$BASELINE_SHA" ] && [ -n "$BASELINE_SOURCE" ] || { echo "::error::No trusted deployment baseline was resolved. Failing closed."; exit 1; }
+          {
+            echo "## Migration review"
+            echo "| Item | Value |"; echo "|---|---|"
+            echo "| Deploying | ${TARGET_SHA:0:7} |"
+            echo "| Baseline | ${BASELINE_SHA:0:7} (${BASELINE_SOURCE}) |"
+            echo "| Migrations since the baseline | **$count** |"
+            echo "| Destructive operations found | ${DESTRUCTIVE:-false} |"
+            if [ "$count" -gt 0 ]; then echo; echo "Migrations that will run (review each file):"; printf '%s\n' "$FILES" | sed 's#^#- #'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PLAN_ONLY" = "true" ]; then
+            echo "Plan only: $count migration(s) since ${BASELINE_SHA:0:7}. Nothing is deployed. To deploy, re-run with plan_only=false and approved_migration_count=$count."
+            exit 0
+          fi
+          if [ "$count" -gt 0 ] && [ "$APPROVED_COUNT" != "$count" ]; then
+            echo "::error::$count migration(s) are pending since ${BASELINE_SHA:0:7}. Review them (run with plan_only=true), then re-run with approved_migration_count=$count."
+            exit 1
+          fi
           if [ "$DESTRUCTIVE" = "true" ] && [ "$APPROVED" != "true" ]; then
             echo "::error::A changed migration drops/truncates/deletes data. Re-run via 'Run workflow' with approve_destructive_migrations=true after review."
             exit 1
@@ -70,12 +109,15 @@ jobs:
   deploy:
     name: Deploy
     needs: [prepare, checks, gate]
+    if: ${{ !inputs.plan_only }}
     uses: ./.github/workflows/_deploy-staging.yml
     with:
       sha: ${{ needs.prepare.outputs.sha }}
       run_migrations: true
       mode: deploy
       migration_files: ${{ needs.checks.outputs.migration_files }}
+      baseline_sha: ${{ needs.checks.outputs.baseline_sha }}
+      baseline_source: ${{ needs.checks.outputs.baseline_source }}
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

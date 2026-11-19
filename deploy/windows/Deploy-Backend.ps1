@@ -23,11 +23,14 @@ param(
   [string]$Root      = 'C:\Talimi-Staging',
   [string]$AppPool   = 'Talimi-Staging',                 # hard guard: no other pool is ever touched
   [string]$ApiUrl    = 'https://api-staging.talimi.co',
-  [string]$MysqlDump = ''
+  [string]$MysqlDump = '',
+  [string]$ApprovedMigrationsFile = ''                   # names the workflow's migration review approved (written by Invoke-PullDeploy from meta.json)
 )
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'RestoreDrill.ps1')           # Test-BackupFile (backup verification)
+. (Join-Path $PSScriptRoot 'MigrationGate.ps1')          # pending-vs-approved gate, baseline and backup assertions
 if ($AppPool -ne 'Talimi-Staging') { throw "Refusing: only the 'Talimi-Staging' app pool may be recycled (got '$AppPool')." }
 if ($Root -ne 'C:\Talimi-Staging') { throw "Refusing: Root must be C:\Talimi-Staging (got '$Root')." }
 
@@ -204,6 +207,13 @@ try {
   $pending = @($status | Where-Object { $_ -match '\bPending\b' })
   Say "Pending migrations: $($pending.Count)"
   if ($pending.Count -gt 0 -and -not $SkipMigrations) {
+    # Fail-closed review gate BEFORE any backup, maintenance mode or schema change: the database (not git) says what would run,
+    # and every one of those migrations must be in the list the workflow reviewed and approved. A missing list stops the deploy.
+    $pendingNames = Get-PendingMigrationNames $status
+    $approvedNames = Read-ApprovedMigrations $ApprovedMigrationsFile
+    Assert-PendingApproved $pendingNames $pending.Count $approvedNames
+    Say "Migration gate: all $($pendingNames.Count) pending migration(s) are in the approved list: $($pendingNames -join ', ')"
+
     $dump = $MysqlDump
     if (-not $dump) { $c = Get-Command mysqldump.exe -ErrorAction SilentlyContinue; if ($c) { $dump = $c.Source } }
     if (-not $dump) { foreach ($g in (Get-ChildItem 'C:\Program Files\MySQL\*\bin\mysqldump.exe' -ErrorAction SilentlyContinue)) { $dump = $g.FullName } }
@@ -218,7 +228,8 @@ try {
     } finally { Remove-Item $cnf -Force -ErrorAction SilentlyContinue }
     if (-not (Test-Path $backupFile) -or (Get-Item $backupFile).Length -lt 1024) { throw 'Backup is missing or suspiciously small; aborting before any schema change.' }
     if ((Get-Content $backupFile -Tail 3 | Out-String) -notmatch 'Dump completed') { throw 'Backup does not end with "Dump completed"; aborting before any schema change.' }
-    Say "Backup verified: $backupFile ($([math]::Round((Get-Item $backupFile).Length/1MB,2)) MB)"
+    $bv = Assert-MigrationBackup $backupFile                              # real mysqldump of a Laravel database, complete, nothing that could leave the database
+    Say "Backup verified: $backupFile ($([math]::Round((Get-Item $backupFile).Length/1MB,2)) MB, $($bv.Tables.Count) tables, sha256 $($bv.Sha256))"
     Get-ChildItem $BakDir -Filter 'pre-*.sql' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10 | Remove-Item -Force
 
     Artisan @('down', '--retry=60') | Out-Null; $wentDown = $true
@@ -248,7 +259,8 @@ try {
   }
 
   # ---- record as current; keep the last 5 release folders plus the baseline -------------------------------
-  @{ sha = $Sha; dir = $relDir; time = (Get-Date).ToUniversalTime().ToString('s') + 'Z' } | ConvertTo-Json | Set-Content $State -Encoding ascii
+  # reached ONLY after the files switched, migrations (if any) succeeded, the pool recycled, the API reported this SHA and the log scan was clean
+  @{ sha = $Sha; dir = $relDir; time = (Get-Date).ToUniversalTime().ToString('s') + 'Z'; verified = 'health-check+log-scan'; migrated = $migrated; backup = $backupFile } | ConvertTo-Json | Set-Content $State -Encoding ascii
   Get-ChildItem $Releases -Directory -Filter 'backend-*' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Recurse -Force
   $result = 'SUCCESS'
   Say "SUCCESS: backend is on $Sha"
