@@ -1,8 +1,11 @@
 name: Checks
 
-# Reusable validation gate. Runs on pull requests and is called by staging-deploy.yml.
+# Reusable validation gate. Runs on pushes to staging and on pull requests, and is called by staging-deploy.yml.
+# TESTS ONLY: this workflow never deploys, never uses secrets and never touches a database or server. Staging deployment stays manual (staging-deploy.yml).
 # Focused checks only: the full 472-test browser regression lives in full-regression.yml.
 on:
+  push:
+    branches: [staging]
   pull_request:
     branches: [staging, main]
   workflow_call:
