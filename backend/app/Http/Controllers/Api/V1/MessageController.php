@@ -181,9 +181,13 @@ class MessageController extends Controller
         $data = $request->validate(['body' => ['required', 'string', 'max:5000']]);
         $conversation = $this->find($request, $id);
         $message = $this->append($conversation, $request->user()->id, $data['body']);
-        $this->broadcastMessage($message);
+        $broadcasted = $this->broadcastMessage($message);
 
-        return response()->json(['data' => new ConversationMessageResource($message->load('sender'))], 201);
+        // Message is persisted either way; clients fall back to long-poll when broadcast fails.
+        $payload = (new ConversationMessageResource($message->load('sender')))->resolve();
+        $payload['broadcasted'] = $broadcasted;
+
+        return response()->json(['data' => $payload], 201);
     }
 
     /**
@@ -217,12 +221,17 @@ class MessageController extends Controller
         return $message;
     }
 
-    private function broadcastMessage(ConversationMessage $message): void
+    /** @return bool true when the event was handed to the broadcaster without throwing */
+    private function broadcastMessage(ConversationMessage $message): bool
     {
         try {
             broadcast(new ConversationMessageSent($message));
+
+            return true;
         } catch (\Throwable $e) {
             report($e);
+
+            return false;
         }
     }
 

@@ -43,8 +43,11 @@ import { fetchChatbotTree, type ChatbotOption, type ChatbotTree } from "@/lib/ch
 import {
   studentApi,
   type AssistantConversationSummary,
+  type AssistantSuggestionDto,
   type AssistantTurn,
 } from "@/lib/student-api";
+
+type ChatTurn = AssistantTurn & { suggestions?: AssistantSuggestionDto[] };
 import type { AppRole } from "@/components/app/AppShell";
 import { ASSISTANT_OPEN_EVENT } from "@/lib/assistant-events";
 
@@ -576,9 +579,10 @@ function storeConversation(id: number | null) {
 function AssistantChat({ page }: { page: string }) {
   const { t } = useAppT();
   const { lang } = useI18n();
+  const navigate = useNavigate();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [conversationId, setConversationId] = useState<number | null>(null);
-  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -657,7 +661,14 @@ function AssistantChat({ page }: { page: string }) {
       });
       setConversationId(result.conversation_id);
       storeConversation(result.conversation_id);
-      setTurns((prev) => [...prev, { role: "assistant", text: result.answer }]);
+      setTurns((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: result.answer,
+          suggestions: result.suggestions,
+        },
+      ]);
     } catch (cause) {
       setTurns((prev) => [
         ...prev,
@@ -806,6 +817,33 @@ function AssistantChat({ page }: { page: string }) {
                     )}
                   >
                     {turn.role === "user" ? turn.text : renderAnswer(turn.text)}
+                    {turn.role === "assistant" &&
+                      turn.suggestions?.map((suggestion, sIndex) =>
+                        suggestion.href ? (
+                          <div key={sIndex} className="pt-1">
+                            <button
+                              type="button"
+                              className="inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline"
+                              onClick={() => {
+                                const [path, qs] = suggestion.href!.split("?");
+                                void navigate({
+                                  to: (path || "/mentors") as never,
+                                  search: Object.fromEntries(
+                                    new URLSearchParams(qs ?? ""),
+                                  ) as never,
+                                });
+                              }}
+                            >
+                              {suggestion.label || t.planner.browseProviders}
+                            </button>
+                            {suggestion.note ? (
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                {t.planner.suggestionNote}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null,
+                      )}
                   </div>
                 </li>
               ))}

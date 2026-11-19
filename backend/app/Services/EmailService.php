@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\EmailDeliveryException;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -13,24 +14,39 @@ use Illuminate\Support\Facades\View;
  */
 class EmailService
 {
+    /** True when the CRM integration is switched on and has an API key. */
+    public function isConfigured(): bool
+    {
+        return (bool) config('services.talimi_email.enabled')
+            && ! blank(config('services.talimi_email.api_key'));
+    }
+
     /**
      * Post one email to the CRM API.
      *
+     * By default this never throws, so synchronous user-facing request paths are
+     * unaffected by a CRM outage. The queued job passes $throwOnFailure = true so
+     * a non-2xx answer or a connection error surfaces as an EmailDeliveryException
+     * and the queue can retry. Skips (disabled, no key, no valid recipient) never throw.
+     *
      * @param  string  $content  HTML body.
      * @param  string|array  $to  One address or a list of them.
+     * @return bool True only when the CRM accepted the message.
+     *
+     * @throws EmailDeliveryException only when $throwOnFailure is true
      */
-    public function sendEmail($content, $to, $subject): void
+    public function sendEmail($content, $to, $subject, bool $throwOnFailure = false): bool
     {
         if (! config('services.talimi_email.enabled')) {
-            Log::info('Email suppressed (talimi_email disabled)', ['subject' => $subject, 'to' => $to]);
+            Log::info('Email suppressed (talimi_email disabled)', ['subject' => $subject]);
 
-            return;
+            return false;
         }
 
         if (blank(config('services.talimi_email.api_key'))) {
             Log::warning('Email skipped — TALIMI_EMAIL_API_KEY is not configured', ['subject' => $subject]);
 
-            return;
+            return false;
         }
 
         $recipients = collect((array) $to)
@@ -40,9 +56,9 @@ class EmailService
             ->values();
 
         if ($recipients->isEmpty()) {
-            Log::warning('Email skipped — no valid recipient', ['subject' => $subject, 'to' => $to]);
+            Log::warning('Email skipped — no valid recipient', ['subject' => $subject]);
 
-            return;
+            return false;
         }
 
         $payload = [
@@ -61,11 +77,47 @@ class EmailService
                 ->post(config('services.talimi_email.endpoint'), $payload);
 
             if (! $response->successful()) {
-                Log::error('Email API error', ['status' => $response->status(), 'body' => $response->body()]);
+                // Status and one masked address only: the response body can echo the
+                // payload (API key, content) and the full recipient list is personal data.
+                Log::error('Email API error', [
+                    'status' => $response->status(),
+                    'to' => self::maskAddress((string) $recipients->first()),
+                ]);
+
+                if ($throwOnFailure) {
+                    throw EmailDeliveryException::forStatus($response->status());
+                }
+
+                return false;
             }
+
+            return true;
+        } catch (EmailDeliveryException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            Log::error('Email API exception', ['message' => $e->getMessage()]);
+            Log::error('Email API exception', [
+                'exception' => $e::class,
+                'to' => self::maskAddress((string) $recipients->first()),
+            ]);
+
+            if ($throwOnFailure) {
+                throw EmailDeliveryException::forConnectionFailure($e);
+            }
+
+            return false;
         }
+    }
+
+    /** "reem@example.com" becomes "r***@example.com". */
+    public static function maskAddress(string $address): string
+    {
+        [$local, $domain] = array_pad(explode('@', $address, 2), 2, '');
+
+        if ($domain === '') {
+            return '***';
+        }
+
+        return mb_substr($local, 0, 1).'***@'.$domain;
     }
 
     /**
@@ -73,13 +125,13 @@ class EmailService
      *
      * @param  array{title: string, body: ?string, action_url: ?string, action_label: ?string}  $message
      */
-    public function sendToUser(User $user, string $subject, array $message): void
+    public function sendToUser(User $user, string $subject, array $message, bool $throwOnFailure = false): bool
     {
         if (! $user->email) {
-            return;
+            return false;
         }
 
-        $this->sendEmail($this->renderNotification($user, $message), $user->email, $subject);
+        return $this->sendEmail($this->renderNotification($user, $message), $user->email, $subject, $throwOnFailure);
     }
 
     /** @param  array<string, mixed>  $message */

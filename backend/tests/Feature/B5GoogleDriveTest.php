@@ -291,24 +291,44 @@ class B5GoogleDriveTest extends TestCase
         $googleUser->token = 'access-token';
         $googleUser->refreshToken = 'refresh-token';
         $googleUser->expiresIn = 3600;
+        $googleUser->approvedScopes = ['openid', 'email'];
         $driver = Mockery::mock();
         $driver->shouldReceive('stateless')->andReturnSelf();
         $driver->shouldReceive('user')->andReturn($googleUser);
         Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
 
         Cache::put('google:state:d2', ['intent' => 'drive', 'user_id' => $user->id, 'mobile' => false], now()->addMinutes(10));
-        $withheld = $this->get('/api/v1/auth/google/callback?state=d2&scope='.urlencode('openid email'));
-        $this->assertStringContainsString('error=', $withheld->headers->get('Location'));
+        $withheld = $this->get('/api/v1/auth/google/callback?state=d2')->assertRedirect();
+        $withheldCode = $this->confirmLinkCodeFromRedirect((string) $withheld->headers->get('Location'));
+
+        $this->actingAs($user)->postJson('/api/v1/auth/google/confirm-link', ['code' => $withheldCode])
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'PERMISSION_DENIED');
         $this->assertFalse(app(GoogleService::class)->hasDriveAccess($user->refresh()));
 
+        $googleUser->approvedScopes = array_merge(['openid'], GoogleService::DRIVE_SCOPES);
         Cache::put('google:state:d3', ['intent' => 'drive', 'user_id' => $user->id, 'mobile' => false], now()->addMinutes(10));
-        $this->get('/api/v1/auth/google/callback?state=d3&scope='.urlencode('openid '.GoogleService::DRIVE_SCOPES[0]))
-            ->assertRedirect('https://app.test/auth/callback?connected=drive');
+        $ok = $this->get('/api/v1/auth/google/callback?state=d3')->assertRedirect();
+        $code = $this->confirmLinkCodeFromRedirect((string) $ok->headers->get('Location'));
+
+        $this->actingAs($other)->postJson('/api/v1/auth/google/confirm-link', ['code' => $code])
+            ->assertForbidden();
+        $this->actingAs($user)->postJson('/api/v1/auth/google/confirm-link', ['code' => $code])
+            ->assertOk()
+            ->assertJsonPath('connected', 'drive');
 
         $this->assertTrue(app(GoogleService::class)->hasDriveAccess($user->refresh()));
         $this->assertSame('drive.person@gmail.example', $user->google_email);
         $this->assertNull($other->refresh()->google_refresh_token);
         $this->assertFalse(app(GoogleService::class)->hasDriveAccess($other));
+    }
+
+    private function confirmLinkCodeFromRedirect(string $location): string
+    {
+        $this->assertStringStartsWith('https://app.test/auth/google/complete?code=', $location);
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        return (string) ($query['code'] ?? '');
     }
 
     public function test_disconnecting_drive_revokes_at_google_when_it_is_the_last_feature_and_clears_the_email(): void

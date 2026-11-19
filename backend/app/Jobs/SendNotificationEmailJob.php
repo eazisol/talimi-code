@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\EmailDeliveryException;
 use App\Models\AppNotification;
 use App\Services\EmailService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
@@ -45,12 +47,34 @@ class SendNotificationEmailJob implements ShouldQueue
             return;
         }
 
-        $email->sendToUser($user, $notification->title, [
-            'title' => $notification->title,
-            'body' => $notification->body,
-            'action_url' => $notification->action_url,
-            'action_label' => self::actionLabel($notification->type),
-        ]);
+        try {
+            $email->sendToUser($user, $notification->title, [
+                'title' => $notification->title,
+                'body' => $notification->body,
+                'action_url' => $notification->action_url,
+                'action_label' => self::actionLabel($notification->type),
+            ], throwOnFailure: $this->runsOnRealQueue());
+        } catch (EmailDeliveryException $e) {
+            if (! $e->retryable) {
+                // A 4xx other than throttling will not change on retry.
+                $this->fail($e);
+
+                return;
+            }
+
+            // Rethrown so the queue retries it ($tries / $backoff above).
+            throw $e;
+        }
+    }
+
+    /**
+     * Only a worker-processed job may throw. dispatchSync / dispatchAfterResponse
+     * run inside (or right after) a user request, which must never see a CRM outage,
+     * and a direct handle() call has no queue job attached at all.
+     */
+    private function runsOnRealQueue(): bool
+    {
+        return $this->job !== null && ! $this->job instanceof SyncJob;
     }
 
     /**

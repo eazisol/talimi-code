@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Star, CheckCircle2, Flag, Trash2, Search } from "lucide-react";
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
+import { ErrorState } from "@/components/app/StateViews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -61,7 +62,7 @@ function AdminReviews() {
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin", "reviews"],
     queryFn: fetchAdminReviews,
   });
@@ -133,6 +134,17 @@ function AdminReviews() {
     },
   ];
 
+  if (isError && !data) {
+    return (
+      <AppShell title={t.adminReviews.pageTitle} role="admin" activeLabel="Reviews">
+        <ErrorState
+          message={errorMessage(error, t.states.errorMessage)}
+          onRetry={() => refetch()}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell title={t.adminReviews.pageTitle} role="admin" activeLabel="Reviews">
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -200,8 +212,6 @@ function AdminReviews() {
                     {statusLabel(t, r.status)}
                   </Badge>
                   <AdminActionsMenu
-                    onView={() => setStatus(r.id, "Published")}
-                    onEdit={() => setStatus(r.id, "Published")}
                     onArchive={() => setStatus(r.id, "Archived")}
                     onDelete={() => remove(r.id)}
                   />

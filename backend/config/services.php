@@ -43,6 +43,20 @@ return [
         'oauth_token_url' => env('GOOGLE_OAUTH_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
         'oauth_revoke_url' => env('GOOGLE_OAUTH_REVOKE_URL', 'https://oauth2.googleapis.com/revoke'),
         'oauth_auth_url' => env('GOOGLE_OAUTH_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'),
+
+        // Drive → lecture import (Batch 9). Off by default until credentials/quotas
+        // are configured. MIME default matches FileService lecture allow-list.
+        'drive' => [
+            'import_enabled' => (bool) env('DRIVE_IMPORT_ENABLED', false),
+            'import_max_bytes' => (int) (env('DRIVE_IMPORT_MAX_BYTES') ?: env('LECTURE_MAX_UPLOAD_SIZE', 150 * 1024 * 1024)),
+            'import_mime_allowlist' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env(
+                    'DRIVE_IMPORT_MIME_ALLOWLIST',
+                    'audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/x-m4a,audio/mp3,audio/x-wav,audio/webm,video/mp4,video/webm,application/ogg'
+                ))
+            ))),
+        ],
     ],
 
     'gemini' => [
@@ -163,6 +177,18 @@ return [
         // Long-poll hold time (seconds, max 20). Single-threaded dev servers (php artisan serve on
         // Windows) stall every other request while a poll is open: set 1-2 there.
         'poll_timeout' => (int) env('MESSAGING_POLL_TIMEOUT', 20),
+    ],
+
+    /*
+     | Batch 9 / G5–G6 assistant architecture flags (credentials configured after staging).
+     | - personal_context: when true, chat may append the student's private planner context
+     |   (assignments, goals, calendar, sessions) to the model prompt only.
+     | - wellbeing_enabled: platform kill-switch for soft study-balance tips. Default OFF.
+     |   Tips also require per-user wellbeing_suggestions_enabled + wellbeing_consented_at.
+     */
+    'assistant' => [
+        'personal_context' => (bool) env('ASSISTANT_PERSONAL_CONTEXT', true),
+        'wellbeing_enabled' => (bool) env('ASSISTANT_WELLBEING_ENABLED', false),
     ],
 
 ];

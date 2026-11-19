@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\AiEmptyTranscriptionException;
 use App\Exceptions\AiInputRejectedException;
 use App\Exceptions\AiModelUnavailableException;
+use App\Exceptions\AiNotConfiguredException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
@@ -51,6 +52,21 @@ class GeminiService implements AiSummaryProvider
         $this->summaryModel = (string) config('services.gemini.summary_model');
     }
 
+    /**
+     * Fails before any HTTP call when GEMINI_API_KEY is missing, so students get
+     * a clear "not configured" outcome instead of a raw provider 400/403.
+     *
+     * @throws AiNotConfiguredException
+     */
+    private function ensureApiKeyConfigured(): void
+    {
+        if (trim($this->apiKey) === '') {
+            Log::error('Gemini provider is not configured: API key missing');
+
+            throw AiNotConfiguredException::make();
+        }
+    }
+
     private function baseUrl(): string
     {
         return rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com'), '/');
@@ -63,6 +79,8 @@ class GeminiService implements AiSummaryProvider
 
     public function transcribe(Lecture $lecture): string
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
         $file = $this->uploadAudio($lecture);
 
@@ -79,6 +97,8 @@ class GeminiService implements AiSummaryProvider
 
     public function summarize(Lecture $lecture, string $transcript): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $courseContext = '';
@@ -145,6 +165,8 @@ Format in clean Markdown.";
      */
     public function generateFlashcards(Lecture $lecture, string $transcript): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Generate 8-15 flashcards based on this lecture transcript. Each flashcard should test understanding of key concepts.
@@ -228,6 +250,8 @@ Rules:
      */
     public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Write exactly {$count} multiple-choice questions that test understanding of the study material below.
@@ -297,6 +321,8 @@ Rules:
 
     public function generateGlossary(string $content, int $count = 12, ?Lecture $lecture = null): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Extract up to {$count} key glossary terms from the study material below.
@@ -358,6 +384,8 @@ Rules:
 
     public function answerQuestion(string $content, string $question, ?string $selection = null, ?Lecture $lecture = null): string
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $passage = blank($selection)
@@ -778,6 +806,8 @@ Rules:
      */
     private function generateContent(string $model, array $payload, int $timeout, string $context, ?Lecture $lecture): array
     {
+        $this->ensureApiKeyConfigured();
+
         $response = Http::timeout($timeout)
             ->withHeaders(['x-goog-api-key' => $this->apiKey])
             ->post($this->baseUrl()."/v1beta/models/{$model}:generateContent", $payload);
@@ -1031,7 +1061,8 @@ Rules:
             404 => $this->isModelUnavailableResponse($body)
                 ? new AiModelUnavailableException($message)
                 : new AiRequestFailedException($message),
-            429, 503 => new AiRateLimitedException($message),
+            // 500/502/504 are transient upstream failures and take the same retryable path as 503.
+            429, 500, 502, 503, 504 => new AiRateLimitedException($message),
             default => new AiRequestFailedException($message),
         };
     }

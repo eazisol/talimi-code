@@ -1,12 +1,15 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * Default (unchanged): the app loads the beta site.
+ * Default (unchanged / safe): the app loads the beta site over HTTPS only.
  *
  * Testing only: `TALIMI_CAP_ENV=staging npx cap sync android` points a build at the staging
  * stack instead (https://staging.talimi.co + https://api-staging.talimi.co). That build is not
  * allowed to navigate to beta.talimi.co or api.talimi.co. Any other value (or none) keeps the
- * default above, so normal builds never change.
+ * default above, so normal and release builds never change.
+ *
+ * cleartext stays false for both modes. Do not set android:usesCleartextTraffic or point
+ * staging builds at production/beta API hosts.
  */
 const staging = process.env.TALIMI_CAP_ENV === "staging";
 

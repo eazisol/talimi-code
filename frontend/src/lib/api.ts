@@ -138,12 +138,26 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
   return extractData<T>(payload);
 }
 
-export async function apiDownload(path: string, filename: string) {
+export async function apiDownload(
+  path: string,
+  filename: string,
+  accept: string = "application/pdf",
+) {
   const token = getAuthToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}`, Accept: "application/pdf" } : undefined,
+  const response = await fetch(`${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
+    headers: {
+      Accept: accept,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
-  if (!response.ok) throw new ApiError("Download failed", response.status);
+  if (!response.ok) {
+    const retryAfter = Number(response.headers.get("retry-after")) || undefined;
+    let message = "Download failed";
+    if (response.status === 429) {
+      message = `Too many requests. Try again in ${retryAfter ?? 60} seconds.`;
+    }
+    throw new ApiError(message, response.status, undefined, undefined, retryAfter);
+  }
   const url = URL.createObjectURL(await response.blob());
   const anchor = document.createElement("a");
   anchor.href = url;

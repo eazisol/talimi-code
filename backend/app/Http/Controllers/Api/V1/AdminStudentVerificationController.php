@@ -43,6 +43,28 @@ class AdminStudentVerificationController extends Controller
         $this->authorizeAdmin($request);
 
         $verification = StudentVerification::findOrFail($id);
+
+        if ($verification->status === 'approved') {
+            return response()->json([
+                'message' => 'This verification is already approved.',
+                'errors' => ['status' => ['Cannot approve a verification that is already approved.']],
+            ], 422);
+        }
+
+        if ($verification->status !== 'pending') {
+            return response()->json([
+                'message' => 'Only pending verifications can be approved.',
+                'errors' => ['status' => ["Cannot approve a verification with status \"{$verification->status}\"."]],
+            ], 422);
+        }
+
+        if (! filled($verification->proof_path)) {
+            return response()->json([
+                'message' => 'A proof file must be present before this verification can be approved.',
+                'errors' => ['proof_path' => ['Proof file is required before approval.']],
+            ], 422);
+        }
+
         $verification->update([
             'status' => 'approved',
             'rejection_reason' => null,
@@ -62,6 +84,21 @@ class AdminStudentVerificationController extends Controller
         ]);
 
         $verification = StudentVerification::findOrFail($id);
+
+        if ($verification->status === 'approved') {
+            return response()->json([
+                'message' => 'Cannot reject an already-approved verification without an explicit re-open.',
+                'errors' => ['status' => ['Approved verifications cannot be rejected; no re-open action exists.']],
+            ], 422);
+        }
+
+        if ($verification->status !== 'pending') {
+            return response()->json([
+                'message' => 'Only pending verifications can be rejected.',
+                'errors' => ['status' => ["Cannot reject a verification with status \"{$verification->status}\"."]],
+            ], 422);
+        }
+
         $verification->update([
             'status' => 'rejected',
             'rejection_reason' => $data['reason'],

@@ -9,13 +9,16 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Restarts processing for a lecture that never produced a summary.
+ * Restarts processing for a lecture that never reached Ready.
  *
  * ProcessLectureJob::claimLectureForProcessing() only claims a lecture that is
  * Uploaded or Queued (or Failed on a worker retry, where attempts() > 1). A
  * freshly dispatched job has attempts() === 1, so simply re-dispatching a failed
  * lecture is silently skipped. The status must be reset to Queued first — that
  * is the whole reason this lives in one place.
+ *
+ * A Failed lecture that already has a Summary is still retryable: the job resumes
+ * after the summary (flashcards / Ready) instead of refusing with "already summarized".
  */
 class LectureRetry
 {
@@ -33,7 +36,9 @@ class LectureRetry
     {
         $lecture->loadMissing('summary');
 
-        if ($lecture->summary || $lecture->status === LectureStatus::Ready) {
+        // Ready is the only terminal success. A Summary alone is not enough —
+        // flashcards may still be missing and status may still be Failed.
+        if ($lecture->status === LectureStatus::Ready) {
             return 'This lecture has already been summarized.';
         }
 
@@ -45,7 +50,7 @@ class LectureRetry
             return 'This lecture is still being processed. Give it a few more minutes.';
         }
 
-        if (! $lecture->audio_path) {
+        if (! $lecture->audio_path && ! $lecture->summary) {
             return 'The original recording is no longer available.';
         }
 
@@ -87,6 +92,7 @@ class LectureRetry
             'lecture_id' => $lecture->id,
             'previous_status' => $previousStatus,
             'requested_by' => $requestedBy,
+            'has_summary' => (bool) $lecture->summary,
         ]);
 
         ProcessLectureJob::dispatch($lecture->fresh()->withoutRelations());

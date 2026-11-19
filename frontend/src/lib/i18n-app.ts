@@ -18,6 +18,7 @@ import { googleB5Sections } from "@/lib/i18n/google-b5";
 import { studyB5Sections } from "@/lib/i18n/study-b5";
 import { adminB5Sections } from "@/lib/i18n/admin-b5";
 import { mentorB5Sections } from "@/lib/i18n/mentor-b5";
+import { assistantG5Sections } from "@/lib/i18n/assistant-g5";
 
 /**
  * Translations for the signed-in app shell and the three dashboards.
@@ -34,6 +35,7 @@ const base = {
     "My Books": "My Books",
     Courses: "Courses",
     "Study Tools": "Study Tools",
+    Planner: "Planner",
     Community: "Community",
     Providers: "Providers",
     "My sessions": "My sessions",
@@ -282,6 +284,7 @@ const baseAr: BaseDict = {
     "My Books": "كتبي",
     Courses: "المساقات",
     "Study Tools": "أدوات الدراسة",
+    Planner: "Planner",
     Community: "المجتمع",
     Providers: "مزوّدو الخدمة",
     "My sessions": "جلساتي",
@@ -527,6 +530,7 @@ const baseHe: BaseDict = {
     "My Books": "הספרים שלי",
     Courses: "קורסים",
     "Study Tools": "כלי למידה",
+    Planner: "Planner",
     Community: "קהילה",
     Providers: "נותני שירות",
     "My sessions": "המפגשים שלי",
@@ -780,6 +784,7 @@ const en = {
   ...mentorB5Sections.en,
   ...communityB4Sections.en,
   ...calendarB4Sections.en,
+  ...assistantG5Sections.en,
 };
 
 export type AppDict = typeof en;
@@ -801,6 +806,7 @@ const ar: AppDict = {
   ...mentorB5Sections.ar,
   ...communityB4Sections.ar,
   ...calendarB4Sections.ar,
+  ...assistantG5Sections.ar,
 };
 
 const he: AppDict = {
@@ -820,6 +826,7 @@ const he: AppDict = {
   ...mentorB5Sections.he,
   ...communityB4Sections.he,
   ...calendarB4Sections.he,
+  ...assistantG5Sections.he,
 };
 
 const dictionaries: Record<Lang, AppDict> = { en, ar, he };

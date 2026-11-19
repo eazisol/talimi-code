@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LectureStatus;
+use App\Support\SafeFailureReason;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -196,7 +197,13 @@ class Lecture extends Model
             LectureStatus::Transcribing => 'Transcribing audio...',
             LectureStatus::Summarizing => 'Generating summary...',
             LectureStatus::Ready => 'Ready',
-            LectureStatus::Failed => 'Failed: '.$this->failure_reason,
+            LectureStatus::Failed => 'Failed: '.$this->safeFailureReason(),
         };
+    }
+
+    /** The failure text a student may see; raw provider or system detail never leaves the server. */
+    public function safeFailureReason(): ?string
+    {
+        return SafeFailureReason::forDisplay($this->failure_reason);
     }
 }

@@ -84,14 +84,24 @@ class SessionReviewController extends Controller
         return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], $created ? 201 : 200);
     }
 
-    /** Mentor or admin archives / republishes a review. */
+    /** Mentor reports a review; only admin publishes / archives / clears flags. */
     public function update(Request $request, int $id): JsonResponse
     {
         $data = $request->validate(['status' => ['required', 'in:published,archived,flagged']]);
 
         $review = SessionReview::with('mentorProfile')->findOrFail($id);
         $user = $request->user();
-        abort_unless($user->role === 'admin' || $review->mentorProfile?->user_id === $user->id, 403);
+        $isAdmin = $user->role === 'admin';
+        $isReviewedMentor = $review->mentorProfile?->user_id === $user->id;
+        abort_unless($isAdmin || $isReviewedMentor, 403);
+
+        // Reviewed mentors may only flag (report). Publishing, archiving, or clearing a
+        // flag would undo moderation and is admin-only.
+        if (! $isAdmin && $data['status'] !== 'flagged') {
+            throw ValidationException::withMessages([
+                'status' => 'You can only report a review. An admin must publish or archive it.',
+            ]);
+        }
 
         $review->update(['status' => $data['status']]);
         $this->recalculate($review->mentor_profile_id);

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
+import { ErrorState } from "@/components/app/StateViews";
+import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -50,6 +52,8 @@ function ReviewPage() {
   const { t } = useAppT();
   const [session, setSession] = useState<SessionDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [rating, setRating] = useState(5);
   const [hover, setHover] = useState(0);
   const [text, setText] = useState("");
@@ -60,13 +64,20 @@ function ReviewPage() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError("");
     sessionsApi
       .get(id)
       .then((data) => {
         if (active) setSession(data);
       })
-      .catch(() => {
-        if (active) setSession(null);
+      .catch((cause) => {
+        if (!active) return;
+        setSession(null);
+        // Only a real 404 means "no such session"; anything else is a load failure worth retrying.
+        if (!(cause instanceof ApiError && cause.status === 404)) {
+          setLoadError(errorMessage(cause, t.states.errorMessage));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -74,7 +85,9 @@ function ReviewPage() {
     return () => {
       active = false;
     };
-  }, [id]);
+    // `t` is intentionally not a dependency: a language switch must not refetch the session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, reloadKey]);
 
   function toggleTag(tag: string) {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
@@ -100,6 +113,14 @@ function ReviewPage() {
         <div className="grid place-items-center py-20 text-muted-foreground">
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
+      </AppShell>
+    );
+  }
+
+  if (!session && loadError) {
+    return (
+      <AppShell title={t.sessionReview.title} activeLabel="My sessions">
+        <ErrorState message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       </AppShell>
     );
   }

@@ -10,6 +10,7 @@ use App\Jobs\ProcessLectureJob;
 use App\Models\Lecture;
 use App\Services\LectureIntake;
 use App\Services\LectureRetry;
+use App\Services\QueueHealth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -126,12 +127,25 @@ class LectureController extends Controller
             return;
         }
 
-        Log::warning('Rescuing stalled queued lecture processing job', [
+        $queue = app(QueueHealth::class);
+        if (! $queue->mayRescueStalledLectureViaQueue()) {
+            Log::info('Skipping stalled lecture rescue: queue not starved and rescue is queue-only', [
+                'lecture_id' => $lecture->id,
+                'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+                'queue' => $queue->snapshot(),
+            ]);
+
+            return;
+        }
+
+        Log::warning('Rescuing stalled queued lecture via queue dispatch', [
             'lecture_id' => $lecture->id,
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
-        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+        // Never ProcessLectureJob::dispatchAfterResponse — IIS/PHP-FPM cannot safely
+        // run the heavy pipeline in the web request after the response is sent.
+        ProcessLectureJob::dispatch($lecture->withoutRelations());
     }
 
     private function rescueStaleProviderRetry(Lecture $lecture): void
@@ -151,13 +165,24 @@ class LectureController extends Controller
             return;
         }
 
-        Log::warning('Rescuing stale queued lecture after provider outage retry was missed', [
+        $queue = app(QueueHealth::class);
+        if (! $queue->mayRescueStalledLectureViaQueue()) {
+            Log::info('Skipping stale provider-retry rescue: queue not starved and rescue is queue-only', [
+                'lecture_id' => $lecture->id,
+                'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+                'queue' => $queue->snapshot(),
+            ]);
+
+            return;
+        }
+
+        Log::warning('Rescuing stale queued lecture after provider outage retry was missed via queue dispatch', [
             'lecture_id' => $lecture->id,
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
         $lecture->touch();
-        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+        ProcessLectureJob::dispatch($lecture->withoutRelations());
 
         $lecture->refresh();
     }

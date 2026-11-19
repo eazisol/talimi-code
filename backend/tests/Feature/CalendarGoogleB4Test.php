@@ -52,7 +52,7 @@ class CalendarGoogleB4Test extends TestCase
         return $user->refresh();
     }
 
-    private function fakeSocialite(string $email, string $id = 'g-abc'): void
+    private function fakeSocialite(string $email, string $id = 'g-abc', ?array $scopes = null): void
     {
         $googleUser = Mockery::mock(SocialiteUser::class);
         $googleUser->shouldReceive('getId')->andReturn($id);
@@ -62,11 +62,20 @@ class CalendarGoogleB4Test extends TestCase
         $googleUser->token = 'access-token';
         $googleUser->refreshToken = 'refresh-token';
         $googleUser->expiresIn = 3600;
+        $googleUser->approvedScopes = $scopes ?? array_merge(['openid'], GoogleService::CALENDAR_SCOPES);
 
         $driver = Mockery::mock();
         $driver->shouldReceive('stateless')->andReturnSelf();
         $driver->shouldReceive('user')->andReturn($googleUser);
         Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
+    }
+
+    private function confirmLinkCodeFromRedirect(string $location): string
+    {
+        $this->assertStringStartsWith('https://app.test/auth/google/complete?code=', $location);
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        return (string) ($query['code'] ?? '');
     }
 
     // --- status / email ------------------------------------------------------
@@ -113,8 +122,14 @@ class CalendarGoogleB4Test extends TestCase
         Cache::put('google:state:s1', ['intent' => 'calendar', 'user_id' => $user->id, 'mobile' => false], now()->addMinutes(10));
         $this->fakeSocialite('Person@Gmail.Example');
 
-        $this->get('/api/v1/auth/google/callback?state=s1&scope='.urlencode(implode(' ', array_merge(['openid'], GoogleService::CALENDAR_SCOPES))))
-            ->assertRedirect('https://app.test/auth/callback?connected=calendar');
+        $redirect = $this->get('/api/v1/auth/google/callback?state=s1')->assertRedirect();
+        $code = $this->confirmLinkCodeFromRedirect((string) $redirect->headers->get('Location'));
+
+        // Tokens stay parked until the signed-in initiator confirms the link.
+        $this->assertNull($user->refresh()->google_refresh_token);
+        $this->actingAs($user)->postJson('/api/v1/auth/google/confirm-link', ['code' => $code])
+            ->assertOk()
+            ->assertJsonPath('connected', 'calendar');
 
         $user->refresh();
         $this->assertSame('person@gmail.example', $user->google_email);
@@ -143,13 +158,15 @@ class CalendarGoogleB4Test extends TestCase
     {
         $user = $this->user();
         Cache::put('google:state:s3', ['intent' => 'calendar', 'user_id' => $user->id, 'mobile' => false], now()->addMinutes(10));
-        $this->fakeSocialite('person@gmail.example');
-
         // Google granted only the basic identity scopes: the calendar box was unticked.
-        $response = $this->get('/api/v1/auth/google/callback?state=s3&scope='.urlencode('openid email profile'));
+        $this->fakeSocialite('person@gmail.example', scopes: ['openid', 'email', 'profile']);
 
-        $this->assertStringContainsString('error=', $response->headers->get('Location'));
-        $this->assertStringNotContainsString('connected=calendar', $response->headers->get('Location'));
+        $response = $this->get('/api/v1/auth/google/callback?state=s3')->assertRedirect();
+        $code = $this->confirmLinkCodeFromRedirect((string) $response->headers->get('Location'));
+
+        $this->actingAs($user)->postJson('/api/v1/auth/google/confirm-link', ['code' => $code])
+            ->assertStatus(400)
+            ->assertJsonPath('code', 'PERMISSION_DENIED');
         $this->actingAs($user)->getJson('/api/v1/calendar/status')->assertJsonPath('connected', false);
     }
 

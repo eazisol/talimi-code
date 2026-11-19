@@ -37,7 +37,6 @@ import {
   ShieldAlert,
   Loader2,
 } from "lucide-react";
-import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { SupportReportsPanel } from "@/components/admin/SupportReportsPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchAdminFeedbacks, tintFor, updatePerson, type AdminFeedback } from "@/lib/admin-api";
@@ -306,7 +305,6 @@ function AdminFeedbacks() {
                             )}
                             {f.recommend ? t.adminFeedbacks.recommends : t.adminFeedbacks.wouldNot}
                           </Badge>
-                          <AdminActionsMenu />
                         </div>
                         <p className="mt-1 text-sm font-medium text-foreground/80">{f.topic}</p>
                         <p className="mt-1 text-sm text-muted-foreground">{f.comment}</p>

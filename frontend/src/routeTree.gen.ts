@@ -25,7 +25,6 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DriveRouteImport } from './routes/drive'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as FeaturesRouteImport } from './routes/features'
-import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as FlowRouteImport } from './routes/flow'
 import { Route as FoldersRouteImport } from './routes/folders'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
@@ -35,6 +34,7 @@ import { Route as MentorRouteImport } from './routes/mentor'
 import { Route as MentorsRouteImport } from './routes/mentors'
 import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as PlannerRouteImport } from './routes/planner'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -64,7 +64,6 @@ import { Route as AdminSummariesRouteImport } from './routes/admin.summaries'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
-import { Route as CommunitiesIdRouteImport } from './routes/communities.$id'
 import { Route as MentorIndexRouteImport } from './routes/mentor.index'
 import { Route as MentorEarningsRouteImport } from './routes/mentor.earnings'
 import { Route as MentorMessagesRouteImport } from './routes/mentor.messages'
@@ -84,6 +83,7 @@ import { Route as SummariesIndexRouteImport } from './routes/summaries.index'
 import { Route as SummariesIdRouteImport } from './routes/summaries.$id'
 import { Route as AdminSummariesIndexRouteImport } from './routes/admin.summaries.index'
 import { Route as AdminSummariesIdRouteImport } from './routes/admin.summaries.$id'
+import { Route as AuthGoogleCompleteRouteImport } from './routes/auth.google.complete'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -165,11 +165,6 @@ const FeaturesRoute = FeaturesRouteImport.update({
   path: '/features',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FeedbackRoute = FeedbackRouteImport.update({
-  id: '/feedback',
-  path: '/feedback',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const FlowRoute = FlowRouteImport.update({
   id: '/flow',
   path: '/flow',
@@ -213,6 +208,11 @@ const MessagesRoute = MessagesRouteImport.update({
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlannerRoute = PlannerRouteImport.update({
+  id: '/planner',
+  path: '/planner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -360,11 +360,6 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/blog/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CommunitiesIdRoute = CommunitiesIdRouteImport.update({
-  id: '/communities/$id',
-  path: '/communities/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MentorIndexRoute = MentorIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -460,6 +455,11 @@ const AdminSummariesIdRoute = AdminSummariesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AdminSummariesRoute,
 } as any)
+const AuthGoogleCompleteRoute = AuthGoogleCompleteRouteImport.update({
+  id: '/auth/google/complete',
+  path: '/auth/google/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -478,7 +478,6 @@ export interface FileRoutesByFullPath {
   '/drive': typeof DriveRoute
   '/faq': typeof FaqRoute
   '/features': typeof FeaturesRoute
-  '/feedback': typeof FeedbackRoute
   '/flow': typeof FlowRoute
   '/folders': typeof FoldersRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -488,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/mentors': typeof MentorsRouteWithChildren
   '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
+  '/planner': typeof PlannerRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRouteWithChildren
@@ -516,7 +516,6 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog/$slug': typeof BlogSlugRoute
-  '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
   '/mentor/profile': typeof MentorProfileRoute
@@ -536,6 +535,7 @@ export interface FileRoutesByFullPath {
   '/profile/': typeof ProfileIndexRoute
   '/summaries/': typeof SummariesIndexRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
+  '/auth/google/complete': typeof AuthGoogleCompleteRoute
   '/admin/summaries/': typeof AdminSummariesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -554,7 +554,6 @@ export interface FileRoutesByTo {
   '/drive': typeof DriveRoute
   '/faq': typeof FaqRoute
   '/features': typeof FeaturesRoute
-  '/feedback': typeof FeedbackRoute
   '/flow': typeof FlowRoute
   '/folders': typeof FoldersRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -562,6 +561,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
+  '/planner': typeof PlannerRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/record': typeof RecordRoute
@@ -587,7 +587,6 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog/$slug': typeof BlogSlugRoute
-  '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
   '/mentor/profile': typeof MentorProfileRoute
@@ -607,6 +606,7 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileIndexRoute
   '/summaries': typeof SummariesIndexRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
+  '/auth/google/complete': typeof AuthGoogleCompleteRoute
   '/admin/summaries': typeof AdminSummariesIndexRoute
 }
 export interface FileRoutesById {
@@ -627,7 +627,6 @@ export interface FileRoutesById {
   '/drive': typeof DriveRoute
   '/faq': typeof FaqRoute
   '/features': typeof FeaturesRoute
-  '/feedback': typeof FeedbackRoute
   '/flow': typeof FlowRoute
   '/folders': typeof FoldersRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -637,6 +636,7 @@ export interface FileRoutesById {
   '/mentors': typeof MentorsRouteWithChildren
   '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
+  '/planner': typeof PlannerRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRouteWithChildren
@@ -665,7 +665,6 @@ export interface FileRoutesById {
   '/admin/users': typeof AdminUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog_/$slug': typeof BlogSlugRoute
-  '/communities/$id': typeof CommunitiesIdRoute
   '/mentor/earnings': typeof MentorEarningsRoute
   '/mentor/messages': typeof MentorMessagesRoute
   '/mentor/profile': typeof MentorProfileRoute
@@ -685,6 +684,7 @@ export interface FileRoutesById {
   '/profile/': typeof ProfileIndexRoute
   '/summaries/': typeof SummariesIndexRoute
   '/admin/summaries/$id': typeof AdminSummariesIdRoute
+  '/auth/google/complete': typeof AuthGoogleCompleteRoute
   '/admin/summaries/': typeof AdminSummariesIndexRoute
 }
 export interface FileRouteTypes {
@@ -706,7 +706,6 @@ export interface FileRouteTypes {
     | '/drive'
     | '/faq'
     | '/features'
-    | '/feedback'
     | '/flow'
     | '/folders'
     | '/forgot-password'
@@ -716,6 +715,7 @@ export interface FileRouteTypes {
     | '/mentors'
     | '/messages'
     | '/notifications'
+    | '/planner'
     | '/pricing'
     | '/privacy'
     | '/profile'
@@ -744,7 +744,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/auth/callback'
     | '/blog/$slug'
-    | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
     | '/mentor/profile'
@@ -764,6 +763,7 @@ export interface FileRouteTypes {
     | '/profile/'
     | '/summaries/'
     | '/admin/summaries/$id'
+    | '/auth/google/complete'
     | '/admin/summaries/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -782,7 +782,6 @@ export interface FileRouteTypes {
     | '/drive'
     | '/faq'
     | '/features'
-    | '/feedback'
     | '/flow'
     | '/folders'
     | '/forgot-password'
@@ -790,6 +789,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/messages'
     | '/notifications'
+    | '/planner'
     | '/pricing'
     | '/privacy'
     | '/record'
@@ -815,7 +815,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/auth/callback'
     | '/blog/$slug'
-    | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
     | '/mentor/profile'
@@ -835,6 +834,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/summaries'
     | '/admin/summaries/$id'
+    | '/auth/google/complete'
     | '/admin/summaries'
   id:
     | '__root__'
@@ -854,7 +854,6 @@ export interface FileRouteTypes {
     | '/drive'
     | '/faq'
     | '/features'
-    | '/feedback'
     | '/flow'
     | '/folders'
     | '/forgot-password'
@@ -864,6 +863,7 @@ export interface FileRouteTypes {
     | '/mentors'
     | '/messages'
     | '/notifications'
+    | '/planner'
     | '/pricing'
     | '/privacy'
     | '/profile'
@@ -892,7 +892,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/auth/callback'
     | '/blog_/$slug'
-    | '/communities/$id'
     | '/mentor/earnings'
     | '/mentor/messages'
     | '/mentor/profile'
@@ -912,6 +911,7 @@ export interface FileRouteTypes {
     | '/profile/'
     | '/summaries/'
     | '/admin/summaries/$id'
+    | '/auth/google/complete'
     | '/admin/summaries/'
   fileRoutesById: FileRoutesById
 }
@@ -932,7 +932,6 @@ export interface RootRouteChildren {
   DriveRoute: typeof DriveRoute
   FaqRoute: typeof FaqRoute
   FeaturesRoute: typeof FeaturesRoute
-  FeedbackRoute: typeof FeedbackRoute
   FlowRoute: typeof FlowRoute
   FoldersRoute: typeof FoldersRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
@@ -942,6 +941,7 @@ export interface RootRouteChildren {
   MentorsRoute: typeof MentorsRouteWithChildren
   MessagesRoute: typeof MessagesRoute
   NotificationsRoute: typeof NotificationsRoute
+  PlannerRoute: typeof PlannerRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRouteWithChildren
@@ -957,9 +957,9 @@ export interface RootRouteChildren {
   WhatsappSummariesRoute: typeof WhatsappSummariesRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   BlogSlugRoute: typeof BlogSlugRoute
-  CommunitiesIdRoute: typeof CommunitiesIdRoute
   ReviewIdRoute: typeof ReviewIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
+  AuthGoogleCompleteRoute: typeof AuthGoogleCompleteRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1076,13 +1076,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeaturesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/feedback': {
-      id: '/feedback'
-      path: '/feedback'
-      fullPath: '/feedback'
-      preLoaderRoute: typeof FeedbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/flow': {
       id: '/flow'
       path: '/flow'
@@ -1144,6 +1137,13 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/notifications'
       preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/planner': {
+      id: '/planner'
+      path: '/planner'
+      fullPath: '/planner'
+      preLoaderRoute: typeof PlannerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -1349,13 +1349,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/communities/$id': {
-      id: '/communities/$id'
-      path: '/communities/$id'
-      fullPath: '/communities/$id'
-      preLoaderRoute: typeof CommunitiesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/mentor/': {
       id: '/mentor/'
       path: '/'
@@ -1488,6 +1481,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/summaries/$id'
       preLoaderRoute: typeof AdminSummariesIdRouteImport
       parentRoute: typeof AdminSummariesRoute
+    }
+    '/auth/google/complete': {
+      id: '/auth/google/complete'
+      path: '/auth/google/complete'
+      fullPath: '/auth/google/complete'
+      preLoaderRoute: typeof AuthGoogleCompleteRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -1626,7 +1626,6 @@ const rootRouteChildren: RootRouteChildren = {
   DriveRoute: DriveRoute,
   FaqRoute: FaqRoute,
   FeaturesRoute: FeaturesRoute,
-  FeedbackRoute: FeedbackRoute,
   FlowRoute: FlowRoute,
   FoldersRoute: FoldersRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
@@ -1636,6 +1635,7 @@ const rootRouteChildren: RootRouteChildren = {
   MentorsRoute: MentorsRouteWithChildren,
   MessagesRoute: MessagesRoute,
   NotificationsRoute: NotificationsRoute,
+  PlannerRoute: PlannerRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRouteWithChildren,
@@ -1651,9 +1651,9 @@ const rootRouteChildren: RootRouteChildren = {
   WhatsappSummariesRoute: WhatsappSummariesRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   BlogSlugRoute: BlogSlugRoute,
-  CommunitiesIdRoute: CommunitiesIdRoute,
   ReviewIdRoute: ReviewIdRoute,
   ShareTokenRoute: ShareTokenRoute,
+  AuthGoogleCompleteRoute: AuthGoogleCompleteRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

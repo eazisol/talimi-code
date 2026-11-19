@@ -99,15 +99,23 @@ class SessionController extends Controller
         }
 
         $price = $data['type'] === 'chat' ? $profile->chat_price_cents : $profile->zoom_price_cents;
+        $durationMinutes = (int) ($data['duration_minutes'] ?? 30);
 
         // The availability check and the insert run in one transaction, and the
         // unique (mentor_profile_id, slot_lock) index is the final guard: when two
         // students race for the same slot the loser gets a clean 422, never a 500.
         try {
-            $session = DB::transaction(function () use ($profile, $scheduled, $data, $user, $tz, $price) {
+            $session = DB::transaction(function () use ($profile, $scheduled, $data, $user, $tz, $price, $durationMinutes) {
                 MentorProfile::query()->whereKey($profile->id)->lockForUpdate()->first();
 
-                if (! $this->slots->isBookable($profile, $scheduled)) {
+                // Duration-aware overlap (slot_lock alone only covers identical starts).
+                if ($this->slots->overlapsBookedSessions($profile, $scheduled, $durationMinutes)) {
+                    throw ValidationException::withMessages([
+                        'time' => 'That time overlaps an existing booking for this mentor.',
+                    ]);
+                }
+
+                if (! $this->slots->isBookable($profile, $scheduled, $durationMinutes)) {
                     throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
                 }
 
@@ -118,7 +126,7 @@ class SessionController extends Controller
                     'type' => $data['type'],
                     'status' => 'pending',
                     'scheduled_at' => $scheduled->utc(),
-                    'duration_minutes' => $data['duration_minutes'] ?? 30,
+                    'duration_minutes' => $durationMinutes,
                     'timezone' => $tz,
                     'topic' => $data['topic'] ?? null,
                     'note' => $data['note'] ?? null,

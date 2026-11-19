@@ -1,12 +1,15 @@
-<#
+﻿<#
 .SYNOPSIS
   Registers the Talimi queue worker, scheduler and (optionally) Reverb as Windows scheduled tasks under \Talimi.
   Tasks are registered DISABLED unless -Enable is passed; enabling runs safety gates first. Run as Administrator.
+  -Enable still needs explicit owner approval after verification — do not enable by default or from deploy automation.
+  Queue-Worker orphans: Run-QueueWorker.ps1 tracks its php child in $Root\queue-worker.pid and only stops that
+  prior pid when it is THIS Root's queue:work — never unrelated php. This script does not start workers unless -Enable.
   Touches only Talimi tasks/folders. Never touches CPA.
 .EXAMPLE
   $pw = Read-Host -AsSecureString
   .\Install-BackgroundServices.ps1 -WorkerPassword $pw                                    # install, disabled
-  .\Install-BackgroundServices.ps1 -WorkerPassword $pw -Enable                            # after verification
+  .\Install-BackgroundServices.ps1 -WorkerPassword $pw -Enable                            # owner-approved only
   .\Install-BackgroundServices.ps1 -WorkerPassword $pw -Enable -IncludeReverb -ApprovePaidProviders
 #>
 [CmdletBinding()]

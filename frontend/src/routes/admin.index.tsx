@@ -15,6 +15,8 @@ import {
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { ApprovalBadge } from "@/components/admin/PeopleAdmin";
 import { useQuery } from "@tanstack/react-query";
+import { ErrorState } from "@/components/app/StateViews";
+import { errorMessage } from "@/lib/api";
 import { fetchAdminStats, fetchPeople } from "@/lib/admin-api";
 import { fill, monthLabel, planLabel, useAppT } from "@/lib/i18n-app";
 import {
@@ -131,6 +133,20 @@ function AdminDashboard() {
     },
   ];
 
+  if (statsQuery.isError && !stats) {
+    return (
+      <AppShell title={t.admin.pageTitle} role="admin" activeLabel="Overview">
+        <ErrorState
+          message={errorMessage(statsQuery.error, t.states.errorMessage)}
+          onRetry={() => {
+            void statsQuery.refetch();
+            void mentorsQuery.refetch();
+          }}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       title={t.admin.pageTitle}
@@ -208,7 +224,11 @@ function AdminDashboard() {
                 {mentors.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                      {mentorsQuery.isLoading ? t.admin.loadingMentors : t.admin.noMentors}
+                      {mentorsQuery.isLoading
+                        ? t.admin.loadingMentors
+                        : mentorsQuery.isError
+                          ? errorMessage(mentorsQuery.error, t.states.errorMessage)
+                          : t.admin.noMentors}
                     </TableCell>
                   </TableRow>
                 )}
@@ -304,7 +324,7 @@ function AdminDashboard() {
             </div>
             <Button asChild variant="outline" size="sm" className="mt-4 w-full">
               <Link to="/admin/community">
-                {t.admin.openModeration} <ArrowRight className="h-4 w-4" />
+                {t.admin.openModeration} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
               </Link>
             </Button>
           </Card>

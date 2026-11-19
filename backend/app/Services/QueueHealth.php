@@ -53,4 +53,33 @@ class QueueHealth
                     : "{$pending} job(s) queued, {$reserved} being processed."),
         ];
     }
+
+    /** True when the database queue has pending work that no worker is claiming. */
+    public function indicatesStarvation(): bool
+    {
+        $snapshot = $this->snapshot();
+
+        return $snapshot['observable'] === true && $snapshot['healthy'] === false;
+    }
+
+    /**
+     * Whether a stalled lecture may be re-queued from a web request.
+     *
+     * Default (LECTURE_RESCUE_VIA_QUEUE_ONLY=true): only when the queue looks starved.
+     * When the flag is false: allow a queue re-dispatch even without starvation evidence.
+     * Never run ProcessLectureJob inline in the web/IIS request either way.
+     */
+    public function mayRescueStalledLectureViaQueue(): bool
+    {
+        if ($this->indicatesStarvation()) {
+            return true;
+        }
+
+        $queueOnly = filter_var(
+            env('LECTURE_RESCUE_VIA_QUEUE_ONLY', true),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        return ! $queueOnly;
+    }
 }

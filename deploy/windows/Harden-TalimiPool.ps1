@@ -295,6 +295,27 @@ else {
   } else { Write-Host '  No access would be lost on the checked paths.' -ForegroundColor Green }
 }
 
+Write-Host "`n== 5d. C:\Windows\Temp dependency (shared folder: reported, never granted) ==" -ForegroundColor Cyan
+if ($AnonymousOnly) { Write-Host '  -AnonymousOnly: IIS_IUSRS stays in the worker token, nothing changes for temp folders.' -ForegroundColor Green }
+else {
+  $winTemp = Join-Path $env:windir 'Temp'
+  $wtBits = if (Test-Path -LiteralPath $winTemp) { Get-EffectiveBits (Get-LiveAces $winTemp).Aces $tokenAfter } else { [long]0 }
+  $tdp = @(Get-TempDependencyProblems @(Get-PhpIniPaths "$Root\php83\php.ini") (($wtBits -band $WRITE) -ne 0) $winTemp)
+  if ($tdp.Count) { $tdp | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red; $failures.Add("Temp dependency: $_") } } else { Write-Host '  OK: php.ini does not depend on a temp folder the pool token cannot write.' -ForegroundColor Green }
+}
+
+Write-Host "`n== 5e. The pool's generated IIS configuration must stay readable without IIS_IUSRS ==" -ForegroundColor Cyan
+if ($AnonymousOnly) { Write-Host '  -AnonymousOnly: IIS_IUSRS stays in the worker token, nothing changes.' -ForegroundColor Green }
+else {
+  $cfgAccess = Test-PoolConfigAccess $Pool $tokenAfter
+  Write-Host "  directory: $($cfgAccess.Dir)"
+  if ($cfgAccess.Ok) { Write-Host '  OK: the pool token can list/read the directory and the generated .config.' -ForegroundColor Green }
+  else {
+    $cfgAccess.Gaps | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    $failures.Add("The pool could not read its generated IIS configuration without IIS_IUSRS (WAS 2307 -> 5203 -> 5002 -> HTTP 503). Run .\Fix-PoolConfigAccess.ps1 (dry run first): one READ ACE for the Talimi pool on its own directory only. No shared IIS folder and not the Windows temp folder is changed.")
+  }
+}
+
 Write-Host "`n== 6. Commands that -Apply would run (Talimi only) ==" -ForegroundColor Cyan
 Write-Host "  (read-only) snapshot of the pool and of the site's own applicationHost.config location -> $stateDir\runs\run-<id>.json"
 if ($anonNeedsChange) { Write-Host "  appcmd set config `"$Site`" -section:$anonSection /userName:`"`" /commit:apphost" }

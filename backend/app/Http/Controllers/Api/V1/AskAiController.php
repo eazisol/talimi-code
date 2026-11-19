@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\AiNotConfiguredException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
@@ -68,6 +69,11 @@ class AskAiController extends Controller
                 $validated['selection'] ?? null,
                 $summary?->lecture,
             );
+        } catch (AiNotConfiguredException) {
+            return response()->json([
+                'message' => AiNotConfiguredException::USER_MESSAGE,
+                'code' => AiNotConfiguredException::CODE,
+            ], 503);
         } catch (AiRateLimitedException $e) {
             return response()->json([
                 'message' => 'The assistant is busy right now. Please try again in a moment.',

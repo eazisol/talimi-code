@@ -174,7 +174,33 @@ class AdminController extends Controller
         $planActive = $data['provider_plan_active'] ?? null;
         unset($data['provider_plan_active']);
 
+        $roleChanges = array_key_exists('role', $data) && $data['role'] !== $user->role;
+        $statusChanges = array_key_exists('status', $data) && $data['status'] !== $user->status;
+
+        // An admin may not change their own role or status: it is how a platform
+        // ends up with nobody able to administer it.
+        abort_if(
+            $user->id === $request->user()->id && ($roleChanges || $statusChanges),
+            422,
+            'You cannot change your own role or status.',
+        );
+
+        // Never demote or suspend the last active administrator.
+        $losesAdminAccess = $roleChanges && $data['role'] !== 'admin'
+            || $statusChanges && $data['status'] === 'suspended';
+        abort_if(
+            $losesAdminAccess && $this->isLastActiveAdmin($user),
+            422,
+            'You cannot demote or suspend the last active administrator.',
+        );
+
         $user->update($data);
+
+        // A suspension must take effect immediately: revoke every issued token
+        // (including any impersonation token) so no session outlives it.
+        if ($statusChanges && $user->status === 'suspended') {
+            $user->tokens()->delete();
+        }
 
         // The provider plan is an admin-only entitlement, never mass-assigned.
         if ($planActive !== null && $planActive !== (bool) $user->provider_plan_active) {
@@ -196,9 +222,26 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         abort_if($request->user()->id === $id, 422, 'You cannot delete your own account.');
 
-        User::findOrFail($id)->delete();
+        $user = User::findOrFail($id);
+        abort_if($this->isLastActiveAdmin($user), 422, 'You cannot delete the last active administrator.');
+
+        $user->tokens()->delete();
+        $user->delete();
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /** True when this user is an active admin and no other active admin exists. */
+    private function isLastActiveAdmin(User $user): bool
+    {
+        if ($user->role !== 'admin' || $user->status !== 'active') {
+            return false;
+        }
+
+        return ! User::where('role', 'admin')
+            ->where('status', 'active')
+            ->where('id', '!=', $user->id)
+            ->exists();
     }
 
     /**

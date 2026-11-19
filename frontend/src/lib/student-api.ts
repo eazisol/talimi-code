@@ -206,6 +206,53 @@ export type PlanDto = {
   interval?: string;
   features?: string[];
 };
+export type StudentAssignmentDto = {
+  id: number;
+  title: string;
+  due_at: string | null;
+  course_id: number | null;
+  course_name?: string | null;
+  status: string;
+  notes: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+export type StudentGoalDto = {
+  id: number;
+  title: string;
+  target: number;
+  progress: number;
+  period: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+export type StudentReminderDto = {
+  id: number;
+  title: string;
+  remind_at: string | null;
+  channel: string;
+  related_type: string | null;
+  related_id: number | null;
+  sent_at: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+export type AssistantPreferencesDto = {
+  personal_context_enabled: boolean;
+  wellbeing_suggestions_enabled: boolean;
+  wellbeing_consented_at: string | null;
+  wellbeing_platform_enabled: boolean;
+  personal_context_platform_enabled: boolean;
+  wellbeing_active: boolean;
+};
+export type AssistantSuggestionDto = {
+  type: string;
+  label?: string;
+  href?: string;
+  book_href?: string | null;
+  filters?: Record<string, string>;
+  note?: string;
+};
 
 export const studentApi = {
   dashboard: () => apiRequest<DashboardDto>("/dashboard"),
@@ -223,7 +270,12 @@ export const studentApi = {
     locale?: string;
     page?: string;
   }) =>
-    apiRequest<{ answer: string; conversation_id: number; title: string }>("/assistant/chat", {
+    apiRequest<{
+      answer: string;
+      conversation_id: number;
+      title: string;
+      suggestions?: AssistantSuggestionDto[];
+    }>("/assistant/chat", {
       method: "POST",
       body,
     }),
@@ -236,6 +288,116 @@ export const studentApi = {
     ),
   deleteAssistantConversation: (id: number) =>
     apiRequest<{ message: string }>(`/assistant/conversations/${id}`, { method: "DELETE" }),
+
+  // Batch 9 / G5 planner
+  assignments: async () =>
+    toList<StudentAssignmentDto>(
+      (await apiRequest<unknown>("/assistant/assignments")) as never,
+    ),
+  createAssignment: async (body: {
+    title: string;
+    due_at?: string | null;
+    course_id?: number | null;
+    status?: string;
+    notes?: string | null;
+  }) =>
+    toItem<StudentAssignmentDto>(
+      await apiRequest<unknown>("/assistant/assignments", { method: "POST", body }),
+      "assignment",
+    ),
+  updateAssignment: async (
+    id: number,
+    body: Partial<{
+      title: string;
+      due_at: string | null;
+      course_id: number | null;
+      status: string;
+      notes: string | null;
+    }>,
+  ) =>
+    toItem<StudentAssignmentDto>(
+      await apiRequest<unknown>(`/assistant/assignments/${id}`, { method: "PUT", body }),
+      "assignment",
+    ),
+  deleteAssignment: (id: number) =>
+    apiRequest<{ message: string }>(`/assistant/assignments/${id}`, { method: "DELETE" }),
+
+  goals: async () =>
+    toList<StudentGoalDto>((await apiRequest<unknown>("/assistant/goals")) as never),
+  createGoal: async (body: {
+    title: string;
+    target?: number;
+    progress?: number;
+    period?: string;
+  }) =>
+    toItem<StudentGoalDto>(
+      await apiRequest<unknown>("/assistant/goals", { method: "POST", body }),
+      "goal",
+    ),
+  updateGoal: async (
+    id: number,
+    body: Partial<{ title: string; target: number; progress: number; period: string }>,
+  ) =>
+    toItem<StudentGoalDto>(
+      await apiRequest<unknown>(`/assistant/goals/${id}`, { method: "PUT", body }),
+      "goal",
+    ),
+  deleteGoal: (id: number) =>
+    apiRequest<{ message: string }>(`/assistant/goals/${id}`, { method: "DELETE" }),
+
+  reminders: async (pendingOnly = false) =>
+    toList<StudentReminderDto>(
+      (await apiRequest<unknown>(
+        `/assistant/reminders${pendingOnly ? "?pending_only=1" : ""}`,
+      )) as never,
+    ),
+  createReminder: async (body: {
+    title: string;
+    remind_at: string;
+    related_type?: string | null;
+    related_id?: number | null;
+  }) =>
+    toItem<StudentReminderDto>(
+      await apiRequest<unknown>("/assistant/reminders", { method: "POST", body }),
+      "reminder",
+    ),
+  updateReminder: async (
+    id: number,
+    body: Partial<{
+      title: string;
+      remind_at: string;
+      related_type: string | null;
+      related_id: number | null;
+    }>,
+  ) =>
+    toItem<StudentReminderDto>(
+      await apiRequest<unknown>(`/assistant/reminders/${id}`, { method: "PUT", body }),
+      "reminder",
+    ),
+  deleteReminder: (id: number) =>
+    apiRequest<{ message: string }>(`/assistant/reminders/${id}`, { method: "DELETE" }),
+
+  assistantPreferences: async () =>
+    toItem<AssistantPreferencesDto>(
+      await apiRequest<unknown>("/assistant/preferences"),
+      "preferences",
+    ),
+  updateAssistantPreferences: async (body: {
+    personal_context_enabled?: boolean;
+    wellbeing_suggestions_enabled?: boolean;
+  }) =>
+    toItem<AssistantPreferencesDto>(
+      await apiRequest<unknown>("/assistant/preferences", { method: "PUT", body }),
+      "preferences",
+    ),
+  wellbeingConsent: async (consented: boolean) =>
+    toItem<AssistantPreferencesDto>(
+      await apiRequest<unknown>("/assistant/preferences/wellbeing-consent", {
+        method: "POST",
+        body: { consented },
+      }),
+      "preferences",
+    ),
   reportProblem: (body: FormData) =>
     apiRequest<{ message: string; report: { id: string | number; status: string } }>(
       "/support/reports",

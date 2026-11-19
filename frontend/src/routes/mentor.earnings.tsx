@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/table";
 import { Wallet, Clock, TrendingUp, Download, Video, MessageSquare } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { ErrorState } from "@/components/app/StateViews";
+import { errorMessage } from "@/lib/api";
 import { fetchMentorEarnings, fetchMentorEarningsSummary } from "@/lib/admin-api";
 import { monthLabel, useAppT } from "@/lib/i18n-app";
 
@@ -59,6 +61,21 @@ function EarningsPage() {
       tint: "bg-success",
     },
   ];
+
+  const failed = (rowsQuery.isError && !rowsQuery.data) || (summaryQuery.isError && !summary);
+  if (failed) {
+    return (
+      <AppShell title={t.mentorEarnings.pageTitle} role="mentor" activeLabel="Earnings">
+        <ErrorState
+          message={errorMessage(rowsQuery.error ?? summaryQuery.error, t.states.errorMessage)}
+          onRetry={() => {
+            void rowsQuery.refetch();
+            void summaryQuery.refetch();
+          }}
+        />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell

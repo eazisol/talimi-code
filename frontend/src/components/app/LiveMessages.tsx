@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { Search, Send, MessageSquare, ArrowLeft, Loader2 } from "lucide-react";
+import { Search, Send, MessageSquare, ArrowLeft, Loader2, WifiOff } from "lucide-react";
 import { useAppT, errorMessage } from "@/lib/i18n-app";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
@@ -98,7 +98,9 @@ export function LiveMessages({
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [threadError, setThreadError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [socketReady, setSocketReady] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -152,6 +154,7 @@ export function LiveMessages({
     try {
       const { conversation, messages: list, me } = await messagesApi.thread(conversationId);
       if (activeIdRef.current !== conversationId) return;
+      setThreadError("");
       setMessages((prev) => (showSpinner ? list : mergeMessages(prev, list)));
       if (list.length)
         lastIdRef.current = Math.max(lastIdRef.current, ...list.map((message) => message.id));
@@ -218,7 +221,14 @@ export function LiveMessages({
   useEffect(() => {
     if (activeId === null) return;
     lastIdRef.current = 0;
-    loadThread(activeId, true).catch((cause) => toast.error(errorMessage(cause, openFailed)));
+    setMessages([]);
+    setThreadError("");
+    loadThread(activeId, true).catch((cause) => {
+      if (activeIdRef.current !== activeId) return;
+      const message = errorMessage(cause, openFailed);
+      setThreadError(message);
+      toast.error(message);
+    });
   }, [activeId, loadThread, openFailed]);
 
   useEffect(() => {
@@ -334,8 +344,9 @@ export function LiveMessages({
 
   async function send() {
     const text = draft.trim();
-    if (!text || activeId === null) return;
+    if (!text || activeId === null || sending) return;
     setDraft("");
+    setSending(true);
     try {
       const created = await messagesApi.send(activeId, text);
       lastIdRef.current = Math.max(lastIdRef.current, created.id);
@@ -359,11 +370,25 @@ export function LiveMessages({
           ),
         ),
       );
+      // Long-poll / interval cover peers when broadcast is unavailable.
       void loadThread(activeId, false).catch(() => undefined);
     } catch (cause) {
       setDraft(text);
       toast.error(errorMessage(cause, t.messages.notSent));
+    } finally {
+      setSending(false);
     }
+  }
+
+  function retryThread() {
+    if (activeId === null) return;
+    setThreadError("");
+    loadThread(activeId, true).catch((cause) => {
+      if (activeIdRef.current !== activeId) return;
+      const message = errorMessage(cause, openFailed);
+      setThreadError(message);
+      toast.error(message);
+    });
   }
 
   if (loading)
@@ -449,12 +474,12 @@ export function LiveMessages({
               >
                 <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               </Button>
-              <Avatar className="h-10 w-10">
+              <Avatar className="h-10 w-10 shrink-0">
                 <AvatarFallback className="bg-chart-1 font-bold text-primary-foreground">
                   {initialsOf(active.counterpart.name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">
                   {active.counterpart.name ?? t.messages.conversation}
                 </p>
@@ -464,16 +489,35 @@ export function LiveMessages({
               </div>
             </div>
 
+            {!socketReady && (
+              <div
+                className="flex items-center gap-2 border-b border-border/50 bg-secondary/40 px-4 py-2 text-xs text-muted-foreground"
+                role="status"
+              >
+                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{t.messages.pollingNote}</span>
+              </div>
+            )}
+
             <div
               ref={scrollRef}
-              className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4"
+              className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
             >
               {threadLoading && (
                 <div className="grid place-items-center py-8 text-muted-foreground">
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
               )}
+              {!threadLoading && threadError && (
+                <div className="grid place-items-center gap-3 py-10 text-center">
+                  <p className="text-sm text-destructive">{threadError}</p>
+                  <Button variant="outline" size="sm" onClick={retryThread}>
+                    {t.messages.retry}
+                  </Button>
+                </div>
+              )}
               {!threadLoading &&
+                !threadError &&
                 messages.map((m) => {
                   const mine =
                     meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
@@ -481,7 +525,7 @@ export function LiveMessages({
                     <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                       <div
                         className={cn(
-                          "max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-soft",
+                          "max-w-[75%] break-words rounded-2xl px-4 py-2 text-sm shadow-soft",
                           mine
                             ? "bg-primary text-primary-foreground"
                             : "bg-secondary text-foreground",
@@ -500,7 +544,7 @@ export function LiveMessages({
                     </div>
                   );
                 })}
-              {!threadLoading && messages.length === 0 && (
+              {!threadLoading && !threadError && messages.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">
                   {t.messages.sayHello}
                 </p>
@@ -518,14 +562,16 @@ export function LiveMessages({
                   }
                 }}
                 placeholder={t.messages.writePlaceholder}
+                disabled={sending || Boolean(threadError)}
               />
               <Button
                 variant="hero"
                 size="icon"
                 onClick={() => void send()}
                 aria-label={t.messages.send}
+                disabled={sending || !draft.trim() || Boolean(threadError)}
               >
-                <Send className="h-4 w-4" />
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </Button>
             </div>
           </>

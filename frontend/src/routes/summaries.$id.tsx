@@ -220,7 +220,7 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
   const flushList = () => {
     if (!listBuffer.length) return;
     const ul = document.createElement("ul");
-    ul.className = "list-disc space-y-1 pl-5";
+    ul.className = "list-disc space-y-1 ps-5";
     listBuffer.forEach((li) => ul.appendChild(li));
     grouped.push(ul);
     listBuffer = [];

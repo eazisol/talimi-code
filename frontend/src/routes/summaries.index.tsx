@@ -12,6 +12,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -54,63 +57,6 @@ type Summary = {
   mins: number;
   status: "Completed" | "Processing";
 };
-
-const INITIAL: Summary[] = [
-  {
-    id: "intro-biology",
-    title: "Introduction to Biology",
-    course: "Biology 101",
-    lecture: 1,
-    date: "12 May",
-    mins: 48,
-    status: "Completed",
-  },
-  {
-    id: "cell-division",
-    title: "Cell Division & Mitosis",
-    course: "Biology 101",
-    lecture: 2,
-    date: "05 May",
-    mins: 41,
-    status: "Completed",
-  },
-  {
-    id: "data-trees",
-    title: "Data Structures — Trees",
-    course: "CS 210",
-    lecture: 3,
-    date: "10 May",
-    mins: 62,
-    status: "Completed",
-  },
-  {
-    id: "big-o",
-    title: "Big-O & Complexity",
-    course: "CS 210",
-    lecture: 2,
-    date: "02 May",
-    mins: 37,
-    status: "Completed",
-  },
-  {
-    id: "organic-chem",
-    title: "Organic Chemistry Basics",
-    course: "Chem 120",
-    lecture: 1,
-    date: "08 May",
-    mins: 55,
-    status: "Processing",
-  },
-  {
-    id: "integrals",
-    title: "Definite Integrals",
-    course: "Calculus II",
-    lecture: 4,
-    date: "28 Apr",
-    mins: 50,
-    status: "Completed",
-  },
-];
 
 function SummariesPage() {
   const { t } = useAppT();
@@ -254,13 +200,11 @@ function SummariesPage() {
       toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.deleteFailed);
     }
   }
-  async function move(id: string) {
+  async function move(id: string, courseId: string | number) {
     const s = items.find((x) => x.id === id);
     if (!s) return;
-    const courseId = window.prompt(t.summaries.moveCoursePrompt);
-    if (!courseId) return;
     try {
-      await studentApi.moveSummary(id, { course_id: courseId });
+      await studentApi.moveSummary(id, { course_id: String(courseId) });
       toast.success(t.summaries.moved);
       announceStudentDataChange("summaries", "courses");
       void reloadSummaries();
@@ -487,9 +431,21 @@ function SummariesPage() {
                               <DropdownMenuItem onSelect={() => void rename(s.id)}>
                                 <Pencil className="h-4 w-4" /> {t.summaries.rename}
                               </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => void move(s.id)}>
-                                <FolderInput className="h-4 w-4" /> {t.summaries.moveToCourse}
-                              </DropdownMenuItem>
+                              <DropdownMenuSub>
+                                <DropdownMenuSubTrigger disabled={courses.length === 0}>
+                                  <FolderInput className="h-4 w-4" /> {t.summaries.moveToCourse}
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent className="max-h-64 overflow-y-auto">
+                                  {courses.map((course) => (
+                                    <DropdownMenuItem
+                                      key={course.id}
+                                      onSelect={() => void move(s.id, course.id)}
+                                    >
+                                      {course.name}
+                                    </DropdownMenuItem>
+                                  ))}
+                                </DropdownMenuSubContent>
+                              </DropdownMenuSub>
                               <DropdownMenuItem onSelect={() => void share(s.id)}>
                                 <Share2 className="h-4 w-4" /> {t.summaries.shareLink}
                               </DropdownMenuItem>

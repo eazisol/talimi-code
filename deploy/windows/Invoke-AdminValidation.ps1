@@ -89,6 +89,9 @@ Record 'A5' 'Test-DeployBackend.ps1 (robocopy vs the storage junction, .env/web.
 # A5b IIS hardening: snapshot/restore, bounded start/health, rollback and critical outcome against a simulator (no IIS is touched)
 $r = Invoke-Child 'Test-IisHardening.ps1'
 Record 'A5b' 'Test-IisHardening.ps1 (site-scoped apphost snapshot/restore, bounded start + health, verified rollback, critical outcome; simulator)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ')
+# A5c CPA isolation: plan, apply, verification, rollback and critical outcome on DISPOSABLE folders (no real CPA path is touched)
+$r = Invoke-Child 'Test-CpaIsolation.ps1'
+Record 'A5c' 'Test-CpaIsolation.ps1 (CPA least-privilege isolation: preflight, link refusal, apply, verification, exact rollback, critical outcome; disposable folders)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | ForEach-Object { $_.Substring(0, [Math]::Min(230, $_.Length)) }) -join ' || ')
 # A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 $nodeExe = $null; $nodeSource = ''

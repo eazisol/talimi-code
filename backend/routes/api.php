@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\AdminStudentVerificationController;
 use App\Http\Controllers\Api\V1\AdminSupportReportController;
 use App\Http\Controllers\Api\V1\AskAiController;
 use App\Http\Controllers\Api\V1\AssistantController;
+use App\Http\Controllers\Api\V1\AssistantPreferenceController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BlogController;
 use App\Http\Controllers\Api\V1\BookController;
@@ -41,7 +42,10 @@ use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SessionReviewController;
+use App\Http\Controllers\Api\V1\StudentAssignmentController;
 use App\Http\Controllers\Api\V1\StudentDirectoryController;
+use App\Http\Controllers\Api\V1\StudentGoalController;
+use App\Http\Controllers\Api\V1\StudentReminderController;
 use App\Http\Controllers\Api\V1\StudentVerificationController;
 use App\Http\Controllers\Api\V1\StudyController;
 use App\Http\Controllers\Api\V1\SummaryController;
@@ -100,13 +104,16 @@ Route::get('/books/{id}/file', [BookController::class, 'file'])
 Route::post('/public/webhooks/payments', [WebhookController::class, 'payments']);
 
 // Protected routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/broadcasting/auth', fn (Request $request) => Broadcast::auth($request));
 
-    // Google Drive
+    // Google Drive (+ Batch9 drive import; confirm-link CSRF flow unchanged)
     Route::post('/auth/google/drive-url', [GoogleAuthController::class, 'driveUrl']);
+    Route::post('/auth/google/confirm-link', [GoogleAuthController::class, 'confirmLink']);
     Route::get('/drive/status', [GoogleDriveController::class, 'status']);
     Route::get('/drive/files', [GoogleDriveController::class, 'files']);
+    // Batch9 drive
+    Route::post('/drive/import', [GoogleDriveController::class, 'import']);
     Route::delete('/drive/disconnect', [GoogleDriveController::class, 'disconnect']);
 
     // Google Calendar (two-way sync)
@@ -133,6 +140,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Profile
     Route::put('/profile', [ProfileController::class, 'update']);
     Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
+    Route::get('/profile/export', [ProfileController::class, 'export'])->middleware('throttle:data-export');
     // Never reachable while an admin is impersonating — see BlockDuringImpersonation.
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware(['not-impersonating', 'throttle:password-change']);
     Route::delete('/profile', [ProfileController::class, 'destroy'])->middleware('not-impersonating');
@@ -249,6 +257,29 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/assistant/conversations', [AssistantController::class, 'conversations']);
     Route::get('/assistant/conversations/{id}', [AssistantController::class, 'conversation']);
     Route::delete('/assistant/conversations/{id}', [AssistantController::class, 'destroy']);
+
+    // Batch9 assistant — G5 planner CRUD + G6 consent scaffold (owner-scoped)
+    Route::get('/assistant/assignments', [StudentAssignmentController::class, 'index']);
+    Route::post('/assistant/assignments', [StudentAssignmentController::class, 'store']);
+    Route::get('/assistant/assignments/{id}', [StudentAssignmentController::class, 'show']);
+    Route::put('/assistant/assignments/{id}', [StudentAssignmentController::class, 'update']);
+    Route::delete('/assistant/assignments/{id}', [StudentAssignmentController::class, 'destroy']);
+
+    Route::get('/assistant/goals', [StudentGoalController::class, 'index']);
+    Route::post('/assistant/goals', [StudentGoalController::class, 'store']);
+    Route::get('/assistant/goals/{id}', [StudentGoalController::class, 'show']);
+    Route::put('/assistant/goals/{id}', [StudentGoalController::class, 'update']);
+    Route::delete('/assistant/goals/{id}', [StudentGoalController::class, 'destroy']);
+
+    Route::get('/assistant/reminders', [StudentReminderController::class, 'index']);
+    Route::post('/assistant/reminders', [StudentReminderController::class, 'store']);
+    Route::get('/assistant/reminders/{id}', [StudentReminderController::class, 'show']);
+    Route::put('/assistant/reminders/{id}', [StudentReminderController::class, 'update']);
+    Route::delete('/assistant/reminders/{id}', [StudentReminderController::class, 'destroy']);
+
+    Route::get('/assistant/preferences', [AssistantPreferenceController::class, 'show']);
+    Route::put('/assistant/preferences', [AssistantPreferenceController::class, 'update']);
+    Route::post('/assistant/preferences/wellbeing-consent', [AssistantPreferenceController::class, 'consentWellbeing']);
 
     // Forum
     Route::get('/forum/threads', [ForumController::class, 'index']);

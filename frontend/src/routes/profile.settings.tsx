@@ -29,8 +29,9 @@ import {
   Loader2,
   Link2,
   Target,
+  Download,
 } from "lucide-react";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiDownload, apiRequest, ApiError } from "@/lib/api";
 import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { StudentVerificationCard } from "@/components/auth/StudentVerificationCard";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
@@ -69,6 +70,7 @@ function ProfileSettings() {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const preferences = auth.user?.notification_preferences;
@@ -144,6 +146,23 @@ function ProfileSettings() {
       navigate({ to: "/", replace: true });
     } catch (cause) {
       toast.error(cause instanceof ApiError ? tx(cause.message) : s.deleteFailed);
+    }
+  }
+
+  async function exportMyData() {
+    setExporting(true);
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      await apiDownload(
+        "/profile/export",
+        `talimi-data-export-${stamp}.json`,
+        "application/json",
+      );
+      toast.success(s.exportSuccess);
+    } catch (cause) {
+      toast.error(errorMessage(cause, s.exportFailed));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -378,6 +397,34 @@ function ProfileSettings() {
                 {t.googleCalendar.connect}
               </Button>
             )}
+          </div>
+        </Card>
+
+        {/* Privacy export */}
+        <Card className="mt-6 border-border/70 p-6 shadow-soft">
+          <div className="flex items-center gap-2">
+            <Download className="h-5 w-5 text-primary" />
+            <h2 className="font-display text-xl font-bold">{s.exportMyData}</h2>
+          </div>
+          <Separator className="my-4" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">{s.exportMyData}</p>
+              <p className="text-sm text-muted-foreground">{s.exportBody}</p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={exporting}
+              data-testid="export-my-data"
+              onClick={() => void exportMyData()}
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}{" "}
+              {s.exportData}
+            </Button>
           </div>
         </Card>
 

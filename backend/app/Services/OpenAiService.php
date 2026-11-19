@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\AiNotConfiguredException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
@@ -465,7 +466,9 @@ class OpenAiService implements AiSummaryProvider
     private function ensureApiKeyConfigured(): void
     {
         if ($this->apiKey === '') {
-            throw new AiRequestFailedException('OPENAI_API_KEY is not configured.');
+            Log::error('OpenAI provider is not configured: API key missing');
+
+            throw AiNotConfiguredException::make();
         }
     }
 

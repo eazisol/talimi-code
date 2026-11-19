@@ -156,6 +156,8 @@ class SummaryController extends Controller
                 $q->whereNull('expires_at')
                     ->orWhere('expires_at', '>', now());
             })
+            // A share dies with its recording: an archived (soft-deleted) lecture 404s like an unknown token.
+            ->whereHas('summary.lecture')
             ->with('summary')
             ->firstOrFail();
 
@@ -178,6 +180,7 @@ class SummaryController extends Controller
                 $q->whereNull('expires_at')
                     ->orWhere('expires_at', '>', now());
             })
+            ->whereHas('summary.lecture')
             ->with('summary')
             ->firstOrFail();
 

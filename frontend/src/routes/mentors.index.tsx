@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { z } from "zod";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,8 +31,15 @@ import {
 import { mentorApi, toMentor, type MentorQuery } from "@/lib/mentor-api";
 import { fill, useAppT } from "@/lib/i18n-app";
 
+const mentorSearch = z.object({
+  q: z.string().optional(),
+  field: z.string().optional(),
+  language: z.string().optional(),
+});
+
 export const Route = createFileRoute("/mentors/")({
   head: () => ({ meta: [{ title: "Find your service provider — Talimi" }] }),
+  validateSearch: (search: Record<string, unknown>) => mentorSearch.parse(search),
   component: Mentors,
 });
 
@@ -41,14 +49,14 @@ const PAGE_SIZE = 12;
 function Mentors() {
   const { t } = useAppT();
   const tm = t.mentorB4;
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [major, setMajor] = useState(ALL);
+  const initial = Route.useSearch();
+  const [q, setQ] = useState(initial.q ?? "");
+  const [debouncedQ, setDebouncedQ] = useState(initial.q ?? "");
+  const [major, setMajor] = useState(initial.field ?? ALL);
   const [uni, setUni] = useState(ALL);
   const [degree, setDegree] = useState(ALL);
-  const [language, setLanguage] = useState(ALL);
+  const [language, setLanguage] = useState(initial.language ?? ALL);
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [service, setService] = useState<"all" | "chat" | "zoom">("all");
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -89,7 +97,7 @@ function Mentors() {
   const LANGUAGES = options.data?.languages ?? [];
 
   return (
-    <AppShell title={t.providers.title} activeLabel="Mentors">
+    <AppShell title={t.providers.title} activeLabel="Providers">
       <div className="mb-6">
         <p className="text-muted-foreground">{t.providers.intro}</p>
       </div>
@@ -106,7 +114,7 @@ function Mentors() {
             className="h-10 ps-9"
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Select value={major} onValueChange={setMajor}>
             <SelectTrigger data-testid="filter-major">
               <div className="flex items-center gap-2">
@@ -153,16 +161,6 @@ function Mentors() {
                   {d}
                 </SelectItem>
               ))}
-            </SelectContent>
-          </Select>
-          <Select value={service} onValueChange={(v) => setService(v as typeof service)}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t.providers.anyService}</SelectItem>
-              <SelectItem value="chat">{t.providers.chat}</SelectItem>
-              <SelectItem value="zoom">{t.providers.zoomCall}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -246,17 +244,13 @@ function Mentors() {
               ))}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4">
-              <div
-                className={`rounded-lg p-2 text-center ${service === "chat" ? "bg-secondary" : ""}`}
-              >
+              <div className="rounded-lg p-2 text-center">
                 <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
                   <MessageSquare className="h-3 w-3" /> {t.providers.chat}
                 </p>
                 <p className="font-display text-lg font-bold">${m.chatPrice}</p>
               </div>
-              <div
-                className={`rounded-lg p-2 text-center ${service === "zoom" ? "bg-secondary" : ""}`}
-              >
+              <div className="rounded-lg p-2 text-center">
                 <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
                   <Video className="h-3 w-3" /> {t.providers.zoom}
                 </p>

@@ -13,6 +13,7 @@ use App\Services\AiService;
 use App\Services\MarkdownService;
 use App\Services\NotificationService;
 use App\Services\StudyActivityService;
+use App\Support\SafeFailureReason;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -68,66 +69,79 @@ class ProcessLectureJob implements ShouldQueue
         Log::info('Processing lecture', ['lecture_id' => $this->lecture->id]);
 
         try {
-            // Step 1: Transcribe
-            $this->lecture->reportProgress('transcribing');
-            $transcript = $ai->transcribe($this->lecture->loadMissing('course'));
+            $summary = $this->lecture->summary;
+            $transcript = is_string($summary?->transcript) ? $summary->transcript : null;
 
-            if (empty($transcript)) {
-                throw new \Exception('Empty transcript received');
-            }
+            // Fresh run: transcribe + summarize. Resume path keeps an existing summary
+            // (e.g. Failed after flashcards) and only finishes the remaining steps.
+            if (! $summary) {
+                $this->lecture->reportProgress('transcribing');
+                $transcript = $ai->transcribe($this->lecture->loadMissing('course'));
 
-            $this->lecture->reportProgress('transcribed');
+                if (empty($transcript)) {
+                    throw new \Exception(SafeFailureReason::EMPTY_TRANSCRIPT);
+                }
 
-            // Step 2: Summarize
-            $this->lecture->update(['status' => LectureStatus::Summarizing]);
-            $this->lecture->reportProgress('summarizing');
+                $this->lecture->reportProgress('transcribed');
 
-            $summaryData = $ai->summarize($this->lecture, $transcript);
-            $this->lecture->reportProgress('summarized');
+                $this->lecture->update(['status' => LectureStatus::Summarizing]);
+                $this->lecture->reportProgress('summarizing');
 
-            // Step 3: Create summary
-            $markdownContent = $summaryData['content'];
-            $summary = Summary::create([
-                'lecture_id' => $this->lecture->id,
-                'title' => $this->lecture->title,
-                'content_markdown' => $markdownContent,
-                'content_html' => MarkdownService::toHtml($markdownContent),
-                'transcript' => $transcript,
-                'language' => $this->lecture->language,
-                'tokens_used' => $summaryData['tokens_used'],
-                'model' => $summaryData['model'],
-            ]);
+                $summaryData = $ai->summarize($this->lecture, $transcript);
+                $this->lecture->reportProgress('summarized');
 
-            // A summarized lecture counts as study time for the streak and weekly goal.
-            $activity->record(
-                $this->lecture->user_id,
-                max(StudyActivityService::MIN_LECTURE_SECONDS, (int) $this->lecture->duration_seconds),
-            );
-
-
-            // Step 4: Generate flashcards
-            $this->lecture->reportProgress('flashcards');
-            $flashcards = $ai->generateFlashcards($this->lecture, $transcript);
-
-            DB::transaction(function () use ($flashcards, $summary) {
-                $deck = FlashcardDeck::create([
-                    'user_id' => $this->lecture->user_id,
-                    'course_id' => $this->lecture->course_id,
+                $markdownContent = $summaryData['content'];
+                $summary = Summary::create([
                     'lecture_id' => $this->lecture->id,
-                    'name' => $this->lecture->title.' - Flashcards',
+                    'title' => $this->lecture->title,
+                    'content_markdown' => $markdownContent,
+                    'content_html' => MarkdownService::toHtml($markdownContent),
+                    'transcript' => $transcript,
+                    'language' => $this->lecture->language,
+                    'tokens_used' => $summaryData['tokens_used'],
+                    'model' => $summaryData['model'],
                 ]);
 
-                foreach ($flashcards as $card) {
-                    Flashcard::create([
-                        'deck_id' => $deck->id,
-                        'front' => $card['front'],
-                        'back' => $card['back'],
-                        'source_summary_id' => $summary->id,
-                    ]);
-                }
-            });
+                // A summarized lecture counts as study time for the streak and weekly goal.
+                $activity->record(
+                    $this->lecture->user_id,
+                    max(StudyActivityService::MIN_LECTURE_SECONDS, (int) $this->lecture->duration_seconds),
+                );
+            }
 
-            // Step 5: Mark as ready
+            if (empty($transcript)) {
+                throw new \Exception(SafeFailureReason::EMPTY_TRANSCRIPT);
+            }
+
+            // Flashcards are optional: failure or an empty result must not leave an
+            // empty deck, and must not keep a summarized lecture stuck as Failed.
+            $this->lecture->reportProgress('flashcards');
+            $flashcards = $this->generateFlashcardsSafely($ai, $transcript);
+
+            if ($flashcards !== [] && ! $this->lecture->flashcardDeck) {
+                DB::transaction(function () use ($flashcards, $summary) {
+                    $deck = FlashcardDeck::create([
+                        'user_id' => $this->lecture->user_id,
+                        'course_id' => $this->lecture->course_id,
+                        'lecture_id' => $this->lecture->id,
+                        'name' => $this->lecture->title.' - Flashcards',
+                    ]);
+
+                    foreach ($flashcards as $card) {
+                        Flashcard::create([
+                            'deck_id' => $deck->id,
+                            'front' => $card['front'],
+                            'back' => $card['back'],
+                            'source_summary_id' => $summary->id,
+                        ]);
+                    }
+                });
+            } elseif ($flashcards === []) {
+                Log::info('Skipping flashcard deck creation; no cards generated', [
+                    'lecture_id' => $this->lecture->id,
+                ]);
+            }
+
             $this->lecture->update(['status' => LectureStatus::Ready]);
             $this->lecture->reportProgress('ready');
             $notifications->lectureReady($this->lecture->fresh(['summary']) ?? $this->lecture, $summary);
@@ -155,7 +169,8 @@ class ProcessLectureJob implements ShouldQueue
 
             $this->lecture->update([
                 'status' => LectureStatus::Failed,
-                'failure_reason' => $e->getMessage(),
+                // The raw message stays in the log above; students only see a safe one.
+                'failure_reason' => SafeFailureReason::forThrowable($e),
             ]);
 
             // A retired model, a blocked prompt or a rejected file fails the same way every
@@ -189,12 +204,15 @@ class ProcessLectureJob implements ShouldQueue
 
         // Only say "max retries" when attempts were actually exhausted; a deterministic
         // failure stops on the first try and its own message is the useful one.
+        // The raw message is only logged above; the stored reason is shown to the student.
+        $safe = SafeFailureReason::forThrowable($exception);
         $reason = match (true) {
             // The framework message ("App\Jobs\ProcessLectureJob has timed out.") is
             // shown to the student, so give them something they can act on.
             $exception instanceof TimeoutExceededException => self::TIMEOUT_FAILURE_REASON,
-            $this->attempts() >= $this->tries => 'Max retries exceeded: '.$exception->getMessage(),
-            default => $exception->getMessage(),
+            $safe === SafeFailureReason::GENERIC => $safe,
+            $this->attempts() >= $this->tries => 'Max retries exceeded: '.$safe,
+            default => $safe,
         };
 
         $this->lecture->update([
@@ -205,11 +223,37 @@ class ProcessLectureJob implements ShouldQueue
         app(NotificationService::class)->lectureFailed($this->lecture->fresh() ?? $this->lecture);
     }
 
+    /**
+     * @return array<int, array{front: string, back: string}>
+     */
+    private function generateFlashcardsSafely(AiService $ai, string $transcript): array
+    {
+        try {
+            $flashcards = $ai->generateFlashcards($this->lecture, $transcript);
+        } catch (\Throwable $e) {
+            Log::warning('Flashcard generation failed; continuing without a deck', [
+                'lecture_id' => $this->lecture->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [];
+        }
+
+        if (! is_array($flashcards) || $flashcards === []) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $flashcards,
+            fn ($card) => is_array($card) && filled($card['front'] ?? null) && filled($card['back'] ?? null)
+        ));
+    }
+
     private function claimLectureForProcessing(): bool
     {
         // fresh() deliberately ignores global scopes, so an archived lecture comes
         // back here and has to be checked for explicitly.
-        $this->lecture = $this->lecture->fresh(['course', 'summary']);
+        $this->lecture = $this->lecture->fresh(['course', 'summary', 'flashcardDeck']);
 
         if (! $this->lecture) {
             return false;
@@ -221,13 +265,20 @@ class ProcessLectureJob implements ShouldQueue
             return false;
         }
 
-        if ($this->lecture->summary || $this->lecture->status === LectureStatus::Ready) {
+        if ($this->lecture->status === LectureStatus::Ready) {
             Log::info('Skipping already processed lecture job', [
                 'lecture_id' => $this->lecture->id,
                 'status' => $this->lecture->status->value,
             ]);
 
             return false;
+        }
+
+        // Summary already exists but Ready was never reached (flashcard failure,
+        // worker death after Summary::create, or a manual retry). Finish remaining
+        // steps without re-transcribing or creating a second summary.
+        if ($this->lecture->summary) {
+            return $this->claimResumeAfterSummary();
         }
 
         if (in_array($this->lecture->status, [LectureStatus::Uploaded, LectureStatus::Queued], true)) {
@@ -251,7 +302,7 @@ class ProcessLectureJob implements ShouldQueue
                 return false;
             }
 
-            $this->lecture = $this->lecture->fresh(['course', 'summary']);
+            $this->lecture = $this->lecture->fresh(['course', 'summary', 'flashcardDeck']);
 
             return true;
         }
@@ -266,7 +317,7 @@ class ProcessLectureJob implements ShouldQueue
                 'heartbeat_at' => now(),
             ]);
 
-            $this->lecture = $this->lecture->fresh(['course', 'summary']);
+            $this->lecture = $this->lecture->fresh(['course', 'summary', 'flashcardDeck']);
 
             return true;
         }
@@ -277,6 +328,67 @@ class ProcessLectureJob implements ShouldQueue
         ]);
 
         return false;
+    }
+
+    /**
+     * Atomically claim a lecture that already has a summary so flashcards / Ready
+     * can finish. Refuses in-flight rows still showing a live heartbeat.
+     */
+    private function claimResumeAfterSummary(): bool
+    {
+        $resumable = [
+            LectureStatus::Uploaded->value,
+            LectureStatus::Queued->value,
+            LectureStatus::Failed->value,
+        ];
+
+        // LectureRetry resets stalled in-flight rows to Queued before dispatch.
+        // A worker auto-retry may still see Failed. Never steal a live worker.
+        if (in_array($this->lecture->status, [LectureStatus::Transcribing, LectureStatus::Summarizing], true)) {
+            Log::info('Skipping lecture job because processing already started', [
+                'lecture_id' => $this->lecture->id,
+                'status' => $this->lecture->status->value,
+                'has_summary' => true,
+            ]);
+
+            return false;
+        }
+
+        if (! in_array($this->lecture->status->value, $resumable, true)) {
+            Log::info('Skipping already processed lecture job', [
+                'lecture_id' => $this->lecture->id,
+                'status' => $this->lecture->status->value,
+                'has_summary' => true,
+            ]);
+
+            return false;
+        }
+
+        $claimed = Lecture::whereKey($this->lecture->id)
+            ->whereIn('status', $resumable)
+            ->whereHas('summary')
+            ->update([
+                'status' => LectureStatus::Summarizing,
+                'failure_reason' => null,
+                'progress' => Lecture::STAGE_PROGRESS['flashcards'],
+                'progress_stage' => 'flashcards',
+                'processing_started_at' => now(),
+                'heartbeat_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        if (! $claimed) {
+            Log::info('Skipping lecture job because another worker claimed it', [
+                'lecture_id' => $this->lecture->id,
+                'has_summary' => true,
+            ]);
+
+            return false;
+        }
+
+        $this->lecture = $this->lecture->fresh(['course', 'summary', 'flashcardDeck']);
+
+        return (bool) $this->lecture?->summary;
     }
 
     private function hasBuiltInRetriesRemaining(): bool

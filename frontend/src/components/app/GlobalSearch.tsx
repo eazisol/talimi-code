@@ -222,7 +222,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         icon: MessagesSquare,
         go: () => {
           close();
-          navigate({ to: "/communities/$id", params: { id: String(th.id) } });
+          navigate({ to: "/community", search: { thread: Number(th.id) } });
         },
       })),
       ...(results.providers ?? []).map((pr) => ({
@@ -276,7 +276,7 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   return (
     <div ref={rootRef} className={cn("relative", className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
         role="combobox"
@@ -335,7 +335,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={hit.go}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
+                    "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors",
                     index === active ? "bg-secondary" : "hover:bg-secondary/60",
                   )}
                 >

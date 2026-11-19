@@ -299,7 +299,9 @@ class QuizGenerationTest extends TestCase
 
     public function test_it_returns_502_when_generation_fails(): void
     {
-        Http::fake(['*:generateContent' => Http::response(['error' => 'boom'], 500)]);
+        // B7: 500/502/504 are retryable outages (429 AI_RATE_LIMITED, like 503), so a
+        // permanent failure is now represented by a non-retryable status such as 400.
+        Http::fake(['*:generateContent' => Http::response(['error' => 'boom'], 400)]);
         $user = $this->makeUser();
 
         $this->actingAs($user)

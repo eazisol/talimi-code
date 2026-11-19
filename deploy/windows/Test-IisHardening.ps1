@@ -221,6 +221,44 @@ try {
   Expect 'the differential access report finds a folder where IIS_IUSRS alone grants the access that dropping the group would remove' ($loss.Count -eq 1 -and $loss[0].Path -eq $acc -and $loss[0].Lost -match 'READ')
   icacls.exe $acc /remove:g '*S-1-5-32-568' | Out-Null
   Expect 'and reports nothing once IIS_IUSRS no longer matters for that folder' (@(Get-AccessLoss @($acc) @('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', 'S-1-5-32-568') @('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11')).Count -eq 0)
+
+  Write-Host "`n-- 10. generated pool configuration directory (WAS 2307) and temp dependency; disposable folders, synthetic pool SID --"
+  $ps = 'S-1-5-19'; $sp19 = '^S-1-5-19$'          # icacls rejects unmapped S-1-5-82 SIDs, so a resolvable stand-in is used with the test-only -SidPattern
+  $tokToday = @('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', $ps, 'S-1-5-32-568'); $tokAfter = @('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', $ps)
+  $cb = Join-Path $base 'appPools'; New-Item -ItemType Directory $cb | Out-Null
+  icacls.exe $cb /inheritance:r /grant "*${me}:(OI)(CI)F" '*S-1-5-32-568:(OI)(CI)RX' | Out-Null          # shared parent: only IIS_IUSRS (as on the VPS)
+  $cd = Join-Path $cb 'Talimi-Staging'; New-Item -ItemType Directory $cd | Out-Null; $cf = Join-Path $cd 'Talimi-Staging.config'
+  Set-Content $cf '<configuration/>'; icacls.exe $cf /grant "*${ps}:R" | Out-Null                         # the file already grants the pool Read, the directory does not
+  $parentSddl = (Get-Acl $cb).Sddl; $otherDir = Join-Path $cb 'CPA-Pool'; New-Item -ItemType Directory $otherDir | Out-Null; $otherSddl = (Get-Acl $otherDir).Sddl
+  $t0r = Test-PoolConfigAccess $P $tokToday $cb; $t1r = Test-PoolConfigAccess $P $tokAfter $cb
+  Expect 'VPS reproduction: with IIS_IUSRS in the token the config is readable; without it the pool cannot list/read its own directory' ($t0r.Ok -and -not $t1r.Ok -and ($t1r.Gaps -join ' ') -match 'cannot list/read the directory' -and ($t1r.Gaps -join ' ') -notmatch 'cannot read .*\.config')
+  $wi = @(Grant-PoolConfigAccess $P $ps (Join-Path $base 'cfgbak') $cb -WhatIfOnly -SidPattern $sp19)
+  Expect 'the dry-run form returns the exact commands and changes nothing' ($wi.Count -eq 3 -and $wi[1] -match '\(OI\)\(CI\)\(R\)' -and -not (Test-PoolConfigAccess $P $tokAfter $cb).Ok -and -not (Test-Path (Join-Path $base 'cfgbak')))
+  [void](Grant-PoolConfigAccess $P $ps (Join-Path $base 'cfgbak') $cb -SidPattern $sp19)
+  $g = Test-PoolConfigAccess $P $tokAfter $cb
+  $poolAces = @((Get-Acl $cd).Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $ps })
+  Expect 'the grant closes the gap with ONE inheritable Read ACE for the pool on its own directory (no write, no execute-only extras), after an ACL backup' ($g.Ok -and $poolAces.Count -eq 1 -and ($poolAces[0].FileSystemRights -band [Security.AccessControl.FileSystemRights]::Write) -eq 0 -and @(Get-ChildItem (Join-Path $base 'cfgbak') -Filter 'poolconfig-acl-*.txt').Count -eq 1)
+  Expect 'shared parents and a neighbouring (CPA-like) pool directory are byte-identical in ACL' ((Get-Acl $cb).Sddl -eq $parentSddl -and (Get-Acl $otherDir).Sddl -eq $otherSddl)
+  Remove-Item $cf -Force; Set-Content $cf '<configuration a="regenerated"/>'
+  Expect 'config regeneration: a deleted and re-created .config inherits the grant' ((Test-PoolConfigAccess $P $tokAfter $cb).Ok -and ((Get-TokenBits @((Get-Acl $cf).Access) $tokAfter) -band 1) -eq 1)
+  $tmpf = Join-Path $cd 'Talimi-Staging.config.new'; Set-Content $tmpf '<configuration a="atomic"/>'; Move-Item $tmpf $cf -Force
+  Expect 'config replacement (write new file, move over the old one) keeps the pool able to read it' ((Test-PoolConfigAccess $P $tokAfter $cb).Ok)
+  Remove-Item $cd -Recurse -Force; New-Item -ItemType Directory $cd | Out-Null; Set-Content $cf '<configuration/>'; icacls.exe $cf /grant "*${ps}:R" | Out-Null
+  $lost = Test-PoolConfigAccess $P $tokAfter $cb
+  Expect 'directory re-created by WAS (inherits only IIS_IUSRS): the loss is DETECTED by the preflight check (limit of the fix, reported not hidden)' (-not $lost.Ok)
+  [void](Grant-PoolConfigAccess $P $ps (Join-Path $base 'cfgbak') $cb -SidPattern $sp19)
+  Expect 'and the same single grant repairs it again' ((Test-PoolConfigAccess $P $tokAfter $cb).Ok -and (Get-Acl $cb).Sddl -eq $parentSddl)
+  Expect 'guards: a non-pool SID (default pattern), other pool name, missing directory, and a link are all refused' ((Throws { Grant-PoolConfigAccess $P 'S-1-5-32-545' (Join-Path $base 'cfgbak') $cb }) -and (Throws { Grant-PoolConfigAccess 'CPA-Pool' $ps (Join-Path $base 'cfgbak') $cb -SidPattern $sp19 }) -and (Throws { Grant-PoolConfigAccess $P $ps (Join-Path $base 'cfgbak') (Join-Path $base 'nope') -SidPattern $sp19 }))
+  $lb = Join-Path $base 'linkbase'; New-Item -ItemType Directory $lb, (Join-Path $base 'linktarget') | Out-Null; cmd /c "mklink /J `"$lb\Talimi-Staging`" `"$base\linktarget`"" | Out-Null
+  Expect 'a directory that is a link is refused (the target is never modified)' ((Throws { Grant-PoolConfigAccess $P $ps (Join-Path $base 'cfgbak') $lb -SidPattern $sp19 }))
+  cmd /c "rmdir `"$lb\Talimi-Staging`"" | Out-Null
+  $miss = Test-PoolConfigAccess $P $tokAfter (Join-Path $base 'nope')
+  Expect 'a missing generated-config directory fails closed (access cannot be proven)' (-not $miss.Ok -and ($miss.Gaps -join ' ') -match 'does not exist')
+  $wt = Join-Path $base 'fakewin\Temp'
+  $unset = @(Get-TempDependencyProblems @() $false $wt); $setOk = @(Get-TempDependencyProblems @([pscustomobject]@{ Key = 'upload_tmp_dir'; Path = 'C:\Talimi-Staging\tmp' }, [pscustomobject]@{ Key = 'sys_temp_dir'; Path = 'C:\Talimi-Staging\tmp' }) $false $wt)
+  $intoWin = @(Get-TempDependencyProblems @([pscustomobject]@{ Key = 'upload_tmp_dir'; Path = $wt }, [pscustomobject]@{ Key = 'sys_temp_dir'; Path = "$wt\php" }) $false $wt)
+  Expect 'temp dependency: unset keys and keys pointing into the Windows temp folder are problems unless the pool can already write there; Talimi folders are fine' ($unset.Count -eq 2 -and $setOk.Count -eq 0 -and $intoWin.Count -eq 2 -and @(Get-TempDependencyProblems @() $true $wt).Count -eq 0)
+  Expect 'the Windows temp folder is never granted: no function of the fix names it in an icacls command' (-not ((Get-Content "$PSScriptRoot\Fix-PoolConfigAccess.ps1", "$PSScriptRoot\IisHardening.ps1" -Raw) -match 'icacls[^\r\n]*(windir|Windows[\\]Temp)'))
   $completed = $true
 } catch { Write-Host ("FAIL  test aborted: " + ($_.Exception.Message -replace '\s+', ' ')) -ForegroundColor Red; $fail++ }
 finally {

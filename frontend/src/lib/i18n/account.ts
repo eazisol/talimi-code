@@ -119,6 +119,17 @@ const en = {
     loadFailed: "Could not load your Drive files. Try syncing again.",
     noFiles: "No files matched your search.",
     openInDrive: "Open {name} in Google Drive",
+    import: "Import",
+    importing: "Importing…",
+    importAsLecture: "Import {name} as a lecture",
+    importPending:
+      "Drive import is not configured yet. You can browse files now; an administrator can enable import later.",
+    importSuccess: "Imported as a lecture. Processing starts when the AI queue is configured.",
+    importFailed: "Could not import that file.",
+    importWrongType: "Only lecture audio/video files can be imported.",
+    importTooLarge: "That file is too large to import.",
+    importDisabled: "Drive import is not enabled yet.",
+    importReconnect: "Talimi no longer has access to your Google Drive. Please connect it again.",
   },
   messages: {
     pageTitle: "Messages",
@@ -133,6 +144,9 @@ const en = {
     writePlaceholder: "Write a message…",
     send: "Send message",
     back: "Back to conversations",
+    // Same meaning as notifications.offlineTitle — shown when Reverb is down and long-poll is used.
+    pollingNote: "Live chat unavailable — messages still refresh automatically.",
+    retry: "Try again",
   },
   notifications: {
     pageTitle: "Notifications",
@@ -272,6 +286,12 @@ const en = {
     goalRange: "Choose between 10 and 2400 minutes.",
     googleCalendarHint:
       "Disconnect to stop the two-way sync between Talimi and your Google Calendar.",
+    exportMyData: "Export my data",
+    exportBody:
+      "Download a JSON file of the profile, study content and activity Talimi holds for your account.",
+    exportData: "Export data",
+    exportSuccess: "Your data export downloaded.",
+    exportFailed: "Could not export your data.",
     dangerZone: "Danger zone",
     deleteMyAccount: "Delete my account",
     deleteBody:
@@ -537,6 +557,17 @@ const ar: Sections = {
     loadFailed: "تعذّر تحميل ملفات Drive. جرّب المزامنة مرة أخرى.",
     noFiles: "لا توجد ملفات تطابق بحثك.",
     openInDrive: "فتح {name} في Google Drive",
+    import: "استيراد",
+    importing: "جارٍ الاستيراد…",
+    importAsLecture: "استيراد {name} كمحاضرة",
+    importPending:
+      "استيراد Drive غير مُعدّ بعد. يمكنك تصفح الملفات الآن؛ يمكن للمسؤول تفعيل الاستيراد لاحقًا.",
+    importSuccess: "تم الاستيراد كمحاضرة. تبدأ المعالجة عند تهيئة قائمة انتظار الذكاء الاصطناعي.",
+    importFailed: "تعذّر استيراد هذا الملف.",
+    importWrongType: "يمكن استيراد ملفات الصوت/الفيديو الخاصة بالمحاضرات فقط.",
+    importTooLarge: "هذا الملف كبير جدًا للاستيراد.",
+    importDisabled: "استيراد Drive غير مفعّل بعد.",
+    importReconnect: "لم يعد لدى تعليمي صلاحية الوصول إلى Google Drive. يرجى ربطه من جديد.",
   },
   messages: {
     pageTitle: "الرسائل",
@@ -551,6 +582,8 @@ const ar: Sections = {
     writePlaceholder: "اكتب رسالة…",
     send: "إرسال الرسالة",
     back: "العودة إلى المحادثات",
+    pollingNote: "الدردشة المباشرة غير متاحة — ما زالت الرسائل تُحدَّث تلقائيًا.",
+    retry: "حاول مرة أخرى",
   },
   notifications: {
     pageTitle: "الإشعارات",
@@ -689,6 +722,12 @@ const ar: Sections = {
     goalSaveFailed: "تعذّر حفظ هدفك الأسبوعي.",
     goalRange: "اختر بين 10 و2400 دقيقة.",
     googleCalendarHint: "افصل الحساب لإيقاف المزامنة الثنائية بين Talimi وتقويم Google.",
+    exportMyData: "Export my data",
+    exportBody:
+      "Download a JSON file of the profile, study content and activity Talimi holds for your account.",
+    exportData: "Export data",
+    exportSuccess: "Your data export downloaded.",
+    exportFailed: "Could not export your data.",
     dangerZone: "منطقة الخطر",
     deleteMyAccount: "حذف حسابي",
     deleteBody:
@@ -952,6 +991,17 @@ const he: Sections = {
     loadFailed: "לא ניתן לטעון את קובצי ה-Drive. נסו לסנכרן שוב.",
     noFiles: "לא נמצאו קבצים התואמים לחיפוש.",
     openInDrive: "פתיחת {name} ב-Google Drive",
+    import: "ייבוא",
+    importing: "מייבא…",
+    importAsLecture: "ייבוא {name} כהרצאה",
+    importPending:
+      "ייבוא מ-Drive עדיין לא מוגדר. אפשר לדפדף בקבצים עכשיו; מנהל יוכל להפעיל ייבוא מאוחר יותר.",
+    importSuccess: "יובא כהרצאה. העיבוד מתחיל כשתור ה-AI מוגדר.",
+    importFailed: "לא ניתן לייבא את הקובץ הזה.",
+    importWrongType: "ניתן לייבא רק קובצי שמע/וידאו של הרצאות.",
+    importTooLarge: "הקובץ גדול מדי לייבוא.",
+    importDisabled: "ייבוא מ-Drive עדיין לא מופעל.",
+    importReconnect: "לתלימי אין עוד גישה ל-Google Drive שלך. יש לחבר אותו מחדש.",
   },
   messages: {
     pageTitle: "הודעות",
@@ -966,6 +1016,8 @@ const he: Sections = {
     writePlaceholder: "כתבו הודעה…",
     send: "שליחת הודעה",
     back: "חזרה לשיחות",
+    pollingNote: "צ׳אט חי אינו זמין — ההודעות עדיין מתרעננות אוטומטית.",
+    retry: "נסו שוב",
   },
   notifications: {
     pageTitle: "התראות",
@@ -1104,6 +1156,12 @@ const he: Sections = {
     goalSaveFailed: "לא ניתן לשמור את היעד השבועי.",
     goalRange: "בחרו בין 10 ל-2400 דקות.",
     googleCalendarHint: "נתקו כדי לעצור את הסנכרון הדו-כיווני בין Talimi ליומן Google.",
+    exportMyData: "Export my data",
+    exportBody:
+      "Download a JSON file of the profile, study content and activity Talimi holds for your account.",
+    exportData: "Export data",
+    exportSuccess: "Your data export downloaded.",
+    exportFailed: "Could not export your data.",
     dangerZone: "אזור מסוכן",
     deleteMyAccount: "מחיקת החשבון שלי",
     deleteBody:

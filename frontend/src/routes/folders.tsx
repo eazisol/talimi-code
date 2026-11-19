@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
+import { ErrorState } from "@/components/app/StateViews";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +40,10 @@ function FoldersPage() {
     () =>
       studentApi
         .folders()
-        .then((result) => setFolders(toList(result)))
+        .then((result) => {
+          setFolders(toList(result));
+          setError("");
+        })
         .catch((cause) =>
           setError(cause instanceof ApiError ? tx(cause.message) : t.folders.loadFailed),
         )
@@ -233,10 +237,27 @@ function FoldersPage() {
           {t.folders.loading}
         </div>
       )}
-      {error && (
+      {error && !loading && folders.length === 0 && (
+        <div role="alert">
+          <ErrorState
+            message={error}
+            onRetry={() => {
+              setError("");
+              setLoading(true);
+              void loadFolders();
+            }}
+          />
+        </div>
+      )}
+      {error && folders.length > 0 && (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {error}
         </p>
+      )}
+      {!loading && !error && folders.length === 0 && (
+        <div className="grid place-items-center rounded-xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
+          {t.folders.noSnippets}
+        </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {folders.map((f) => (

@@ -66,6 +66,8 @@ export type MessageDto = {
   body: string;
   read_at?: string | null;
   created_at: string;
+  /** Present on send responses: false when Reverb/broadcast threw (message still saved). */
+  broadcasted?: boolean;
 };
 
 export type DueCardDto = {

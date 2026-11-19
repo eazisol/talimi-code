@@ -114,6 +114,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-change', function (Request $request) {
             return Limit::perMinute(5)->by('password-change:'.($request->user()?->id ?: $request->ip()));
         });
+        // Privacy data export — own bucket so ordinary API traffic cannot exhaust it.
+        RateLimiter::for('data-export', function (Request $request) {
+            return Limit::perHour(3)->by('data-export:'.($request->user()?->id ?: $request->ip()));
+        });
         // --- batch5 E end ---
 
         RateLimiter::for('lecture-chunks', function (Request $request) {

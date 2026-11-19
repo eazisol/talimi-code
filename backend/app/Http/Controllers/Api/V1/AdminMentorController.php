@@ -51,6 +51,16 @@ class AdminMentorController extends Controller
         $this->authorizeAdmin($request);
 
         $profile = MentorProfile::findOrFail($id);
+
+        if (! filled($profile->certificate_path)) {
+            return response()->json([
+                'message' => 'A certificate must be uploaded before this mentor can be approved.',
+                'errors' => [
+                    'certificate_path' => ['Certificate is required before approval.'],
+                ],
+            ], 422);
+        }
+
         $profile->update([
             'verification_status' => 'approved',
             'rejection_reason' => null,

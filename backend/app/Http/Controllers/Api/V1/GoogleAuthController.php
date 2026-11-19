@@ -127,45 +127,42 @@ class GoogleAuthController extends Controller
             return redirect()->away($callback.'?error='.urlencode('Google sign-in failed. Please try again.'));
         }
 
-        $grantedScopes = array_filter(explode(' ', (string) $request->query('scope', '')));
+        // Prefer scopes from the token response (Socialite approvedScopes), never the
+        // redirect query string which an attacker can spoof.
+        $grantedScopes = array_values(array_filter(
+            is_array($googleUser->approvedScopes ?? null)
+                ? $googleUser->approvedScopes
+                : explode(' ', (string) ($googleUser->approvedScopes ?? ''))
+        ));
 
         if (in_array($state['intent'], ['drive', 'calendar'], true)) {
-            $user = User::find($state['user_id']);
-            if (! $user) {
+            // Do not attach tokens from the OAuth callback alone: the cache state
+            // names the initiating user, but the browser completing consent may
+            // not be that user's session. Park the grant behind a one-time code
+            // that only the authenticated initiator can confirm.
+            if (! $state['user_id']) {
                 return redirect()->away($callback.'?error='.urlencode('Session expired. Please log in again.'));
             }
 
-            $this->google->storeTokens(
-                $user,
-                $googleUser->token,
-                $googleUser->refreshToken,
-                $googleUser->expiresIn,
-                $grantedScopes,
-                $googleUser->getEmail(),
-            );
+            $link = Str::random(48);
+            Cache::put("google:link:{$link}", [
+                'intent' => $state['intent'],
+                'user_id' => (int) $state['user_id'],
+                'token' => $googleUser->token,
+                'refresh_token' => $googleUser->refreshToken,
+                'expires_in' => $googleUser->expiresIn,
+                'scopes' => $grantedScopes,
+                'email' => $googleUser->getEmail(),
+            ], now()->addMinutes(5));
 
-            // Google's consent screen lets people untick individual permissions.
-            // Reporting "connected" when the permission was withheld would leave
-            // the UI claiming a link that cannot work.
-            $granted = $state['intent'] === 'calendar'
-                ? $this->google->hasCalendarAccess($user)
-                : $this->google->hasDriveAccess($user);
+            $complete = $this->linkCompleteUrl((bool) ($state['mobile'] ?? false));
 
-            if (! $granted) {
-                return redirect()->away($callback.'?error='.urlencode(
-                    $state['intent'] === 'calendar'
-                        ? 'Google Calendar permission was not granted. Please tick the calendar permission and try again.'
-                        : 'Google Drive permission was not granted. Please tick the Drive permission and try again.'
-                ));
+            // Mobile deep-links only open /auth/callback; the SPA forwards to complete.
+            if ($state['mobile'] ?? false) {
+                return redirect()->away($complete.'?link='.$link);
             }
 
-            // Seed the calendar straight away so the user sees their bookings
-            // without waiting for the hourly job.
-            if ($state['intent'] === 'calendar' && $this->google->hasCalendarAccess($user)) {
-                SyncGoogleCalendarJob::dispatch($user);
-            }
-
-            return redirect()->away($callback.'?connected='.$state['intent']);
+            return redirect()->away($complete.'?code='.$link);
         }
 
         // Google vouches for the address only when it says so. Without that, an
@@ -335,6 +332,81 @@ class GoogleAuthController extends Controller
         }
 
         return rtrim(config('app.frontend_url'), '/').'/auth/callback';
+    }
+
+    /**
+     * Where the SPA finishes a Drive/Calendar link. Mobile stays on the auth
+     * callback deep-link path so Capacitor can open the in-app WebView.
+     */
+    private function linkCompleteUrl(bool $mobile): string
+    {
+        if ($mobile) {
+            return 'co.talimi.mobile://auth/callback';
+        }
+
+        return rtrim(config('app.frontend_url'), '/').'/auth/google/complete';
+    }
+
+    /**
+     * Authenticated finish for Drive/Calendar OAuth: binds the parked Google
+     * grant to the signed-in user only when they match the initiator.
+     */
+    public function confirmLink(Request $request): JsonResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:128']]);
+
+        $payload = Cache::get('google:link:'.$data['code']);
+        if (! $payload) {
+            return response()->json(['message' => 'Invalid or expired code', 'code' => 'INVALID_CODE'], 400);
+        }
+
+        if ((int) $payload['user_id'] !== (int) $request->user()->id) {
+            return response()->json([
+                'message' => 'This Google link belongs to a different account. Please start again while signed in.',
+                'code' => 'FORBIDDEN',
+            ], 403);
+        }
+
+        Cache::forget('google:link:'.$data['code']);
+
+        $user = $request->user();
+        $intent = (string) ($payload['intent'] ?? '');
+
+        $this->google->storeTokens(
+            $user,
+            $payload['token'] ?? null,
+            $payload['refresh_token'] ?? null,
+            $payload['expires_in'] ?? null,
+            (array) ($payload['scopes'] ?? []),
+            $payload['email'] ?? null,
+        );
+
+        // Google's consent screen lets people untick individual permissions.
+        // Reporting "connected" when the permission was withheld would leave
+        // the UI claiming a link that cannot work.
+        $granted = $intent === 'calendar'
+            ? $this->google->hasCalendarAccess($user)
+            : $this->google->hasDriveAccess($user);
+
+        if (! $granted) {
+            return response()->json([
+                'message' => $intent === 'calendar'
+                    ? 'Google Calendar permission was not granted. Please tick the calendar permission and try again.'
+                    : 'Google Drive permission was not granted. Please tick the Drive permission and try again.',
+                'code' => 'PERMISSION_DENIED',
+            ], 400);
+        }
+
+        // Seed the calendar straight away so the user sees their bookings
+        // without waiting for the hourly job.
+        if ($intent === 'calendar') {
+            SyncGoogleCalendarJob::dispatch($user);
+        }
+
+        return response()->json([
+            'message' => 'Google account linked',
+            'connected' => $intent,
+        ]);
     }
 
     /**

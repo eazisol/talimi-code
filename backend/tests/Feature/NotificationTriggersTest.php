@@ -190,6 +190,7 @@ class NotificationTriggersTest extends TestCase
         $admin = $this->makeUser('admin@example.com', 'admin');
         $mentor = $this->makeUser('mentor@example.com', 'mentor');
         $profile = $this->makeMentorProfile($mentor);
+        $profile->forceFill(['certificate_path' => 'certificates/'.$mentor->id.'/cert.pdf'])->save();
 
         $this->actingAs($admin)
             ->postJson("/api/v1/admin/mentors/{$profile->id}/approve")

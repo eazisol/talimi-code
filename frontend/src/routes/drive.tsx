@@ -19,6 +19,7 @@ import {
   Loader2,
   RefreshCw,
   Unplug,
+  Download,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
@@ -68,6 +69,16 @@ const iconFor: Record<DriveFile["kind"], { icon: typeof FileText; tint: string }
   file: { icon: File, tint: "bg-muted-foreground" },
 };
 
+/** Rough client-side filter; the API enforces the real MIME/extension allow-list. */
+function isLectureMedia(file: DriveFile): boolean {
+  if (file.kind === "folder" || !file.mime) return false;
+  return (
+    file.mime.startsWith("audio/") ||
+    file.mime.startsWith("video/") ||
+    file.mime === "application/ogg"
+  );
+}
+
 function formatSize(bytes: number | null) {
   if (bytes === null) return "—";
   if (bytes < 1024) return `${bytes} B`;
@@ -90,9 +101,12 @@ function DrivePage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [importingId, setImportingId] = useState<string | null>(null);
 
   const status = useQuery({ queryKey: ["drive", "status"], queryFn: driveApi.status });
   const connected = status.data?.connected ?? false;
+  const importEnabled = status.data?.import_enabled ?? false;
 
   const pages = useInfiniteQuery({
     queryKey: ["drive", "files", query],
@@ -132,6 +146,40 @@ function DrivePage() {
     mutationFn: driveApi.disconnect,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["drive"] }),
   });
+
+  const importFile = useMutation({
+    mutationFn: (file: DriveFile) =>
+      driveApi.import(file.id, { title: file.name.replace(/\.[^.]+$/, "") || file.name }),
+    onMutate: (file) => {
+      setImportingId(file.id);
+      setError("");
+      setNotice("");
+    },
+    onSuccess: () => {
+      setNotice(t.drive.importSuccess);
+      void queryClient.invalidateQueries({ queryKey: ["lectures"] });
+    },
+    onError: (cause: unknown) => {
+      const api = cause instanceof ApiError ? cause : null;
+      const text =
+        api?.code === "DRIVE_IMPORT_DISABLED"
+          ? t.drive.importDisabled
+          : api?.code === "DRIVE_FILE_TYPE_NOT_ALLOWED" || api?.code === "INVALID_FILE"
+            ? t.drive.importWrongType
+            : api?.code === "DRIVE_FILE_TOO_LARGE" || api?.code === "FILE_TOO_LARGE"
+              ? t.drive.importTooLarge
+              : api?.code === "GOOGLE_DRIVE_REAUTH_REQUIRED" ||
+                  api?.code === "GOOGLE_DRIVE_NOT_CONNECTED"
+                ? t.drive.importReconnect
+                : api?.message
+                  ? tx(api.message)
+                  : t.drive.importFailed;
+      setError(text);
+    },
+    onSettled: () => setImportingId(null),
+  });
+
+  const showImportActions = connected && importEnabled;
 
   return (
     <AppShell title={t.drive.pageTitle} activeLabel="Google Drive">
@@ -202,6 +250,12 @@ function DrivePage() {
         </p>
       )}
 
+      {notice && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
+
       {!connected ? (
         <Card className="grid place-items-center gap-3 border-dashed p-12 text-center">
           <HardDrive className="h-8 w-8 text-muted-foreground" />
@@ -210,6 +264,10 @@ function DrivePage() {
         </Card>
       ) : (
         <>
+          {status.isSuccess && !importEnabled && (
+            <p className="mb-4 text-sm text-muted-foreground">{t.drive.importPending}</p>
+          )}
+
           <form
             className="mb-5 relative max-w-sm"
             onSubmit={(event) => {
@@ -252,6 +310,8 @@ function DrivePage() {
 
             {files.data?.map((f) => {
               const { icon: Icon, tint } = iconFor[f.kind] ?? iconFor.file;
+              const canImport = showImportActions && isLectureMedia(f);
+              const busy = importingId === f.id;
               return (
                 <div
                   key={f.id}
@@ -273,6 +333,26 @@ function DrivePage() {
                   </span>
                   <div className="ms-auto flex items-center gap-1 sm:ms-0 sm:justify-end">
                     <span className="text-sm text-muted-foreground">{formatSize(f.size)}</span>
+                    {canImport && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-1 px-2 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"
+                        disabled={busy || importFile.isPending}
+                        aria-label={fill(t.drive.importAsLecture, { name: f.name })}
+                        data-testid={`drive-import-${f.id}`}
+                        onClick={() => importFile.mutate(f)}
+                      >
+                        {busy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        <span className="hidden text-xs sm:inline">
+                          {busy ? t.drive.importing : t.drive.import}
+                        </span>
+                      </Button>
+                    )}
                     {f.web_view_link && (
                       <Button
                         asChild

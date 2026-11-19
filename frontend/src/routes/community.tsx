@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Forum } from "@/components/community/Forum";
-import { GraduationCap, BookOpen, MessageSquare, Heart, Star, Video } from "lucide-react";
+import { GraduationCap, BookOpen, MessageSquare, Star, Video } from "lucide-react";
 import { loadMentors } from "@/lib/mentor-api";
 import { fetchStudentDirectory, tintFor } from "@/lib/admin-api";
 import { useQuery } from "@tanstack/react-query";
@@ -78,14 +78,6 @@ function StudentsGrid() {
               ) : null}
             </div>
             {p.country && <p className="mt-3 text-sm text-muted-foreground">{p.country}</p>}
-            <div className="mt-4 flex w-full gap-2">
-              <Button variant="hero" size="sm" className="flex-1">
-                <MessageSquare className="h-4 w-4" /> {t.community.connect}
-              </Button>
-              <Button variant="outline" size="icon">
-                <Heart className="h-4 w-4" />
-              </Button>
-            </div>
           </div>
         </Card>
       ))}
@@ -95,19 +87,29 @@ function StudentsGrid() {
 
 function MentorsGrid() {
   const { t } = useAppT();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["mentors", "community"],
     queryFn: () => loadMentors(),
   });
   const mentors = data?.mentors ?? [];
 
+  if (isLoading) {
+    return (
+      <p className="py-10 text-center text-muted-foreground">{t.community.loadingProviders}</p>
+    );
+  }
+  if (isError) {
+    return <p className="py-10 text-center text-muted-foreground">{t.mentorB4.loadFailed}</p>;
+  }
+  if (mentors.length === 0) {
+    return <p className="py-10 text-center text-muted-foreground">{t.providers.noMatch}</p>;
+  }
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          {isLoading
-            ? t.community.loadingProviders
-            : fill(t.community.showingProviders, { count: mentors.length })}
+          {fill(t.community.showingProviders, { count: mentors.length })}
         </p>
         <Button asChild variant="outline" size="sm">
           <Link to="/mentors">{t.community.openProvidersPage}</Link>
@@ -146,9 +148,9 @@ function MentorsGrid() {
               </span>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {m.tags.map((t) => (
-                <Badge key={t} variant="outline">
-                  {t}
+              {m.tags.map((tag) => (
+                <Badge key={tag} variant="outline">
+                  {tag}
                 </Badge>
               ))}
             </div>

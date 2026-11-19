@@ -170,6 +170,10 @@ function Get-IisDiagnostics([string]$Pool, [int]$SinceMinutes = 120) {
     & $add "HTTPERR ($($f.Name)), last lines mentioning the pool or 503:"
     Get-Content $f.FullName -Tail 400 | Where-Object { $_ -match [regex]::Escape($Pool) -or $_ -match ' 503 ' } | Select-Object -Last 15 | ForEach-Object { & $add "  $_" }
   } catch { & $add 'HTTPERR: unreadable' }
+  try {
+    $cp = Get-PoolConfigPaths $Pool; & $add "generated pool configuration (WAS): $($cp.Dir)"
+    foreach ($x in $cp.Dir, $cp.File) { if (Test-Path -LiteralPath $x) { & $add "  ACL $x"; foreach ($ace in (Get-Acl -LiteralPath $x).Access) { & $add ("    {0} {1} {2} inherited={3}" -f $ace.IdentityReference, $ace.AccessControlType, $ace.FileSystemRights, $ace.IsInherited) } } else { & $add "  (missing) $x" } }
+  } catch { & $add "  generated pool configuration ACL: unreadable ($($_.Exception.Message -replace 's+', ' '))" }
   $sb.ToString()
 }
 
@@ -280,4 +284,67 @@ function Get-AccessLoss([string[]]$Paths, [string[]]$TokenToday, [string[]]$Toke
       if ($lost.Count) { [pscustomobject]@{ Path = $p; Lost = ($lost -join '+') } }
     } catch { }
   }
+}
+
+# ---------------- the pool's generated IIS configuration (WAS) and the temp-directory dependency ----------------
+# Confirmed on the VPS: with manualGroupMembership=true the worker (no IIS_IUSRS) could not read C:\inetpub\temp\appPools\Talimi-Staging\Talimi-Staging.config
+# (event 2307 -> WAS 5203 -> Rapid-Fail 5002 -> HTTP 503). The file carried "IIS APPPOOL\Talimi-Staging = Read", but the pool's OWN directory only granted IIS_IUSRS
+# (inherited), so the worker could not list/open the directory (config change notification + file open). The minimum fix is ONE explicit read ACE for the
+# Talimi pool SID on ONE directory: C:\inetpub\temp\appPools\Talimi-Staging. The shared parents (C:\inetpub, ...\temp, ...\appPools) are never changed.
+$script:PoolConfigBase = 'C:\inetpub\temp\appPools'
+function Get-PoolConfigPaths([string]$Pool, [string]$BaseDir = $script:PoolConfigBase) {
+  Assert-TalimiScope $Pool 'Talimi-Staging'
+  $dir = Join-Path $BaseDir $Pool
+  [pscustomobject]@{ Dir = $dir; File = (Join-Path $dir "$Pool.config") }
+}
+function Get-TokenBits($Aces, [string[]]$TokenSids) {
+  $a = [long]0; $d = [long]0
+  foreach ($ace in $Aces) {
+    $s = $null; try { $s = $ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
+    if ($s -and $TokenSids -contains $s) { $b = [long][uint32]([int]$ace.FileSystemRights -band 0xFFFFFFFF); if ($ace.AccessControlType -eq 'Allow') { $a = $a -bor $b } else { $d = $d -bor $b } }
+  }
+  $a -band (-bnot $d)
+}
+# pure decision: what the pool token is missing on the config directory / file (list + read attributes + read EA = 0x1 + 0x80 + 0x8)
+function Get-ConfigAccessGaps([bool]$DirExists, $DirAces, [bool]$FileExists, $FileAces, [string[]]$TokenSids, [string]$DirPath, [string]$FilePath) {
+  $need = [long](0x1 -bor 0x8 -bor 0x80); $gaps = New-Object System.Collections.Generic.List[string]
+  if (-not $DirExists) { $gaps.Add("$DirPath does not exist: start the pool once as it is today so WAS creates it, then re-run (access cannot be proven for a missing directory)"); return $gaps.ToArray() }
+  if (((Get-TokenBits $DirAces $TokenSids) -band $need) -ne $need) { $gaps.Add("the pool token cannot list/read the directory $DirPath (IIS_IUSRS is the only grantee; WAS 2307 -> 5203 -> 5002 -> HTTP 503)") }
+  if ($FileExists -and ((Get-TokenBits $FileAces $TokenSids) -band $need) -ne $need) { $gaps.Add("the pool token cannot read $FilePath") }
+  $gaps.ToArray()
+}
+function Test-PoolConfigAccess([string]$Pool, [string[]]$TokenSids, [string]$BaseDir = $script:PoolConfigBase) {
+  $p = Get-PoolConfigPaths $Pool $BaseDir
+  $dirEx = Test-Path -LiteralPath $p.Dir -PathType Container; $fileEx = Test-Path -LiteralPath $p.File -PathType Leaf
+  $dAces = @(); $fAces = @()
+  if ($dirEx) { try { $dAces = @((Get-Acl -LiteralPath $p.Dir).Access) } catch { return [pscustomobject]@{ Ok = $false; Gaps = @("cannot read the ACL of $($p.Dir): $($_.Exception.Message)"); Dir = $p.Dir; File = $p.File } } }
+  if ($fileEx) { try { $fAces = @((Get-Acl -LiteralPath $p.File).Access) } catch { $fileEx = $false } }
+  $gaps = @(Get-ConfigAccessGaps $dirEx $dAces $fileEx $fAces $TokenSids $p.Dir $p.File)
+  [pscustomobject]@{ Ok = ($gaps.Count -eq 0); Gaps = $gaps; Dir = $p.Dir; File = $p.File }
+}
+# The ONE permitted ACL change: an explicit, inheritable READ ACE for the Talimi pool SID on its own generated-config directory. No /T, no other path, no other SID.
+# -BackupDir receives an icacls /save of the directory's ACL first. -WhatIfOnly returns the commands without running anything.
+function Grant-PoolConfigAccess([string]$Pool, [string]$PoolSid, [string]$BackupDir, [string]$BaseDir = $script:PoolConfigBase, [switch]$WhatIfOnly, [string]$SidPattern = '^S-1-5-82(-\d+){4,5}$') {
+  $p = Get-PoolConfigPaths $Pool $BaseDir
+  if ($PoolSid -notmatch $SidPattern) { throw "Refusing: '$PoolSid' is not an application-pool SID (S-1-5-82-...)." }
+  if (-not (Test-Path -LiteralPath $p.Dir -PathType Container)) { throw "Refusing: $($p.Dir) does not exist." }
+  if ((Get-Item -LiteralPath $p.Dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing: $($p.Dir) is a link." }
+  if ((Split-Path $p.Dir -Leaf) -ne $Pool) { throw 'Refusing: the directory is not the Talimi pool directory.' }
+  $save = Join-Path $BackupDir ("poolconfig-acl-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  $cmds = @("icacls `"$($p.Dir)`" /save `"$save`"", "icacls `"$($p.Dir)`" /grant `"*${PoolSid}:(OI)(CI)(R)`"", "undo: icacls `"$($p.Dir)`" /remove:g *$PoolSid")
+  if ($WhatIfOnly) { return $cmds }
+  New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+  $o = & icacls.exe $p.Dir /save $save 2>&1 | Out-String; if ($LASTEXITCODE -ne 0) { throw "icacls /save failed: $o" }
+  $o = & icacls.exe $p.Dir /grant "*${PoolSid}:(OI)(CI)(R)" 2>&1 | Out-String; if ($LASTEXITCODE -ne 0) { throw "icacls /grant failed: $o" }
+  $cmds
+}
+# PHP falls back to C:\Windows\Temp when upload_tmp_dir / sys_temp_dir are unset. C:\Windows\Temp is a SHARED directory: it is never granted to the pool.
+# Problem = a temp key left unset (or pointing into the Windows temp folder) while the pool token cannot write there.
+function Get-TempDependencyProblems($IniPaths, [bool]$PoolCanWriteWinTemp, [string]$WinTemp = (Join-Path $env:windir 'Temp')) {
+  $problems = New-Object System.Collections.Generic.List[string]
+  if ($PoolCanWriteWinTemp) { return @() }
+  $set = @{}; foreach ($i in @($IniPaths)) { $set[$i.Key] = $i.Path }
+  foreach ($k in 'upload_tmp_dir', 'sys_temp_dir') { if (-not $set.ContainsKey($k)) { $problems.Add("php.ini does not set ${k}: PHP would use $WinTemp, which the pool cannot write without IIS_IUSRS. Set it to a Talimi folder (e.g. C:\Talimi-Staging\source\backend\storage\app\tmp); do NOT grant $WinTemp") } }
+  foreach ($k in $set.Keys) { if ($k -in 'upload_tmp_dir', 'sys_temp_dir', 'session.save_path', 'error_log') { $v = [string]$set[$k]; if ($v.TrimEnd('\') -ieq $WinTemp.TrimEnd('\') -or $v -like ($WinTemp.TrimEnd('\') + '\*')) { $problems.Add("php.ini $k points into $WinTemp, which the pool cannot write without IIS_IUSRS") } } }
+  $problems.ToArray()
 }

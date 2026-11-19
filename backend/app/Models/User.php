@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\EmailService;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -9,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -35,6 +38,47 @@ class User extends Authenticatable
     protected $attributes = [
         'notification_preferences' => '{"email_summaries":true,"email_sessions":true,"product_updates":false}',
     ];
+
+    /**
+     * Send the password-reset link through the Talimi email integration when it is
+     * enabled and has an API key; otherwise fall back to the framework notification.
+     *
+     * The URL comes from the same ResetPassword notification the fallback uses, so
+     * AppServiceProvider's frontend link format ({FRONTEND_URL}/reset-password?token&email)
+     * is reused. Neither the token nor the URL is ever logged here, and a CRM failure
+     * must not break the (indistinguishable-by-design) forgot-password response.
+     *
+     * @param  string  $token
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        $emails = app(EmailService::class);
+
+        if (! $emails->isConfigured()) {
+            $this->notify(new ResetPassword($token));
+
+            return;
+        }
+
+        $url = (new ResetPassword($token))->toMail($this)->actionUrl;
+        $minutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
+
+        $sent = $emails->sendEmail(
+            $emails->renderNotification($this, [
+                'title' => 'Reset your password',
+                'body' => "We received a request to reset your Talimi password. This link expires in {$minutes} minutes. "
+                    .'If you did not request it, you can ignore this email.',
+                'action_url' => $url,
+                'action_label' => 'Reset password',
+            ]),
+            $this->email,
+            'Reset your Talimi password',
+        );
+
+        if (! $sent) {
+            Log::warning('Password reset email was not delivered', ['user_id' => $this->id]);
+        }
+    }
 
     protected function casts(): array
     {
@@ -152,6 +196,26 @@ class User extends Authenticatable
     public function assistantConversations(): HasMany
     {
         return $this->hasMany(AssistantConversation::class);
+    }
+
+    public function assistantPreference(): HasOne
+    {
+        return $this->hasOne(UserAssistantPreference::class);
+    }
+
+    public function studentAssignments(): HasMany
+    {
+        return $this->hasMany(StudentAssignment::class);
+    }
+
+    public function studentGoals(): HasMany
+    {
+        return $this->hasMany(StudentGoal::class);
+    }
+
+    public function studentReminders(): HasMany
+    {
+        return $this->hasMany(StudentReminder::class);
     }
 
     public function calendarEvents(): HasMany

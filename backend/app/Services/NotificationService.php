@@ -25,6 +25,7 @@ class NotificationService
         ?string $actionUrl = null,
         array $data = [],
         User|int|null $actor = null,
+        bool $sendEmail = true,
     ): ?AppNotification {
         $userId = $user instanceof User ? $user->id : $user;
         $actorId = $actor instanceof User ? $actor->id : $actor;
@@ -52,16 +53,18 @@ class NotificationService
                 ]);
             }
 
-            // Every notification is also emailed, isolated so a mail problem can
-            // never fail the interaction that produced it.
-            try {
-                $this->deliverEmail($notification);
-            } catch (\Throwable $e) {
-                Log::warning('Could not send notification email', [
-                    'notification_id' => $notification->id,
-                    'error' => $e->getMessage(),
-                ]);
-                report($e);
+            // Email is optional (e.g. planner reminders are in-app only for Batch 9).
+            // Isolated so a mail problem can never fail the interaction that produced it.
+            if ($sendEmail) {
+                try {
+                    $this->deliverEmail($notification);
+                } catch (\Throwable $e) {
+                    Log::warning('Could not send notification email', [
+                        'notification_id' => $notification->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    report($e);
+                }
             }
 
             return $notification;
@@ -251,7 +254,7 @@ class NotificationService
             $lecture->user_id,
             'lecture.failed',
             'Recording failed',
-            $lecture->failure_reason ?: 'Talimi could not process this recording.',
+            $lecture->safeFailureReason() ?: 'Talimi could not process this recording.',
             '/record',
             ['lecture_id' => $lecture->id],
         );

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdatePasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
+use App\Services\DataExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -102,6 +103,23 @@ class ProfileController extends Controller
 
         return response()->json([
             'message' => 'Account deleted',
+        ]);
+    }
+
+    /**
+     * Privacy export: JSON attachment of the caller's own data.
+     * Independent of account deletion (which remains a suspend).
+     */
+    public function export(Request $request, DataExportService $exports): StreamedResponse
+    {
+        $user = $request->user();
+        $payload = $exports->build($user);
+        $filename = 'talimi-data-export-'.$user->id.'-'.now()->format('Y-m-d').'.json';
+
+        return response()->streamDownload(static function () use ($payload): void {
+            echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        }, $filename, [
+            'Content-Type' => 'application/json',
         ]);
     }
 }

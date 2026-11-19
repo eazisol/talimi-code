@@ -251,9 +251,9 @@ class SessionB4Test extends TestCase
                 return $this->real->zoneFor($profile);
             }
 
-            public function isBookable(MentorProfile $profile, CarbonImmutable $moment): bool
+            public function isBookable(MentorProfile $profile, CarbonImmutable $moment, int $durationMinutes = 30): bool
             {
-                $ok = $this->real->isBookable($profile, $moment);
+                $ok = $this->real->isBookable($profile, $moment, $durationMinutes);
                 MentorSession::create([
                     'mentor_profile_id' => $profile->id, 'mentor_id' => $profile->user_id, 'student_id' => $this->winner->id,
                     'type' => 'zoom', 'status' => 'pending', 'scheduled_at' => $moment->utc(), 'price_cents' => 0,

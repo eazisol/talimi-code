@@ -147,6 +147,8 @@ const en = {
     // Notifications store
     "Could not load notifications.": "Could not load notifications.",
     "Could not mark notifications read.": "Could not mark notifications read.",
+    "You cannot start a conversation with this user.":
+      "You cannot start a conversation with this user.",
   } as Record<string, string>,
   patterns: {
     rateLimited: "The question generator is cooling down. Try again in {seconds} seconds.",
@@ -288,6 +290,8 @@ const ar: Sections = {
     "Google sign-in did not complete.": "لم يكتمل تسجيل الدخول عبر Google.",
     "Could not load notifications.": "تعذّر تحميل الإشعارات.",
     "Could not mark notifications read.": "تعذّر تعليم الإشعارات كمقروءة.",
+    "You cannot start a conversation with this user.":
+      "لا يمكنك بدء محادثة مع هذا المستخدم.",
   },
   patterns: {
     rateLimited: "مولّد الأسئلة يحتاج إلى استراحة. حاول مرة أخرى بعد {seconds} ثانية.",
@@ -425,6 +429,8 @@ const he: Sections = {
     "Google sign-in did not complete.": "ההתחברות באמצעות Google לא הושלמה.",
     "Could not load notifications.": "לא ניתן לטעון את ההתראות.",
     "Could not mark notifications read.": "לא ניתן לסמן את ההתראות כנקראו.",
+    "You cannot start a conversation with this user.":
+      "לא ניתן להתחיל שיחה עם המשתמש הזה.",
   },
   patterns: {
     rateLimited: "מחולל השאלות לוקח הפסקה. נסו שוב בעוד {seconds} שניות.",

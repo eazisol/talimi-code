@@ -22,6 +22,9 @@ class LectureProcessingTest extends TestCase
     {
         Bus::fake();
         config()->set('services.lectures.rescue_queued_after', 45);
+        // Sync-queue tests cannot observe starvation; allow queue re-dispatch without it.
+        putenv('LECTURE_RESCUE_VIA_QUEUE_ONLY=false');
+        $_ENV['LECTURE_RESCUE_VIA_QUEUE_ONLY'] = 'false';
 
         $user = $this->makeUser();
         $lecture = $this->makeLecture($user, [
@@ -34,7 +37,8 @@ class LectureProcessingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', LectureStatus::Queued->value);
 
-        Bus::assertDispatchedAfterResponse(ProcessLectureJob::class, function (ProcessLectureJob $job) use ($lecture) {
+        // Rescue is a normal queue dispatch (not after-response) so IIS/PHP-FPM stay safe.
+        Bus::assertDispatched(ProcessLectureJob::class, function (ProcessLectureJob $job) use ($lecture) {
             return $job->lecture->id === $lecture->id;
         });
     }
@@ -85,6 +89,8 @@ class LectureProcessingTest extends TestCase
     {
         Bus::fake();
         config()->set('services.lectures.rescue_queued_after', 45);
+        putenv('LECTURE_RESCUE_VIA_QUEUE_ONLY=false');
+        $_ENV['LECTURE_RESCUE_VIA_QUEUE_ONLY'] = 'false';
 
         $user = $this->makeUser();
         $lecture = $this->makeLecture($user, [
@@ -100,7 +106,7 @@ class LectureProcessingTest extends TestCase
             ->assertJsonPath('lecture.status', LectureStatus::Queued->value)
             ->assertJsonPath('lecture.failure_reason', Lecture::RETRYING_AFTER_PROVIDER_OUTAGE);
 
-        Bus::assertDispatchedAfterResponse(ProcessLectureJob::class, function (ProcessLectureJob $job) use ($lecture) {
+        Bus::assertDispatched(ProcessLectureJob::class, function (ProcessLectureJob $job) use ($lecture) {
             return $job->lecture->id === $lecture->id;
         });
     }

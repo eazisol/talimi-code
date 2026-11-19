@@ -546,3 +546,81 @@ Then check `/up`, `/api/v1/plans`, `/talimi-health.txt` (all 200).
 
 ### 12.7 Not verified
 Real `appcmd clear config ... /commit:apphost` and the empty `/userName:` syntax on Windows Server 2025, the actual WAS reason for the stop, and the whole flow on the VPS. Verdict remains **NO-GO**.
+
+## 13. Staging gate resolution plan: B9 (write) vs B4 (read), read-only VPS validation, prerequisites (2026-11-19)
+
+Status: **NO-GO**. Review only: nothing was run on the VPS from this workstation (no IIS, no `C:\Talimi-Staging`, no CPA access), no ACL/IIS apply, no install, no database change, no secret read. Evidence below is what the server owner/admin supplied earlier (sections 6, 9, 12) plus read-only `gh`/`git` calls.
+
+### 13.1 B9 versus B4 (different harm, different fix)
+| | B9 | B4 |
+|---|---|---|
+| Exposure | `BUILTIN\IIS_IUSRS:(F)` on `C:\inetpub\wwwroot\NOA` | `BUILTIN\Users` Read on the CPA folder and `web.config` |
+| Harm | **Integrity/availability**: PHP running in a Talimi pool can modify/replace CPA files, plant a web shell, delete | **Confidentiality**: Talimi code, the deploy account and the worker account can read CPA config and secrets |
+| Who holds it | every pool whose token carries `IIS_IUSRS` (default). `Talimi-Staging` reported `ApplicationPoolIdentity`, `manualGroupMembership=false` => **active today** | every Talimi identity (pool, `svc-talimi-deploy`, `svc-talimi-worker`) via `Users` |
+| Talimi-only mitigation | `manualGroupMembership=true` drops write to read **for the Talimi pool only**. Tried on the VPS: WAS 2307 (generated pool config unreadable without `IIS_IUSRS`) -> 5203 -> Rapid-Fail 5002 -> HTTP 503; reverted. **Not working today**; an unapplied, unvalidated prototype exists (section 12 and `Fix-PoolConfigAccess.ps1`, uncommitted) | none. No Talimi-side setting removes `Users` |
+| Real fix | CPA-side ACL correction (13.3) or separate VM (13.2) | same |
+Other pools that are IIS_IUSRS members keep B9 regardless of Talimi. A signed risk acceptance documents the risk; it does **not** remediate it and is not a GO condition by itself.
+
+### 13.2 Recommendation A (preferred): separate VM / Windows Server instance for Talimi
+Full isolation: no shared `IIS_IUSRS`, no shared `Users` grants, no shared config path, separate disk, firewall, backups, credentials. The current host stays CPA-only. Needed: a new VM with IIS + URL Rewrite + PHP + MySQL access, DNS/TLS for `api-staging.talimi.co`, re-run `Setup-Server.ps1` (dry run, then approved `-Apply`) there. It also removes the `C:\inetpub`/WAS-config sharing problem of section 12. Cost/time is the only drawback.
+
+### 13.3 Recommendation B (only if A is refused): CPA-owner-approved targeted ACL remediation
+Procedure is section 6.4 (add exact CPA pool identity RX, M only on CPA's own upload/cache/log folders, test, **then** remove `IIS_IUSRS` and `Users` from the NOA path, restrict `web.config`/secret files, smoke test, rollback = saved ACL). Additional documentation required before the owner signs:
+* **Affected CPA permissions**: remove `BUILTIN\IIS_IUSRS` (F) and `BUILTIN\Users` (R) on `C:\inetpub\wwwroot\NOA`; add `<CPA pool identity>` RX (+ M on named subfolders); `IUSR` RX on the public folder only if CPA serves anonymous static files. Nothing else, no IIS/site/binding/certificate/database change.
+* **Owner approval (written)**: CPA owner approves the exact `icacls` command list, the maintenance window, the backup location they control and the rollback.
+* **Backup**: `icacls C:\inetpub\wwwroot\NOA /save <owner-controlled>\noa.acl /t /c` + owner of each folder recorded; ACL-only (CPA data is untouched).
+* **Rollback**: `icacls C:\inetpub\wwwroot /restore <file>`; restore owners if changed; re-run CPA smoke test.
+* **Verify CPA unchanged**: before and after, owner-run: home page + login + one report + one upload + one scheduled/background function; same HTTP status and body size; IIS site/pool state and CPA event log show no new errors; `Get-Acl` diff limited to the listed ACEs; Talimi `Audit-Isolation.ps1` then shows `none` for all Talimi identities.
+Risk: CPA is a tax application whose owner may be unable to test every function; any CPA regression is the CPA owner's decision to accept. Therefore A > B.
+
+### 13.4 Read-only validation on the actual VPS (authorised admin; run committed scripts only, install nothing)
+```powershell
+# 1. identities, token memberships, effective access (reads only: Get-Acl, Get-LocalGroup*, appcmd list)
+cd <repo>\deploy\windows
+.\Audit-Isolation.ps1 -OtherSitePaths 'C:\inetpub\wwwroot\NOA','C:\inetpub\wwwroot\NOA\web.config' -OtherPools '<cpa pool name>' | Tee-Object C:\Talimi-Admin\audit-isolation-$(Get-Date -f yyyyMMdd).txt   # exit 2 = write exposure (B9), 1 = read only (B4), 0 = none
+# 2. every pool: identity and group membership setting (list verbs only)
+& "$env:windir\system32\inetsrv\appcmd.exe" list apppool /text:name,processModel.identityType,processModel.userName,processModel.manualGroupMembership
+& "$env:windir\system32\inetsrv\appcmd.exe" list app /text:app.name,applicationPool
+Get-LocalGroupMember -Group 'IIS_IUSRS'; Get-LocalGroupMember -Group 'Users'
+# 3. who can touch CPA (display only, no /grant /remove /reset /save-to-CPA)
+icacls C:\inetpub\wwwroot\NOA ; icacls C:\inetpub\wwwroot\NOA\web.config
+# 4. live token of the Talimi and CPA workers (requests must have run once): owner + groups from the process list
+Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | ForEach-Object { $o = Invoke-CimMethod -InputObject $_ -MethodName GetOwner; "{0}  {1}\{2}" -f $_.ProcessId, $o.Domain, $o.User }
+# 5. the Talimi pool's generated configuration (cause of the 2307/5203/5002 failure) and Windows Temp: display only
+icacls C:\inetpub\temp\appPools\Talimi-Staging ; icacls C:\inetpub\temp\appPools\Talimi-Staging\Talimi-Staging.config ; icacls C:\Windows\Temp
+.\Collect-IisDiagnostics.ps1 -SinceMinutes 1440 -OutFile C:\Talimi-Admin\iis-backup\diag-readonly.txt
+```
+"Can Talimi read/write CPA?" is answered by step 1: `WRITE` rows for `IIS APPPOOL\Talimi-Staging` = B9 confirmed; `READ` rows = B4 confirmed. Capture the output without secret values (ACLs and group names only). **Not measured so far:** the CPA pool identity, the live Talimi worker token and the exact effective rights; this workstation cannot measure them.
+
+### 13.5 Talimi-only IIS/NTFS hardening sequence (each step needs separate approval; none run)
+1. `Invoke-AdminValidation.ps1 -InstallPortableNode` (offline suites incl. A5b) -> exit 0.
+2. Read-only 13.4, plus `Harden-TalimiPool.ps1` dry run (preflight must list its blockers; do not apply while any is open).
+3. `Harden-TalimiPool.ps1 -AnonymousOnly -Apply -AcceptPoolRecycle` (IUSR -> pool identity; keeps `IIS_IUSRS`).
+4. `Setup-Server.ps1` dry run -> approved `-Apply` (Talimi tree ACLs, owners, accounts).
+5. Resolve the WAS blocker for `manualGroupMembership=true` (pool config directory read access and Windows Temp dependency): only after the VPS diagnostics are reviewed; the prototype fix is unvalidated and its persistence across directory re-creation by WAS is unproven. If it cannot be made persistent without a broad grant on shared IIS directories, **report the blocker; do not widen rights**.
+6. `Harden-TalimiPool.ps1 -Apply -AcceptPoolRecycle` (full) with automatic verified rollback.
+7. Re-run `Audit-Isolation.ps1`. Steps 3-6 reduce B9 for Talimi only; B4 and other pools' B9 stay until A or B.
+
+### 13.6 GitHub Free: safe repository/secrets strategy
+Limits are as in section 1 (no rulesets/branch protection; environment protection not provable; no attestations; repository secrets readable by any writer's workflow). Strategy, in order of strength:
+1. **Preferred:** upgrade the organisation to Team (branch protection on `staging`, environment required reviewers, deployment branch rules), then move the three Vercel secrets back to the `staging` environment.
+2. Until then (does **not** remove the risk, only narrows it): the smallest possible writer list (audit collaborators; org base permission `read`), Vercel token scoped to the single project/team with the shortest expiry and rotated after the first deploy and whenever a writer leaves, `DEPLOY_ALLOWED_ACTORS` set to named accounts, no server/DB/provider credentials in GitHub at all (the backend deploy is pull-based: the server fetches with its own read-only token, the workflow only publishes artifacts and statuses), no self-hosted runner, no secrets in `pull_request` workflows, workflow files changed only by reviewed commits.
+3. Do not store production secrets in the repository at any plan level.
+
+### 13.7 `statuses: read` startup fix
+Root cause (read from the files): the reusable `_deploy-staging.yml` backend job requests `statuses: read` (line 108) but the callers did not grant it, so GitHub rejects the run before any job exists. The working tree adds exactly that one line to `staging-deploy.yml` (91) and `staging-rollback.yml` (72) and nothing else. **`origin/staging` (91a0b1e) still lacks it and the latest `Staging Deploy` run on 91a0b1e is `startup_failure`** (`gh run list`, 2026-11-18). Not yet live-proven; it needs a reviewed commit + push (separate approval).
+
+### 13.8 Exact prerequisites for the first safe staging deployment
+1. **Isolation decided and effective:** option A (separate VM, preferred) or B (13.3) completed and `Audit-Isolation.ps1` showing `none` for all Talimi identities. Risk acceptance alone does not satisfy this.
+2. 13.4 output (no secrets) reviewed; B10 measured.
+3. Talimi hardening 13.5 applied and validated on the VPS (or on the new VM), including a healthy pool and the rollback proven.
+4. GitHub: plan decision (13.6); the three Vercel repository/environment secrets created; `DEPLOY_ALLOWED_ACTORS` and `allowed-actors.txt` set; `statuses: read` fix pushed and a dry run no longer `startup_failure`; artifact `digest` shown (B6).
+5. Server setup: `Setup-Server.ps1 -Apply` complete, server token created, `mysqldump` restore test passed, Pull-Deploy and Recycle task created only then (B5).
+6. First dry-run deploy green end to end (B7); production stays disabled (B8).
+
+### 13.9 Owner approvals required
+CPA owner: B9/B4 decision (A, or the written 13.3 command list + window + backup + smoke test). Infrastructure owner: VM for option A. Org owner: GitHub plan (or written, time-limited interim acceptance of B1/B2 — acceptance is not remediation). Server admin: each of 13.5 steps 3-6 and the 13.4 read-only run. Repository admin: `statuses` push, secrets, actor list.
+
+## 14. Decision: both applications stay on the shared VPS; CPA folder isolation (2026-11-19)
+
+Supersedes the "separate VM preferred" recommendation of 13.2 for planning purposes (the VM remains the stronger isolation; it is not required for this plan). Full design, safeguards, sequence and honest limits: **docs/release/CPA-ISOLATION.md**. Summary: B9 and B4 both come from broad grants on the CPA folder (`IIS_IUSRS` Full, `Users` Read), so the fix is a CPA-owner-approved, link-safe ACL change on `C:\inetpub\wwwroot\NOA` only (remove the four broad principals, add the CPA pool identity with Read/Execute and Modify only on owner-listed directories), implemented in `Isolate-CpaAcl.ps1` with a validated backup, independent verification, CPA and Talimi health checks and a verified rollback. It changes no IIS setting, no shared Windows/IIS folder and not Talimi (so the failed `manualGroupMembership=true` experiment is no longer needed to protect CPA). Tested offline on disposable folders only (`Test-CpaIsolation.ps1`); **not applied, not measured on the VPS**. Verdict remains **NO-GO**.

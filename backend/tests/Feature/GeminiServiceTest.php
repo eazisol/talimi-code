@@ -308,13 +308,20 @@ class GeminiServiceTest extends TestCase
 
     public function test_it_deletes_the_upload_even_when_generation_fails(): void
     {
-        $this->fakeGemini(['*:generateContent' => Http::response(['error' => 'boom'], 500)]);
+        // B7: 500 is now a retryable outage like 503, so every configured transcription model
+        // (including the interactions one) is tried before the failure surfaces. Both endpoints
+        // therefore have to fail for the exception to be thrown; it was a permanent 500 before.
+        $this->fakeGemini([
+            '*:generateContent' => Http::response(['error' => 'boom'], 500),
+            '*/v1beta/interactions' => Http::response(['error' => 'boom'], 500),
+        ]);
         $lecture = $this->makeLecture();
 
         try {
             app(GeminiService::class)->transcribe($lecture);
             $this->fail('Expected transcription to throw.');
         } catch (RuntimeException $e) {
+            $this->assertInstanceOf(AiRateLimitedException::class, $e);
             $this->assertStringContainsString('transcription failed', $e->getMessage());
         }
 

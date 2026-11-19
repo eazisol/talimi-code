@@ -34,6 +34,7 @@ import {
   Clock,
   AlertTriangle,
   Lock,
+  ClipboardList,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ const studentNav: NavItem[] = [
   { label: "My Books", to: "/books", icon: BookMarked },
   { label: "Courses", to: "/courses", icon: BookOpen },
   { label: "Study Tools", to: "/study", icon: GraduationCap },
+  { label: "Planner", to: "/planner", icon: ClipboardList },
   { label: "Community", to: "/community", icon: Users },
   { label: "Providers", to: "/mentors", icon: Users },
   { label: "My sessions", to: "/sessions", icon: CalendarClock },
@@ -262,31 +264,10 @@ export function ProviderStatusCard({
   );
 }
 
-const roleConfig: Record<
-  AppRole,
-  { nav: NavItem[]; name: string; sub: string; initials: string; home: string }
-> = {
-  student: {
-    nav: studentNav,
-    name: "Reem A.",
-    sub: "Advanced Student",
-    initials: "RA",
-    home: "/profile",
-  },
-  mentor: {
-    nav: mentorNav,
-    name: "Dr. Chen",
-    sub: "Psychologist · Mentor",
-    initials: "DC",
-    home: "/mentor",
-  },
-  admin: {
-    nav: adminNav,
-    name: "Admin",
-    sub: "Platform Administrator",
-    initials: "AD",
-    home: "/admin",
-  },
+const roleConfig: Record<AppRole, { nav: NavItem[]; home: string }> = {
+  student: { nav: studentNav, home: "/profile" },
+  mentor: { nav: mentorNav, home: "/mentor" },
+  admin: { nav: adminNav, home: "/admin" },
 };
 
 const mobileTabs: Record<AppRole, NavItem[]> = {
@@ -487,7 +468,7 @@ export function AppShell({
   const mobileHome = role === "mentor" ? "/mentor" : role === "admin" ? "/admin" : "/dashboard";
   const dashboardHome = dashboardRouteForUser(auth.user);
   const showMobileBack = nativeMobileApp && pathname !== mobileHome;
-  const displayedName = auth.user?.name ?? cfg.name;
+  const displayedName = auth.user?.name ?? "";
   const roleSub =
     role === "mentor"
       ? t.shell.mentorSub
@@ -495,13 +476,12 @@ export function AppShell({
         ? t.shell.adminSub
         : t.shell.studentSub;
   const displayedSub = role === "student" && auth.me?.plan ? tx(auth.me.plan.name) : roleSub;
-  const displayedInitials =
-    displayedName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || cfg.initials;
+  const displayedInitials = displayedName
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   // Provider pages stay locked until an admin has approved the certificate AND
   // switched on the provider plan. Admins are never gated, and the overview,
