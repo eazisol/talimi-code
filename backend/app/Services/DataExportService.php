@@ -6,6 +6,10 @@ use App\Models\Conversation;
 use App\Models\ForumReply;
 use App\Models\ForumThread;
 use App\Models\MentorSession;
+use App\Models\StudentAssignment;
+use App\Models\StudentGoal;
+use App\Models\StudentReminder;
+use App\Models\UserAssistantPreference;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -34,6 +38,10 @@ class DataExportService
             'forum_posts' => $this->forumThreads($user),
             'forum_replies' => $this->forumReplies($user),
             'notifications' => $this->notifications($user),
+            'planner_assignments' => $this->plannerAssignments($user),
+            'planner_goals' => $this->plannerGoals($user),
+            'planner_reminders' => $this->plannerReminders($user),
+            'assistant_preferences' => $this->assistantPreferences($user),
         ];
     }
 
@@ -170,6 +178,42 @@ class DataExportService
                 ])->all(),
             ])
             ->all();
+    }
+
+    private function plannerAssignments(User $user): array
+    {
+        return StudentAssignment::where('user_id', $user->id)->orderBy('id')->get()->map(fn (StudentAssignment $a) => [
+            'id' => $a->id, 'title' => $a->title, 'due_at' => $a->due_at?->toIso8601String(), 'course_id' => $a->course_id,
+            'status' => $a->status, 'notes' => $a->notes, 'created_at' => $a->created_at?->toIso8601String(), 'updated_at' => $a->updated_at?->toIso8601String(),
+        ])->all();
+    }
+
+    private function plannerGoals(User $user): array
+    {
+        return StudentGoal::where('user_id', $user->id)->orderBy('id')->get()->map(fn (StudentGoal $g) => [
+            'id' => $g->id, 'title' => $g->title, 'target' => $g->target, 'progress' => $g->progress, 'period' => $g->period,
+            'created_at' => $g->created_at?->toIso8601String(), 'updated_at' => $g->updated_at?->toIso8601String(),
+        ])->all();
+    }
+
+    private function plannerReminders(User $user): array
+    {
+        return StudentReminder::where('user_id', $user->id)->orderBy('id')->get()->map(fn (StudentReminder $r) => [
+            'id' => $r->id, 'title' => $r->title, 'remind_at' => $r->remind_at?->toIso8601String(), 'sent_at' => $r->sent_at?->toIso8601String(),
+            'channel' => $r->channel, 'related_type' => $r->related_type ? class_basename($r->related_type) : null, 'related_id' => $r->related_id,
+            'created_at' => $r->created_at?->toIso8601String(),
+        ])->all();
+    }
+
+    private function assistantPreferences(User $user): array
+    {
+        $p = UserAssistantPreference::where('user_id', $user->id)->first();
+
+        return $p === null ? [] : [
+            'personal_context_enabled' => (bool) $p->personal_context_enabled,
+            'wellbeing_suggestions_enabled' => (bool) $p->wellbeing_suggestions_enabled,
+            'wellbeing_consented_at' => $p->wellbeing_consented_at?->toIso8601String(),
+        ];
     }
 
     private function glossary(User $user): array

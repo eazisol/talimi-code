@@ -88,6 +88,9 @@ class StudentReminderController extends Controller
                 'assignment' => StudentAssignment::class,
                 'goal' => StudentGoal::class,
             };
+        } elseif ($partial && ! $request->hasAny(['related_type', 'related_id'])) {
+            // A partial update that does not mention the relation (for example a rename) must keep it.
+            unset($data['related_type'], $data['related_id']);
         } else {
             $data['related_type'] = null;
             $data['related_id'] = null;
