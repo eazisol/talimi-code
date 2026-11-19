@@ -196,6 +196,8 @@ Step 'Deploy account may replace application code (the pool and worker may NOT)'
 Step 'IIS static files (public) readable by IUSR (read only; unused once anonymous = pool identity)' icacls.exe @("$B\public", '/grant', 'IUSR:(OI)(CI)RX')
 Step 'Deploy history, releases, worker logs' icacls.exe @("$Root\releases", '/grant', "${DeployUser}:(OI)(CI)M")
 Step 'deploy-logs' icacls.exe @("$Root\deploy-logs", '/grant', "${DeployUser}:(OI)(CI)M")
+if ($Apply -and -not (Test-Path "$Root\pull.lock")) { New-Item -ItemType File -Path "$Root\pull.lock" | Out-Null }      # the poller's single-instance lock: the deploy account cannot create files in $Root itself
+Step 'pull.lock (single-instance lock of the Pull-Deploy poller; the deploy account needs Modify on THIS file)' icacls.exe @("$Root\pull.lock", '/grant', "${DeployUser}:M")
 Step 'logs (worker + deploy)' icacls.exe @("$Root\logs", '/grant', "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M")
 Step '.env: only SYSTEM, Administrators, the pool, deploy (migrate) and worker (queue) may read; nobody else' icacls.exe @("$B\.env", '/inheritance:r', '/grant:r',
   'NT AUTHORITY\SYSTEM:F', 'BUILTIN\Administrators:F', "${poolAcct}:R", "${DeployUser}:R", "${WorkerUser}:R")
@@ -208,7 +210,7 @@ Exit-Phase 'acl-changes'
 
 # ---------------- 5. scripts + tasks ----------------
 Enter-Phase 'scripts'
-$copy = 'Deploy-Backend.ps1', 'Invoke-PullDeploy.ps1', 'Recycle-Staging-Pool.ps1', 'Run-QueueWorker.ps1', 'Run-Scheduler.ps1', 'Run-Reverb.ps1', 'AclTools.ps1', 'Restore-TalimiAcl.ps1'
+$copy = 'Deploy-Backend.ps1', 'Invoke-PullDeploy.ps1', 'PullDeployState.ps1', 'MigrationGate.ps1', 'RestoreDrill.ps1', 'Recycle-Staging-Pool.ps1', 'Run-QueueWorker.ps1', 'Run-Scheduler.ps1', 'Run-Reverb.ps1', 'AclTools.ps1', 'Restore-TalimiAcl.ps1'
 if ($Apply) {
   foreach ($f in $copy) { Copy-Item "$PSScriptRoot\$f" "$Admin\$f" -Force }
   if (-not (Test-Path "$Admin\allowed-actors.txt")) { Set-Content "$Admin\allowed-actors.txt" "# GitHub logins allowed to trigger staging backend deploys (one per line, admin-edited only)" -Encoding ascii }

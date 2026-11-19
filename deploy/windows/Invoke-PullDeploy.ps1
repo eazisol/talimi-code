@@ -19,7 +19,11 @@
     7. mode deploy:   meta.sha == run.head_sha, and CI jobs ('CI checks / ...') and the migration gate all succeeded
        mode rollback: run is the rollback workflow, meta.sha is an ancestor of staging AND carries a staging-* release tag
     8. the commit is on the staging branch (compare API)
-  Each run id is attempted once. Fails closed: any missing field = no deploy.
+  Each run id is attempted once: it is recorded in seen-runs.txt when it is REJECTED or CLAIMED for deployment, never merely
+  because it was noticed. A run whose artifact is not uploaded yet (the build job is still running) is DEFERRED and looked at
+  again on the next poll, bounded by check 4 (90 minutes) and by a retry limit for transient GitHub/network errors
+  (see PullDeployState.ps1). Fails closed: any missing field = no deploy. Every rejection and give-up is logged and reported
+  as a commit status.
   Progress is reported as commit status 'talimi/staging-backend'; the workflow additionally verifies the LIVE site SHA,
   so a forged status cannot produce a green release.
 
@@ -34,10 +38,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'MigrationGate.ps1')                    # baseline + approved-migration assertions (pure functions)
+. (Join-Path $PSScriptRoot 'PullDeployState.ps1')                  # seen/deferred run bookkeeping, job verdict, lock diagnosis (pure functions)
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$MaxTransientErrors = 5                                            # API / network / download errors tolerated per run before it is rejected
 $Releases = Join-Path $Root 'releases'
 $LogDir = Join-Path $Root 'deploy-logs'
-New-Item -ItemType Directory -Force -Path $Releases, $LogDir | Out-Null
+function Log([string]$m) { try { Add-Content (Join-Path $LogDir 'pull-deploy.log') ("[{0}] {1}" -f (Get-Date -Format s), $m) } catch { [Console]::Error.WriteLine($m) } }
+try { New-Item -ItemType Directory -Force -Path $Releases, $LogDir | Out-Null } catch { [Console]::Error.WriteLine("pull-deploy: cannot create $Releases / $LogDir : $($_.Exception.Message)"); exit 1 }
 $tokenFile = Join-Path $Admin 'secrets\github-deploy.token'
 $allowFile = Join-Path $Admin 'allowed-actors.txt'
 if (-not (Test-Path $tokenFile) -or -not (Test-Path $allowFile)) { exit 0 }          # not configured: do nothing
@@ -48,47 +55,76 @@ $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json';
 $api = "https://api.github.com/repos/$Repo"
 $okPaths = @('.github/workflows/staging-deploy.yml', '.github/workflows/staging-rollback.yml')
 
-try { $lock = [IO.File]::Open((Join-Path $Root 'pull.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+# single instance: one poller at a time. A busy lock is normal; a lock that CANNOT BE OPENED is a permission problem and must be loud.
+$lockPath = Join-Path $Root 'pull.lock'
+$lock = $null
+try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+catch {
+  $kind = Get-LockFailureKind $_.Exception
+  if ($kind -eq 'busy') { Log 'another poller instance holds pull.lock; skipping this poll'; exit 0 }
+  Log "CANNOT OPEN $lockPath ($kind): $($_.Exception.Message -replace '[\r\n]+', ' ') - the deploy account needs Modify on that file (docs/release/PULL-DEPLOY-POLLER.md)"
+  exit 1
+}
 $seenFile = Join-Path $Releases 'seen-runs.txt'
-$seen = if (Test-Path $seenFile) { @(Get-Content $seenFile) } else { @() }
 
-function Log([string]$m) { Add-Content (Join-Path $LogDir 'pull-deploy.log') ("[{0}] {1}" -f (Get-Date -Format s), $m) }
 function Set-Status([string]$sha, [string]$state, [string]$desc) {
   $body = @{ state = $state; context = 'talimi/staging-backend'; description = $desc.Substring(0, [math]::Min(140, $desc.Length)) } | ConvertTo-Json
   Invoke-RestMethod "$api/statuses/$sha" -Method Post -Headers $h -Body $body -ContentType 'application/json' | Out-Null
 }
+# a status that cannot be posted is logged, never silently dropped (the deploy workflow then times out visibly instead of hanging unexplained)
+function Report([string]$sha, [string]$state, [string]$desc) {
+  try { Set-Status $sha $state $desc } catch { Log "could not report '$state' for ${sha}: $($_.Exception.Message -replace '[\r\n]+', ' ')" }
+}
 function Need([bool]$cond, [string]$why) { if (-not $cond) { throw "provenance: $why" } }
 
-try {
-  $runs = (Invoke-RestMethod "$api/actions/runs?branch=staging&status=in_progress&per_page=10" -Headers $h).workflow_runs
-  $run = $runs | Where-Object { $okPaths -contains $_.path -and ($seen -notcontains [string]$_.id) } | Sort-Object { [datetime]$_.created_at } | Select-Object -First 1
-  if (-not $run) { exit 0 }
-  Add-Content $seenFile ([string]$run.id)                                          # one attempt per run, ever
+# Not ready yet: remember that we looked (this is NOT an attempt), tell GitHub once, log now and then, try again on the next poll.
+function Defer($run, $st, [string]$stateFile, [string]$sha, [string]$tag, [string]$why) {
+  $st.polls++
+  if (-not $st.notified) { Report $sha 'pending' "$tag $why"; $st.notified = $true }
+  if ($st.polls -eq 1 -or $st.polls % 5 -eq 0) { Log "run $($run.id) deferred (poll $($st.polls)): $why" }
+  Save-RunState $stateFile $st
+  return 'deferred'
+}
+
+# Returns 'deployed' | 'failed' | 'rejected' (the run is finished) or 'deferred' (not ready / transient: look again next poll).
+function Invoke-Run($run) {
   $runId = [string]$run.id; $tag = "run=$runId"
   $sha = $run.head_sha
+  $stateFile = Join-Path $Releases "run-state-$runId.json"
+  $st = Get-RunState $stateFile
+  $claimed = $false
   try {
-    # 1-4: who/where/when
+    # 1-4: who/where/when (final when they fail)
     Need ($run.repository.full_name -eq $Repo -and $run.head_repository.full_name -eq $Repo) 'repository or fork mismatch'
     Need ($run.event -in @('push', 'workflow_dispatch')) "event $($run.event)"
     Need ($run.head_branch -eq 'staging') 'not the staging branch'
     Need ($allowed -contains $run.triggering_actor.login.ToLower()) "actor '$($run.triggering_actor.login)' not in allowed-actors.txt"
-    Need (([datetime]::UtcNow - ([datetime]$run.created_at).ToUniversalTime()).TotalMinutes -lt 90) 'run is too old'
+    Need (([datetime]::UtcNow - ([datetime]$run.created_at).ToUniversalTime()).TotalMinutes -lt 90) 'run is too old (no artifact within 90 minutes)'
 
-    # 5: artifact bound to this run
-    $arts = (Invoke-RestMethod "$api/actions/runs/$runId/artifacts" -Headers $h).artifacts | Where-Object { $_.name -eq 'backend-release' -and -not $_.expired }
-    if (-not $arts) { exit 0 }                                                    # not uploaded yet (job still building): retry next minute
-    Need (@($arts).Count -eq 1) 'more than one backend-release artifact'
-    $art = $arts | Select-Object -First 1
+    # 5: artifact bound to this run. Not uploaded yet = the build job is still running: DEFER (this is not an attempt)
+    $arts = @((Invoke-RestMethod "$api/actions/runs/$runId/artifacts" -Headers $h).artifacts | Where-Object { $_.name -eq 'backend-release' -and -not $_.expired })
+    if ($arts.Count -eq 0) { return (Defer $run $st $stateFile $sha $tag 'waiting for the backend-release artifact (build job still running)') }
+    Need ($arts.Count -eq 1) 'more than one backend-release artifact'
+    $art = $arts[0]
     Need ($art.workflow_run.id -eq $run.id -and $art.workflow_run.head_sha -eq $sha) 'artifact is not bound to this run'
     Need ($art.digest -match '^sha256:([0-9a-f]{64})$') 'GitHub did not report an artifact digest (refusing unverifiable artifact)'
     $wantDigest = $Matches[1]
 
-    Set-Status $sha 'pending' "$tag verifying"
+    # 7a: the CI jobs and the migration gate of a deploy run. Still running / not reported yet = DEFER; finished without success = final.
+    $isDeployRun = ($run.path -eq '.github/workflows/staging-deploy.yml')
+    if ($isDeployRun) {
+      $jobs = (Invoke-RestMethod "$api/actions/runs/$runId/jobs?per_page=100" -Headers $h).jobs
+      $verdict = Get-JobsVerdict $jobs
+      if ($verdict.State -eq 'wait') { return (Defer $run $st $stateFile $sha $tag "waiting for the run's checks ($($verdict.Why))") }
+      Need ($verdict.State -eq 'ready') $verdict.Why
+    }
+
+    # 6: download + digest
     $wrap = Join-Path $Releases "incoming-$runId.zip"
     $loc = $null
     try { Invoke-WebRequest "$api/actions/artifacts/$($art.id)/zip" -Headers $h -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop | Out-Null }
     catch { $loc = $_.Exception.Response.Headers['Location'] }
-    Need ($loc -like 'https://*') 'artifact download redirect missing'
+    if (-not ($loc -like 'https://*')) { throw 'artifact download redirect missing (GitHub may not have finalized the artifact yet)' }   # transient: retried, bounded
     Invoke-WebRequest $loc -OutFile $wrap -UseBasicParsing                         # signed URL: no Authorization header is sent
     Need ((Get-FileHash $wrap -Algorithm SHA256).Hash.ToLower() -eq $wantDigest) 'artifact bytes do not match the digest GitHub reports'
 
@@ -115,12 +151,6 @@ try {
     if ($meta.mode -eq 'deploy') {
       Need ($run.path -eq '.github/workflows/staging-deploy.yml') 'deploy artifact from a non-deploy workflow'
       Need ($meta.sha -eq $run.head_sha) 'artifact commit differs from the run commit'
-      $jobs = (Invoke-RestMethod "$api/actions/runs/$runId/jobs?per_page=100" -Headers $h).jobs
-      $ci = @($jobs | Where-Object { $_.name -like 'CI checks*' })
-      Need ($ci.Count -ge 4) 'CI check jobs not found'
-      Need (@($ci | Where-Object { $_.conclusion -ne 'success' }).Count -eq 0) 'a CI check job did not succeed'
-      $gate = @($jobs | Where-Object { $_.name -like 'Migration approval gate*' })
-      Need ($gate.Count -eq 1 -and $gate[0].conclusion -eq 'success') 'migration approval gate did not succeed'
       # trustworthy baseline + the migration list the gate reviewed (fail closed on artifacts built without them)
       Need ($meta.PSObject.Properties['baseline_sha'] -and $meta.PSObject.Properties['baseline_source'] -and $meta.PSObject.Properties['migrations']) 'meta.json lacks the verified migration baseline (artifact built without the baseline gate)'
       try { Assert-DeploymentBaseline ([string]$meta.baseline_source) ([string]$meta.baseline_sha) (Test-Path (Join-Path $Releases 'current.json')) } catch { Need $false $_.Exception.Message }
@@ -139,6 +169,13 @@ try {
       Need ($tobj.sha -eq $sha) 'release tag does not point at the rollback commit'
     }
 
+    # CLAIM: everything is verified and the next step changes the server. From here on the run is final - it is never attempted twice, even
+    # if this process dies. Written (and read back) BEFORE Deploy-Backend.ps1 starts; if it cannot be recorded, nothing is deployed.
+    try { Add-SeenRun $seenFile $runId } catch { Need $false "cannot record the run as attempted, refusing to deploy without the duplicate guard ($($_.Exception.Message))" }
+    $claimed = $true
+    Remove-RunState $stateFile
+    Log "run $runId claimed for deployment (sha $sha, mode $($meta.mode))"
+
     Set-Status $sha 'pending' "$tag deploying"
     $a2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Admin 'Deploy-Backend.ps1'), '-Sha', $sha, '-ReleaseZip', $zip)
     if ($meta.mode -eq 'rollback') { $a2 += '-SkipMigrations' } else { $a2 += @('-ApprovedMigrationsFile', $approvedFile) }
@@ -146,13 +183,47 @@ try {
     $code = $LASTEXITCODE
     $line = ($out | Where-Object { $_ -like 'DEPLOY_RESULT=*' } | Select-Object -Last 1)
     $prev = if ($line -match 'PREVIOUS=(\S+)') { $Matches[1] } else { 'unknown' }
-    if ($code -eq 0) { Set-Status $sha 'success' "$tag deployed prev=$prev" }
-    else { Set-Status $sha 'failure' ("$tag " + ($line -replace 'DEPLOY_RESULT=', 'failed: ') + ' (see server deploy-logs)') }
+    if ($code -eq 0) { Set-Status $sha 'success' "$tag deployed prev=$prev"; Log "run $runId deployed $sha"; return 'deployed' }
+    Set-Status $sha 'failure' ("$tag " + ($line -replace 'DEPLOY_RESULT=', 'failed: ') + ' (see server deploy-logs)')
+    Log "run $runId deploy FAILED (exit $code) $line"
+    return 'failed'
   } catch {
     $msg = $_.Exception.Message -replace '[\r\n]+', ' '
-    try { Set-Status $sha 'failure' "$tag $msg" } catch { }
+    $final = $claimed -or $msg -like 'provenance:*'
+    if (-not $final) {
+      # transient (network / GitHub API / download) before the claim: retry a bounded number of times, then give up loudly
+      $st.errors++
+      if ($st.errors -lt $MaxTransientErrors) {
+        Save-RunState $stateFile $st
+        Log "run $runId transient error $($st.errors)/${MaxTransientErrors}, will retry: $msg"
+        return 'deferred'
+      }
+      $msg = "gave up after $($st.errors) transient errors: $msg"
+    }
+    if (-not $claimed) {
+      try { Add-SeenRun $seenFile $runId } catch { Log "could not record rejected run ${runId}: $($_.Exception.Message)" }
+      Remove-RunState $stateFile
+    }
+    Report $sha 'failure' "$tag $msg"
     Log "run $runId rejected/failed: $msg"
+    return $(if ($claimed) { 'failed' } else { 'rejected' })
   } finally {
     Remove-Item (Join-Path $Releases "incoming-$runId.zip"), (Join-Path $Releases "incoming-$runId") -Recurse -Force -ErrorAction SilentlyContinue
   }
+}
+
+$exitCode = 0
+try {
+  $bad = Test-StateFoldersWritable @($Releases, $LogDir)
+  if ($bad.Count) { throw "the deploy account cannot write its state folders: $($bad -join '; ') (grant svc-talimi-deploy Modify; Setup-Server.ps1 does this)" }
+  $seen = Read-SeenRuns $seenFile
+  $runs = (Invoke-RestMethod "$api/actions/runs?branch=staging&status=in_progress&per_page=10" -Headers $h).workflow_runs
+  foreach ($run in (Select-CandidateRuns $runs $seen $okPaths)) {
+    $outcome = [string]@(Invoke-Run $run)[-1]
+    if ($outcome -in @('deployed', 'failed')) { break }                            # one deployment per poll; deferred/rejected runs never block newer ones
+  }
+} catch {
+  Log "poll failed: $($_.Exception.Message -replace '[\r\n]+', ' ')"
+  $exitCode = 1
 } finally { if ($lock) { $lock.Dispose() } }
+exit $exitCode

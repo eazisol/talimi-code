@@ -98,6 +98,9 @@ Record 'A5d' 'Test-RestoreDrill.ps1 (restore-drill allowlist, backup verificatio
 # A5e Migration gate: baseline, pending-vs-approved, backup assertion, bootstrap evidence (offline mocks, no database)
 $r = Invoke-Child 'Test-MigrationGate.ps1'
 Record 'A5e' 'Test-MigrationGate.ps1 (approved-migration gate, trusted baseline, migration backup assertion, read-only bootstrap evidence; offline)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
+# A5f Pull-Deploy poller: artifact timing, bounded retries, duplicate/concurrent runs, lock + permission diagnosis (mocked GitHub, fake deploy script)
+$r = Invoke-Child 'Test-PullDeploy.ps1'
+Record 'A5f' 'Test-PullDeploy.ps1 (poller defers runs whose artifact is not ready, bounded retries, one attempt per run, lock/permission handling; mocked GitHub, no deploy)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
 # A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 $nodeExe = $null; $nodeSource = ''
