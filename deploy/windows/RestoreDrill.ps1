@@ -199,8 +199,7 @@ function Invoke-RestoreDrill {
   if (-not $EnvFile)   { $EnvFile = Join-Path $Root 'source\backend\.env' }
   if (-not $BackupDir) { $BackupDir = Join-Path $Root 'backups' }
   if (-not $LogDir)    { $LogDir = Join-Path $Root 'deploy-logs' }
-  foreach ($d in @($BackupDir, $LogDir)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
-  $script:DrillLog = Join-Path $LogDir "restore-drill-$stamp.log"
+  $script:DrillLog = $null   # set only once the .env was found: nothing is created on a host that is not the staging server
 
   $report = [ordered]@{ time = (Get-Date).ToUniversalTime().ToString('s') + 'Z'; mode = $(if ($Execute) { 'execute' } else { 'plan' }); result = 'FAILED'; approval = $ApprovalRef
     tempDatabase = ''; backupFile = ''; backupSha256 = ''; backupBytes = 0; backupUnchanged = $null; backupCreatedByDrill = $false
@@ -208,6 +207,8 @@ function Invoke-RestoreDrill {
   $created = $false; $drill = ''; $cnfLive = $null; $cnfDrill = $null; $lock = $null; $live = ''
   try {
     if (-not (Test-Path -LiteralPath $EnvFile)) { throw "Cannot read the Laravel .env at $EnvFile" }
+    foreach ($dir in @($BackupDir, $LogDir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    $script:DrillLog = Join-Path $LogDir "restore-drill-$stamp.log"
     $envMap = Read-EnvFile $EnvFile
     foreach ($k in 'DB_HOST', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD') { if (-not $envMap[$k]) { throw "$k is missing in the Laravel .env" } }
     if ($envMap['DB_CONNECTION'] -and $envMap['DB_CONNECTION'] -notmatch '^(mysql|mariadb)$') { throw "DB_CONNECTION is '$($envMap['DB_CONNECTION'])'; the drill only supports MySQL." }
@@ -227,8 +228,10 @@ function Invoke-RestoreDrill {
     $dumpFile = $BackupFile
     if (-not $dumpFile -and -not $CreateBackup) {
       $latest = Get-ChildItem -LiteralPath $BackupDir -Filter '*.sql' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-      if (-not $latest) { throw "No backup given and no *.sql in $BackupDir. Use -CreateBackup or -BackupFile." }
-      $dumpFile = $latest.FullName; Say-Drill "Using the newest existing backup: $dumpFile"
+      if (-not $latest) {
+        if ($Execute) { throw "No backup given and no *.sql in $BackupDir. Use -CreateBackup or -BackupFile." }
+        Say-Drill "No existing *.sql backup in $BackupDir. The plan continues; a real run needs -CreateBackup (fresh read-only dump) or -BackupFile."
+      } else { $dumpFile = $latest.FullName; Say-Drill "Using the newest existing backup: $dumpFile" }
     }
     if ($CreateBackup -and -not $Execute) { Say-Drill 'Plan: -CreateBackup would run mysqldump (read-only, --single-transaction) into the backups folder; nothing is dumped in plan mode.' }
 
@@ -243,6 +246,11 @@ function Invoke-RestoreDrill {
         if (-not $chk.Ok) { throw ("Backup file verification failed: " + ($chk.Problems -join '; ')) }
         Say-Drill "Backup file verified offline: $($chk.Bytes) bytes, $($chk.Tables.Count) tables, sha256 $($chk.Sha256)"
       }
+      # readiness: the MySQL client tools a real run needs must exist (a missing tool fails the plan, so it is found before the real run)
+      if (-not $script:MysqlRunner) { $script:MysqlExe = Find-MysqlTool $Mysql 'mysql.exe'; Say-Drill "mysql client: $script:MysqlExe" }
+      if ($CreateBackup -and -not $script:DumpRunner) { $script:DumpExe = Find-MysqlTool $MysqlDump 'mysqldump.exe'; Say-Drill "mysqldump: $script:DumpExe" }
+      if ($CreateBackup) { Say-Drill "A real run would write the fresh backup to $(Join-Path $BackupDir "drill-backup-$stamp.sql") (kept, never deleted)." }
+      if (-not $dumpFile -and -not $CreateBackup) { $report.problems = @('plan note: no backup available yet; use -CreateBackup for a real run') }
       Say-Drill "PLAN ONLY (no database connection made, nothing created). A real run would create '$drill', restore, verify, then drop it."
       Say-Drill 'To run it: add -Execute -ApprovalRef <ref> -ApproveCreateDropTempDatabase'
       $report.result = 'PLAN'
@@ -269,13 +277,21 @@ function Invoke-RestoreDrill {
     $report.mysqlVersion = (@($r.Out) -join '').Trim(); Say-Drill "MySQL server version: $($report.mysqlVersion)"
 
     if ($CreateBackup) {
-      $dumpFile = Join-Path $BackupDir "drill-backup-$stamp.sql"
+      # The dump is written to <final>.partial and only renamed to the final *.sql name after it verified. A failed or interrupted dump therefore
+      # never leaves a *.sql that a later run could mistake for a good backup, and the path is reported even when the dump fails.
+      $finalFile = Join-Path $BackupDir "drill-backup-$stamp.sql"
+      $dumpFile = "$finalFile.partial"
+      $report.backupFile = $dumpFile; $report.backupCreatedByDrill = $true
       Say-Drill "Creating a fresh backup of '$live' (read-only dump) -> $dumpFile"
       $d = Invoke-DrillDump $cnfLive $live $dumpFile
       Assert-MysqlOk $d 'mysqldump'
-      $report.backupCreatedByDrill = $true
+      if (-not (Test-Path -LiteralPath $dumpFile -PathType Leaf)) { throw "mysqldump reported success but wrote no file at $dumpFile" }
     }
     $chk = Test-BackupFile $dumpFile
+    if ($CreateBackup -and $chk.Ok) {
+      Move-Item -LiteralPath $dumpFile -Destination $finalFile
+      $dumpFile = $finalFile; Say-Drill "Fresh backup verified and kept as $finalFile"
+    }
     $report.backupFile = $dumpFile; $report.backupSha256 = $chk.Sha256; $report.backupBytes = $chk.Bytes; $report.tablesInBackup = $chk.Tables.Count
     if (-not $chk.Ok) { throw ("Backup file verification failed: " + ($chk.Problems -join '; ')) }
     Say-Drill "Backup file verified: $($chk.Bytes) bytes, $($chk.Tables.Count) tables, sha256 $($chk.Sha256)"
@@ -353,7 +369,7 @@ function Invoke-RestoreDrill {
         }
       }
     }
-    if ($report.backupFile -and (Test-Path -LiteralPath $report.backupFile)) {
+    if ($report.backupFile -and $report.backupSha256 -and (Test-Path -LiteralPath $report.backupFile)) {
       $after = (Get-FileHash -LiteralPath $report.backupFile -Algorithm SHA256).Hash
       $report.backupUnchanged = ($after -eq $report.backupSha256)
       if (-not $report.backupUnchanged) { $report.result = 'FAILED'; $report.problems = @($report.problems) + 'The backup file changed during the drill.' }
@@ -361,9 +377,11 @@ function Invoke-RestoreDrill {
     }
     foreach ($c in @($cnfLive)) { if ($c) { Remove-Item -LiteralPath $c -Force -ErrorAction SilentlyContinue } }
     if ($lock) { $lock.Dispose(); Remove-Item (Join-Path $BackupDir 'restore-drill.lock') -Force -ErrorAction SilentlyContinue }
-    $jsonPath = Join-Path $LogDir "restore-drill-$stamp.json"
-    ([pscustomobject]$report | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $jsonPath -Encoding utf8
-    Say-Drill "RESULT: $($report.result)  (report: $jsonPath)"
+    if ($script:DrillLog) {
+      $jsonPath = Join-Path $LogDir "restore-drill-$stamp.json"
+      ([pscustomobject]$report | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $jsonPath -Encoding utf8
+      Say-Drill "RESULT: $($report.result)  (report: $jsonPath)"
+    } else { Write-Host "RESULT: $($report.result)" }
   }
   [pscustomobject]$report
 }

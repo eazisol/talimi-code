@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File C:\Talimi-Admin\Invoke-RestoreDrill.ps1
 
 Options: `-BackupFile <path>` (drill an existing backup instead), `-KeepDatabase` (do not drop), `-SkipLiveCompare`,
 `-DrillDefaultsFile <my.cnf style file>` (privileged account for CREATE/DROP only), `-Mysql` / `-MysqlDump` (tool paths).
-Exit code 0 = `PASSED` or `PLAN`, 1 = `FAILED`. Log and JSON report: `C:\Talimi-Staging\deploy-logs\restore-drill-<stamp>.{log,json}`.
+Exit code 0 = `PASSED` or `PLAN`, 1 = `FAILED` or anything unexpected (also when started with `&`). A plan works without any previous backup (it notes that `-CreateBackup` is needed) and fails if `mysql.exe` / `mysqldump.exe` cannot be found, so missing tools show up before the real run. `-CreateBackup` dumps to `drill-backup-<stamp>.sql.partial` and renames to `.sql` only after the dump verified; a failed dump leaves a `.partial` (never a `*.sql`) and its path is in the report. Log and JSON report: `C:\Talimi-Staging\deploy-logs\restore-drill-<stamp>.{log,json}`.
 
 ## What is checked
 
@@ -58,5 +58,5 @@ cannot reach `talimi_staging` or any other database) or supply `-DrillDefaultsFi
 
 ## Verification status
 
-Offline only: `Test-RestoreDrill.ps1` (mock server, 103 checks). **Not yet verified against the real MySQL 8.4.13 on the VPS**:
+Offline only: `Test-RestoreDrill.ps1` (mock server, 127 checks). **Not yet verified against the real MySQL 8.4.13 on the VPS**:
 the real run is the evidence (this host has no MySQL).
