@@ -104,6 +104,9 @@ Record 'A5f' 'Test-PullDeploy.ps1 (poller defers runs whose artifact is not read
 # A5g Deploy-Backend failure reporting: sinks that cannot hide an error, structured DEPLOY_ERROR, lock diagnosis (stops at the first guard; deploys nothing)
 $r = Invoke-Child 'Test-DeployDiagnostics.ps1'
 Record 'A5g' 'Test-DeployDiagnostics.ps1 (Deploy-Backend early-failure reporting: console/log/fallback sinks, sanitized DEPLOY_ERROR, deploy.lock diagnosis; no deployment)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
+# A5h Talimi-only PHP temp folder (the fix for the IIS full-hardening blocker): php.ini edit, folder ACL, apply/rollback flows; disposable folders, simulated pool/health
+$r = Invoke-Child 'Test-PhpTemp.ps1'
+Record 'A5h' 'Test-PhpTemp.ps1 (Talimi-only PHP temp folder: php.ini edit, real folder ACL, apply/rollback/health flows, hardening premise; disposable, simulated IIS)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
 # A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 $nodeExe = $null; $nodeSource = ''

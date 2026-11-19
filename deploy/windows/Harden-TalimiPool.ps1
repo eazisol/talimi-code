@@ -56,6 +56,7 @@ if ($Root -ne 'C:\Talimi-Staging' -or $Admin -ne 'C:\Talimi-Admin') { throw 'Roo
 $B = "$Root\source\backend"
 . "$PSScriptRoot\AclTools.ps1"      # Get-TreeObjects (lists a link, never enters it), Test-IsLink, Test-TreeLinks
 . "$PSScriptRoot\IisHardening.ps1"   # exact snapshots, bounded start/health, verified rollback, run records, diagnostics
+. "$PSScriptRoot\PhpTemp.ps1"        # Talimi-only PHP temp folder: is C:\Windows\Temp still needed? (Test-WindowsTempNotNeeded, php-cgi -i check)
 # The only reparse point allowed in the tree (Laravel storage:link). Its object must never be ACL-checked as code: reading a link path returns the TARGET's ACL (uploads, which the pool may write).
 $AllowedLinks = @{ "$B\public\storage" = "$B\storage\app\public" }
 function Get-CodeTargets([string]$Tree) { foreach ($p in (Get-TreeObjects $Tree)) { if (Test-IsLink $p) { continue }; if ((Get-Item -LiteralPath $p -Force).PSIsContainer) { $p } } }
@@ -287,7 +288,14 @@ else {
   foreach ($p in @($Root, "$Root\php83", "$Root\php83\php-cgi.exe", "$Root\php83\php.ini", "$Root\php83\ext", "$B\public", "$B\public\web.config", "$B\vendor", "$B\.env", "$B\storage", "$B\bootstrap\cache", "$B\storage\logs", "$B\storage\framework")) { $lossPaths.Add($p) }
   $iniKeys = @(Get-PhpIniPaths "$Root\php83\php.ini")
   foreach ($k in $iniKeys) { Write-Host ("  php.ini {0} = {1}" -f $k.Key, $k.Path); $lossPaths.Add($k.Path) }
-  foreach ($d in @("$env:windir\Temp", "$env:windir\TEMP", "$Root\tmp", "$Root\temp")) { if (Test-Path -LiteralPath $d) { $lossPaths.Add($d) } }
+  # C:\Windows\Temp stays a REQUIRED path unless PHP is provably configured to use a Talimi-only temp folder (Set-TalimiPhpTemp.ps1; see 5d). The path is never granted.
+  $winTempPath = Join-Path $env:windir 'Temp'
+  $phpIniPathsAll = @(Get-PhpIniPaths "$Root\php83\php.ini")
+  $dirInfo = @{}
+  foreach ($k in $phpIniPathsAll) { if ($k.Key -in 'upload_tmp_dir', 'sys_temp_dir') { $dd = ([string]$k.Path).TrimEnd('\'); if (-not $dirInfo.ContainsKey($dd)) { $ex = Test-Path -LiteralPath $dd -PathType Container; $dirInfo[$dd] = @{ Exists = $ex; Aces = $(if ($ex) { @((Get-Acl -LiteralPath $dd).Access) } else { @() }) } } } }
+  $wtState = Test-WindowsTempNotNeeded $phpIniPathsAll $Root $winTempPath $dirInfo $tokenAfter
+  $tempDirs = @("$Root\tmp", "$Root\temp"); if (-not $wtState.Ok) { $tempDirs = @("$env:windir\Temp", "$env:windir\TEMP") + $tempDirs }
+  foreach ($d in $tempDirs) { if (Test-Path -LiteralPath $d) { $lossPaths.Add($d) } }
   $loss = @(Get-AccessLoss $lossPaths.ToArray() $tokenCurrent $tokenAfter)
   if ($loss.Count) {
     $loss | ForEach-Object { Write-Host ("    would LOSE {0,-10} {1}" -f $_.Lost, $_.Path) -ForegroundColor Red }
@@ -301,7 +309,18 @@ else {
   $winTemp = Join-Path $env:windir 'Temp'
   $wtBits = if (Test-Path -LiteralPath $winTemp) { Get-EffectiveBits (Get-LiveAces $winTemp).Aces $tokenAfter } else { [long]0 }
   $tdp = @(Get-TempDependencyProblems @(Get-PhpIniPaths "$Root\php83\php.ini") (($wtBits -band $WRITE) -ne 0) $winTemp)
-  if ($tdp.Count) { $tdp | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red; $failures.Add("Temp dependency: $_") } } else { Write-Host '  OK: php.ini does not depend on a temp folder the pool token cannot write.' -ForegroundColor Green }
+  if ($tdp.Count) { $tdp | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red; $failures.Add("Temp dependency: $_") } }
+  elseif (-not $wtState.Ok) {
+    # not provably independent of the shared folder: fail closed (the Talimi-only folder must exist, be writable by the pool after the change, and be what php.ini names)
+    $wtState.Reasons | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red; $failures.Add("Temp dependency: $_ Run .\Set-TalimiPhpTemp.ps1 (dry run, then -Apply -AcceptPoolRecycle); do NOT grant $winTemp.") }
+  }
+  else {
+    Write-Host "  OK: php.ini points upload_tmp_dir and sys_temp_dir at a Talimi-only folder the pool can write; $winTemp is not needed and is not touched." -ForegroundColor Green
+    # the Talimi-only folder must really be Talimi-only, and php-cgi.exe must really load THIS php.ini with those values
+    if (Test-Path -LiteralPath "$Root\tmp") { foreach ($x in (Test-TalimiTempDir $Root $poolSid).Problems) { Write-Host "  - $x" -ForegroundColor Red; $failures.Add("Temp folder: $x") } }
+    try { foreach ($x in (Get-PhpEffectiveProblems (ConvertFrom-PhpInfoText (Get-PhpCgiInfoText "$Root\php83\php-cgi.exe")) "$Root\php83\php.ini" "$Root\tmp")) { Write-Host "  - $x" -ForegroundColor Red; $failures.Add("Temp dependency: $x") } }
+    catch { Write-Host "  - cannot run php-cgi.exe -i: $($_.Exception.Message)" -ForegroundColor Red; $failures.Add("Temp dependency: cannot run php-cgi.exe -i to confirm the effective temp settings (fail closed): $($_.Exception.Message)") }
+  }
 }
 
 Write-Host "`n== 5e. The pool's generated IIS configuration must stay readable without IIS_IUSRS ==" -ForegroundColor Cyan
