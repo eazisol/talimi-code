@@ -121,6 +121,11 @@ function Invoke-Run($run) {
       Need ($verdict.State -eq 'ready') $verdict.Why
     }
 
+    # 7b: Deploy-Backend.ps1 must be able to take ITS lock (C:\Talimi-Staging\deploy.lock). A permission problem here used to fail the
+    # deployment before it could log anything (Staging Deploy #23). Defer (the same run continues once an admin fixes the ACL) instead of claiming.
+    $lockProbe = Test-LockAccess (Join-Path $Root 'deploy.lock')
+    if ($lockProbe.State -ne 'ok') { return (Defer $run $st $stateFile $sha $tag "waiting: $($lockProbe.Message)") }
+
     # 6: download + digest
     $wrap = Join-Path $Releases "incoming-$runId.zip"
     # Network problems and HTTP errors throw sanitized, non-'provenance' messages (transient: retried, bounded). The signed URL is a
@@ -181,13 +186,21 @@ function Invoke-Run($run) {
     Set-Status $sha 'pending' "$tag deploying"
     $a2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Admin 'Deploy-Backend.ps1'), '-Sha', $sha, '-ReleaseZip', $zip)
     if ($meta.mode -eq 'rollback') { $a2 += '-SkipMigrations' } else { $a2 += @('-ApprovedMigrationsFile', $approvedFile) }
-    $out = & powershell.exe @a2 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE
-    $line = ($out | Where-Object { $_ -like 'DEPLOY_RESULT=*' } | Select-Object -Last 1)
-    $prev = if ($line -match 'PREVIOUS=(\S+)') { $Matches[1] } else { 'unknown' }
+    # Windows PowerShell 5.1 turns ANY stderr line of a native command into a TERMINATING error while $ErrorActionPreference is 'Stop' (it is, script-wide).
+    # That would abort this handler mid-way and replace the child's real result with the raw error text. Collect the output under 'Continue' instead.
+    $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $out = @(& powershell.exe @a2 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $oldEap }
+    # whatever the child printed (stdout AND stderr), sanitized: the run's own record of WHY it failed, even when Deploy-Backend.ps1 could not write its own log
+    $sum = Get-DeployFailureSummary $out @($token)
+    $line = $sum.Result
+    $prev = if ($line -and ($line -match 'PREVIOUS=([^\s;]+)')) { $matches[1] } else { 'unknown' }
     if ($code -eq 0) { Set-Status $sha 'success' "$tag deployed prev=$prev"; Log "run $runId deployed $sha"; return 'deployed' }
-    Set-Status $sha 'failure' ("$tag " + ($line -replace 'DEPLOY_RESULT=', 'failed: ') + ' (see server deploy-logs)')
-    Log "run $runId deploy FAILED (exit $code) $line"
+    $outFile = Join-Path $LogDir "pull-run-$runId.output.log"
+    try { Set-Content -LiteralPath $outFile -Value @($sum.Lines | Select-Object -First 400) -Encoding ASCII } catch { Log "could not write ${outFile}: $($_.Exception.Message)" }
+    $why = if ($sum.Reason) { $sum.Reason } else { "no output from Deploy-Backend.ps1 (exit $code)" }
+    $res = if ($line) { ($line -replace 'DEPLOY_RESULT=', '' -replace ';PREVIOUS=.*$', '') } else { "no DEPLOY_RESULT, exit $code" }
+    Set-Status $sha 'failure' "$tag failed: $res - $why"
+    Log "run $runId deploy FAILED (exit $code) result=$res reason=$why; sanitized child output: $outFile"
     return 'failed'
   } catch {
     $msg = $_.Exception.Message -replace '[\r\n]+', ' '

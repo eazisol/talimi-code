@@ -198,6 +198,8 @@ Step 'Deploy history, releases, worker logs' icacls.exe @("$Root\releases", '/gr
 Step 'deploy-logs' icacls.exe @("$Root\deploy-logs", '/grant', "${DeployUser}:(OI)(CI)M")
 if ($Apply -and -not (Test-Path "$Root\pull.lock")) { New-Item -ItemType File -Path "$Root\pull.lock" | Out-Null }      # the poller's single-instance lock: the deploy account cannot create files in $Root itself
 Step 'pull.lock (single-instance lock of the Pull-Deploy poller; the deploy account needs Modify on THIS file)' icacls.exe @("$Root\pull.lock", '/grant', "${DeployUser}:M")
+if ($Apply -and -not (Test-Path "$Root\deploy.lock")) { New-Item -ItemType File -Path "$Root\deploy.lock" | Out-Null }      # Deploy-Backend.ps1's single-flight lock (same reason as pull.lock; without it EVERY deployment failed before logging anything)
+Step 'deploy.lock (single-flight lock of Deploy-Backend.ps1; the deploy account needs Modify on THIS file)' icacls.exe @("$Root\deploy.lock", '/grant', "${DeployUser}:M")
 Step 'logs (worker + deploy)' icacls.exe @("$Root\logs", '/grant', "${DeployUser}:(OI)(CI)M", "${WorkerUser}:(OI)(CI)M")
 Step '.env: only SYSTEM, Administrators, the pool, deploy (migrate) and worker (queue) may read; nobody else' icacls.exe @("$B\.env", '/inheritance:r', '/grant:r',
   'NT AUTHORITY\SYSTEM:F', 'BUILTIN\Administrators:F', "${poolAcct}:R", "${DeployUser}:R", "${WorkerUser}:R")

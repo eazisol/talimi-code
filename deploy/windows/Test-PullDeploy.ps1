@@ -82,7 +82,14 @@ function New-Sandbox([string]$name) {
   Set-Content (Join-Path $admin 'Deploy-Backend.ps1') @'
 param([string]$Sha, [string]$ReleaseZip, [string]$ApprovedMigrationsFile, [switch]$SkipMigrations)
 Add-Content (Join-Path $PSScriptRoot 'deploy-calls.txt') ("$Sha migrations=" + $(if ($ApprovedMigrationsFile) { (Get-Content $ApprovedMigrationsFile) -join ',' } else { 'none' }) + " skip=$SkipMigrations")
-if (Test-Path (Join-Path $PSScriptRoot 'fail.flag')) { Write-Output 'DEPLOY_RESULT=failed reason=smoke'; exit 3 }
+$flag = Join-Path $PSScriptRoot 'fail.flag'
+if (Test-Path $flag) {
+  $mode = (Get-Content $flag -Raw).Trim()
+  if ($mode -eq 'error') { Write-Output 'DEPLOY_ERROR=stage=lock; UnauthorizedAccessException; Cannot open C:\Talimi-Staging\deploy.lock: access denied for the deploy account. url https://pipelines.actions.githubusercontent.com/a/b.zip?sig=SECRETSIG token ghp_FAKE_TOKEN_FOR_TESTS'; Write-Output 'DEPLOY_RESULT=FAILED_EARLY;PREVIOUS='; exit 1 }
+  if ($mode -eq 'crash') { [Console]::Error.WriteLine('The term ''Foo-Bar'' is not recognized as the name of a cmdlet. Bearer abcdefgh12345678'); exit 1 }
+  if ($mode -eq 'silent') { exit 1 }
+  Write-Output 'DEPLOY_RESULT=failed reason=smoke'; exit 3
+}
 Write-Output 'DEPLOY_RESULT=ok PREVIOUS=1234567'
 exit 0
 '@
@@ -442,6 +449,57 @@ Remove-Item (Join-Path $sb.Admin 'secrets\github-deploy.token')
 $global:Api.runs = @(New-Run 93); Add-GoodJobs 93; Add-Artifact 93
 $rc = Invoke-Poll $sb
 Expect 'no token file -> does nothing (exit 0, no API call, no deploy)' { $rc.Code -eq 0 -and $global:Api.calls -eq 0 -and (Deploys $sb) -eq 0 }
+
+# ========================================================= 7b. Staging Deploy #23: a child failure must be explained =====================
+function Show-All($sb, [string]$id) { (Log-Text $sb) + "`n" + ((Statuses $sb $id | ForEach-Object { $_.description }) -join "`n") }
+$sb = New-Sandbox 'child-error'
+$script:Api.runs = @(New-Run 100); Add-GoodJobs 100; Add-Artifact 100
+Set-Content (Join-Path $sb.Admin 'fail.flag') 'error'
+Invoke-Poll $sb | Out-Null
+$all = Show-All $sb '100'; $outLog = Join-Path $sb.Root 'deploy-logs\pull-run-100.output.log'
+Expect '#23: the GitHub status carries the stage and reason of the failed deployment, not just "failed"' { $s = (Statuses $sb '100')[-1]; $s.state -eq 'failure' -and $s.description -like '*FAILED_EARLY*' -and $s.description -like '*stage=lock*' }
+Expect '#23: the poller log carries the result, the reason and where the sanitized child output is' { (Log-Text $sb) -match 'deploy FAILED \(exit 1\) result=FAILED_EARLY reason=stage=lock; UnauthorizedAccessException' -and (Log-Text $sb) -match 'pull-run-100\.output\.log' }
+Expect '#23: the sanitized child output is saved for the run' { (Test-Path $outLog) -and (Get-Content $outLog -Raw) -match 'DEPLOY_ERROR=stage=lock' }
+Expect '#23: no token, signed URL or signature in the log, the statuses or the saved output' { ($all + (Get-Content $outLog -Raw)) -notmatch 'SECRETSIG|ghp_FAKE|pipelines\.actions' }
+Expect '#23: a failed deployment is still final (one attempt) and the PREVIOUS value of FAILED_EARLY is handled' { (Deploys $sb) -eq 1 -and (Seen $sb) -contains '100' }
+
+$sb = New-Sandbox 'child-crash'
+$script:Api.runs = @(New-Run 101); Add-GoodJobs 101; Add-Artifact 101
+Set-Content (Join-Path $sb.Admin 'fail.flag') 'crash'
+Invoke-Poll $sb | Out-Null
+Expect 'child that dies with a raw PowerShell error and NO DEPLOY_RESULT: status says so and shows the last error line' { $d = (Statuses $sb '101')[-1].description; $d -like '*no DEPLOY_RESULT, exit 1*' -and $d -like '*Foo-Bar*' }
+Expect 'raw child error text is sanitized too (Bearer value)' { (Show-All $sb '101') -notmatch 'abcdefgh12345678' }
+
+$sb = New-Sandbox 'child-silent'
+$script:Api.runs = @(New-Run 102); Add-GoodJobs 102; Add-Artifact 102
+Set-Content (Join-Path $sb.Admin 'fail.flag') 'silent'
+Invoke-Poll $sb | Out-Null
+Expect 'child that prints nothing at all: the status still says the exit code and that there was no output' { $d = (Statuses $sb '102')[-1].description; $d -like '*no DEPLOY_RESULT, exit 1*' -and $d -like '*no output*' }
+
+# deploy.lock is checked BEFORE the run is claimed: the same run continues once an admin fixes the ACL
+$sb = New-Sandbox 'deploylock-denied'
+$script:Api.runs = @(New-Run 103); Add-GoodJobs 103; Add-Artifact 103
+$dl = Join-Path $sb.Root 'deploy.lock'; Set-Content $dl 'x'
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name; $acl = Get-Acl $dl; $rule = New-Object Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Deny'); $acl.AddAccessRule($rule); Set-Acl $dl $acl
+Invoke-Poll $sb | Out-Null
+Expect '#23: deploy.lock not openable (REAL access denied) -> the run is deferred, NOT claimed, nothing deployed' { (Seen $sb) -notcontains '103' -and (Deploys $sb) -eq 0 }
+Expect '#23: the permission problem is reported to GitHub once, with the fix' { $s = Statuses $sb '103'; $s.Count -eq 1 -and $s[0].state -eq 'pending' -and $s[0].description -like '*deploy.lock*access denied*Modify*' }
+$acl = Get-Acl $dl; [void]$acl.RemoveAccessRule($rule); Set-Acl $dl $acl
+Invoke-Poll $sb | Out-Null
+Expect 'after the ACL is fixed the SAME run is deployed' { (Deploys $sb) -eq 1 -and (Seen $sb) -contains '103' }
+
+$sb = New-Sandbox 'deploylock-busy'
+$script:Api.runs = @(New-Run 104); Add-GoodJobs 104; Add-Artifact 104
+$held = [IO.File]::Open((Join-Path $sb.Root 'deploy.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+try { Invoke-Poll $sb | Out-Null } finally { $held.Dispose() }
+Expect 'deploy.lock held by another deployment -> deferred, not claimed' { (Seen $sb) -notcontains '104' -and (Deploys $sb) -eq 0 -and (Statuses $sb '104')[0].description -like '*held by another deployment*' }
+
+# pure helpers
+Expect 'Test-LockAccess: free file -> ok' { (Test-LockAccess (Join-Path $u 'free.lock')).State -eq 'ok' }
+Expect 'Test-LockAccess: missing folder -> other, message names only the file' { $r = Test-LockAccess (Join-Path $u 'nodir\x.lock'); $r.State -eq 'other' -and $r.Message -notmatch 'nodir' }
+Expect 'Get-DeployFailureSummary: DEPLOY_ERROR line wins; sanitized' { $s = Get-DeployFailureSummary @('noise', 'DEPLOY_ERROR=stage=backup; IOException; failed at https://x.example/a?sig=1', 'DEPLOY_RESULT=FAILED;PREVIOUS=abc') @(); $s.Reason -like 'stage=backup; IOException; failed at*' -and $s.Reason -notmatch 'x\.example|sig=' -and $s.Result -eq 'DEPLOY_RESULT=FAILED;PREVIOUS=abc' }
+Expect 'Get-DeployFailureSummary: without DEPLOY_ERROR the last meaningful line is the reason, PowerShell position noise is skipped' { $s = Get-DeployFailureSummary @('boom happened', 'At line:1 char:5', '+ CategoryInfo : x') @(); $s.Reason -eq 'boom happened' }
+Expect 'Get-DeployFailureSummary: empty output -> empty reason' { (Get-DeployFailureSummary @() @()).Reason -eq '' }
 
 # ========================================================= 8. structure of the poller (guards against re-introducing the bug) ==========
 $src = Get-Content $Poller -Raw

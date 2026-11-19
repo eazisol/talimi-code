@@ -101,6 +101,9 @@ Record 'A5e' 'Test-MigrationGate.ps1 (approved-migration gate, trusted baseline,
 # A5f Pull-Deploy poller: artifact timing, bounded retries, duplicate/concurrent runs, lock + permission diagnosis (mocked GitHub, fake deploy script)
 $r = Invoke-Child 'Test-PullDeploy.ps1'
 Record 'A5f' 'Test-PullDeploy.ps1 (poller defers runs whose artifact is not ready, bounded retries, one attempt per run, lock/permission handling; mocked GitHub, no deploy)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
+# A5g Deploy-Backend failure reporting: sinks that cannot hide an error, structured DEPLOY_ERROR, lock diagnosis (stops at the first guard; deploys nothing)
+$r = Invoke-Child 'Test-DeployDiagnostics.ps1'
+Record 'A5g' 'Test-DeployDiagnostics.ps1 (Deploy-Backend early-failure reporting: console/log/fallback sinks, sanitized DEPLOY_ERROR, deploy.lock diagnosis; no deployment)' $(if ($r.Code -eq 0 -and -not @($r.Out | Where-Object { $_ -match '^FAIL' }).Count) { 'PASS' } else { 'FAIL' }) (($r.Out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 3) -join ' | ')
 # A6  (Node.js: PATH first; else the Talimi-only portable runtime (verified by Get-PortableNode.ps1); installed only with -InstallPortableNode)
 $sr = Join-Path $repo 'deploy\scripts\security-regression.mjs'
 $nodeExe = $null; $nodeSource = ''

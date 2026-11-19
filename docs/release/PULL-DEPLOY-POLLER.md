@@ -27,6 +27,36 @@ Now (`PullDeployState.ps1`):
 * `Protect-LogText` runs over every log line and every commit-status description: URLs (signed URLs and their `sig=` query strings), the token itself,
   `Bearer ...` values and `ghp_` / `github_pat_` shaped strings are replaced. Error messages from the helpers carry only a status code or network status.
 
+## Third defect: first deployment FAILED, no `deploy-*.log` (Staging Deploy #23)
+
+Facts from the VPS: run claimed, `Deploy-Backend.ps1` exit 1, `history.jsonl` present, no `deploy-*.log`, `migrated=false`, no backup, no `current.json`.
+I could not look at the server, so this is what the code and the Windows PowerShell 5.1 reproductions show:
+
+1. **The log could be lost.** The old `Say` wrote to the console first and the log second, and the error handler used `Say` too. If the console
+   sink fails (`The handle is invalid` in a process without a console, e.g. under a batch logon) the first `Say` throws before the log file is ever
+   created, the handler's `Say "ERROR: ..."` throws again, `finally` still writes `history.jsonl` (result FAILED, `migrated=false`, `backup=""`), the script
+   ends with a raw error and exit 1: exactly the evidence of #23. Reproduced in `Test-DeployDiagnostics.ps1`.
+2. **Failures before the main `try` had no handler at all** (libraries, guards, paths, `.env`, `deploy.lock`): raw PowerShell error, no `DEPLOY_RESULT`.
+3. **`deploy.lock` lives in `C:\Talimi-Staging`, where the deploy account cannot create files** (only `pull.lock` had been fixed by hand). Every attempt
+   failed there with the misleading text "Another Talimi deployment is running", outside any handler.
+4. **The poller dropped the reason.** It kept only the `DEPLOY_RESULT` line, and `$ErrorActionPreference = 'Stop'` turns any stderr line of the child into a
+   terminating error in Windows PowerShell 5.1, which replaced the child's real result with raw error text.
+
+Which of 1 and 3 hit #23 cannot be decided from here; both are fixed, and the next failure explains itself.
+
+Fix:
+* `Deploy-Backend.ps1`: the reporting helpers depend on nothing else. Console, deploy log and a fallback log (`releases\deploy-early-*.log`, then the
+  profile temp folder) are independent sinks; none can hide a message or stop the deployment. Everything now runs inside one `try`; the outer `catch` prints
+  `DEPLOY_ERROR=stage=<stage>; <ExceptionType>; <sanitized message>` (no `.env` value, token or URL), records `FAILED_EARLY` in `history.jsonl`
+  (new fields `stage`, `error`), prints `DEPLOY_RESULT=FAILED_EARLY;PREVIOUS=` and exits 1. Stages: load-libraries, guards, paths, env, lock, start,
+  baseline-copy, expand-release, sync-files, caches, migrate-status, migration-gate, backup, migrate, release-marker-and-pool, verify, record.
+  A held lock and a permission problem now have different messages (the latter names the file and the `icacls` fix).
+* `Invoke-PullDeploy.ps1`: before it claims a run it checks that `deploy.lock` can be opened (a permission problem **defers** the run with a pending status
+  that says what to fix; the same run continues afterwards). The child's output is collected under `Continue`, sanitized, saved as
+  `deploy-logs\pull-run-<run id>.output.log` on failure, and the GitHub status and `pull-deploy.log` carry the result and the one-line reason.
+* `Setup-Server.ps1` creates `deploy.lock` and grants the deploy account Modify on that file.
+* Unchanged: migration approval gate, baseline, backup verification, rollback of FILES, "current.json only after health + log scan", digest checks.
+
 ## Run lifecycle now
 
 | State | When | Written to `seen-runs.txt`? | Reported to GitHub (`talimi/staging-backend`) |

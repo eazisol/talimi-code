@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Pure helpers for Invoke-PullDeploy.ps1: which runs are candidates, when a run counts as "attempted", how long to keep retrying,
   and how lock / permission problems are told apart. No network, no deployment. Tested offline by Test-PullDeploy.ps1.
@@ -182,3 +182,41 @@ if (-not (Test-Path function:Save-SignedUrl)) {
     }
   }
 }
+
+# ---- can the deploy script take its own lock? ------------------------------------------------------------------------------------
+# Deploy-Backend.ps1 opens C:\Talimi-Staging\deploy.lock. The deploy account cannot create files in C:\Talimi-Staging itself, so a missing
+# or un-granted deploy.lock fails EVERY deployment before it logs anything. The poller checks this BEFORE it claims a run, so a permission
+# problem defers the run (fix the ACL, the same run continues) instead of burning it.
+# State: ok | busy (another deployment holds it: normal) | denied (permission: needs an admin) | other
+function Test-LockAccess([string]$Path) {
+  $h = $null
+  try { $h = [IO.File]::Open($Path, 'OpenOrCreate', 'ReadWrite', 'None'); return [pscustomobject]@{ State = 'ok'; Message = '' } }
+  catch {
+    $ex = $_.Exception; $k = Get-LockFailureKind $ex
+    $name = Split-Path $Path -Leaf
+    $msg = switch ($k) {
+      'busy'   { "$name is held by another deployment" }
+      'denied' { "the deploy account cannot open $name (access denied): grant it Modify on that file" }
+      default  { "cannot open ${name}: $($ex.GetType().Name)" }
+    }
+    return [pscustomobject]@{ State = $k; Message = $msg }
+  } finally { if ($h) { $h.Dispose() } }
+}
+
+# ---- what a failed Deploy-Backend.ps1 run tells GitHub and the log -----------------------------------------------------------------
+# Input: the child's merged stdout/stderr lines. Output: the DEPLOY_RESULT line, a one-line sanitized reason, and the sanitized output.
+function Get-DeployFailureSummary([string[]]$Lines, [string[]]$Secrets = @()) {
+  $clean = @($Lines | ForEach-Object { (Protect-LogText ([string]$_) $Secrets).TrimEnd() } | Where-Object { $_.Trim() })
+  $result = ($clean | Where-Object { $_ -like 'DEPLOY_RESULT=*' } | Select-Object -Last 1)
+  $err = ($clean | Where-Object { $_ -like '*DEPLOY_ERROR=stage=*' } | Select-Object -Last 1)
+  $reason = ''
+  if ($err) { $reason = ($err -replace '^.*DEPLOY_ERROR=', '') }
+  else {
+    $cand = @($clean | Where-Object { $_ -notlike 'DEPLOY_RESULT=*' -and $_ -notmatch '^\s*(At line:|\+ |CategoryInfo|FullyQualifiedErrorId)' }) | Select-Object -Last 1
+    if ($cand) { $reason = [string]$cand }
+  }
+  $reason = ([regex]::Replace($reason, '\s+', ' ')).Trim()
+  if ($reason.Length -gt 200) { $reason = $reason.Substring(0, 200) + '...' }
+  [pscustomobject]@{ Result = $result; Reason = $reason; Lines = $clean }
+}
+
