@@ -4,8 +4,10 @@
 # Why: a manual staging deploy has no "previous push" (github.event.before is empty), and the old fallback HEAD~1 only saw the
 # newest commit, so migrations added by earlier undeployed commits were never detected, linted or approved.
 #
-# Baseline = the commit of the LATEST verified staging release tag. Those annotated tags (staging-<date>-<time>-<sha7>, message
-# "Staging release verified by run <id>") are created only by the release job after the live verification succeeded.
+# Baseline = the commit of the LATEST verified staging release: the tip of the chain of verified release tags, decided by commit ancestry and
+# never by tag timestamps (one-second resolution; equal timestamps made git list the OLDEST release first). Those annotated tags
+# (staging-<date>-<time>-<sha7>, message "Staging release verified by run <id>") are created only by the release job after live verification.
+# Verified releases that do not form one chain (several unrelated tips) fail closed.
 #   * the latest verified tag must be an ancestor of (or equal to) the commit being deployed, otherwise the deploy would
 #     skip or reorder migrations -> error (use the rollback workflow for older commits);
 #   * no verified tag at all (the very first release) -> only an explicit BOOTSTRAP_BASELINE_SHA is accepted. It is an operator
@@ -21,8 +23,10 @@ die() { echo "::error::$*"; exit 1; }
 head_sha="$(git rev-parse --verify "${HEAD_SHA:-}^{commit}" 2>/dev/null)" || die "Cannot resolve the commit to deploy (HEAD_SHA='${HEAD_SHA:-}')."
 bootstrap="${BOOTSTRAP_BASELINE_SHA:-}"
 
-# newest valid verified-release tag (creation order). Format: <tag> <objecttype> <tagged commit> <subject>
-verified_tag=""; verified_commit=""
+# Latest verified release = the TIP of the chain of valid verified-release tags, decided by commit ancestry, never by time.
+# (Tag timestamps have one-second resolution and release tags are created seconds apart; with equal timestamps git orders by ref name, which
+# made "newest first" return the OLDEST release and let a non-ancestor newer release slip through.) Format: <tag>|<objecttype>|<tagged commit>|<subject>
+declare -a v_tags=() v_commits=()
 while IFS='|' read -r tag otype commit subject; do
   [[ -n "$tag" ]] || continue
   [[ "$tag" =~ ^staging-[0-9]{8}-[0-9]{6}-([0-9a-f]{7})$ ]] || continue
@@ -30,8 +34,33 @@ while IFS='|' read -r tag otype commit subject; do
   [[ "$otype" == "tag" ]] || continue                                   # lightweight tags are not release records
   [[ "$subject" == "Staging release verified by run "* ]] || continue
   [[ "$commit" =~ ^[0-9a-f]{40}$ && "${commit:0:7}" == "$sha7" ]] || continue
-  verified_tag="$tag"; verified_commit="$commit"; break
-done < <(git for-each-ref --sort=-creatordate --format='%(refname:short)|%(objecttype)|%(*objectname)|%(contents:subject)' 'refs/tags/staging-*')
+  git cat-file -e "${commit}^{commit}" 2>/dev/null || die "Verified release tag $tag points at a commit that is not in this clone (fetch full history and tags)."
+  v_tags+=("$tag"); v_commits+=("$commit")
+done < <(git for-each-ref --format='%(refname:short)|%(objecttype)|%(*objectname)|%(contents:subject)' 'refs/tags/staging-*' | LC_ALL=C sort)
+
+verified_tag=""; verified_commit=""
+if [[ ${#v_tags[@]} -gt 0 ]]; then
+  # tips: commits that no OTHER verified release descends from
+  mapfile -t uniq_commits < <(printf '%s\n' "${v_commits[@]}" | LC_ALL=C sort -u)
+  tips=()
+  for c in "${uniq_commits[@]}"; do
+    is_tip=1
+    for d in "${uniq_commits[@]}"; do
+      [[ "$c" != "$d" ]] || continue
+      if git merge-base --is-ancestor "$c" "$d"; then is_tip=0; break; fi
+    done
+    [[ $is_tip -eq 1 ]] && tips+=("$c")
+  done
+  if [[ ${#tips[@]} -ne 1 ]]; then
+    short=""; for t in "${tips[@]:0:5}"; do short="$short ${t:0:7}"; done
+    die "The verified staging releases do not form a single chain (${#tips[@]} unrelated tips:$short). Cannot tell which one is deployed. Failing closed."
+  fi
+  verified_commit="${tips[0]}"
+  # several tags on the tip commit (a repeated verified deploy of the same commit): pick the greatest name, deterministically
+  for i in "${!v_tags[@]}"; do
+    if [[ "${v_commits[$i]}" == "$verified_commit" && "${v_tags[$i]}" > "$verified_tag" ]]; then verified_tag="${v_tags[$i]}"; fi
+  done
+fi
 
 if [[ -n "$verified_tag" ]]; then
   git cat-file -e "${verified_commit}^{commit}" 2>/dev/null || die "Verified release tag $verified_tag points at a commit that is not in this clone."

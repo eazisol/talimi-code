@@ -75,6 +75,63 @@ git -C "$r" checkout -q -b other "$b"; mig "$r" 2024_09_01_000000_x; o="$(sha "$
 resolve "$r" "$head" "$o"; check "bootstrap: commit that is not an ancestor rejected" test $? -ne 0
 resolve "$r" "$head" "$head"; check "bootstrap equal to the target is accepted (nothing pending)" test $? -eq 0
 
+# ---------- deterministic selection: release tags created in the SAME SECOND (regression: GitHub Checks #7) ----------
+# git sorts equal timestamps by ref name, so "newest first" returned the OLDEST release. Selection must depend on ancestry only, whatever the
+# timestamps and names are. Every tag below gets the identical committer date, and names are chosen in both orders relative to history.
+SAME="2026-11-02T10:00:00+00:00"
+tagat() { GIT_COMMITTER_DATE="$SAME" git -C "$1" tag -a "$3" "$(sha "$1" "$2")" -m "Staging release verified by run ${4:-1}"; }
+tn() { local c; c="$(sha "$1" "$2")"; echo "staging-$3-${c:0:7}"; }   # tag name for repo/commit with a date stamp like 20261105-120000
+
+r="$(new_repo r5)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; c2="$(sha "$r")"; mig "$r" 2024_03_01_000000_c; c3="$(sha "$r")"; mig "$r" 2024_04_01_000000_d; head5="$(sha "$r")"
+
+tagat "$r" "$c1" "$(tn "$r" "$c1" 20261105-120000)"; tagat "$r" "$c2" "$(tn "$r" "$c2" 20261101-120000)" 2
+resolve "$r" "$head5" ""; rc=$?
+check "same second, OLDER release has the LATER-sorting name -> still the descendant release wins" test $rc -eq 0 -a "$(outv base_sha)" = "$c2"
+
+r="$(new_repo r6)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; c2="$(sha "$r")"; mig "$r" 2024_03_01_000000_c; head6="$(sha "$r")"
+tagat "$r" "$c1" "$(tn "$r" "$c1" 20261101-120000)"; tagat "$r" "$c2" "$(tn "$r" "$c2" 20261105-120000)" 2
+resolve "$r" "$head6" ""; rc=$?
+check "same second, names ascending with history -> the descendant release wins" test $rc -eq 0 -a "$(outv base_sha)" = "$c2"
+
+r="$(new_repo r7)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; c2="$(sha "$r")"; mig "$r" 2024_03_01_000000_c; c3="$(sha "$r")"; mig "$r" 2024_04_01_000000_d; head7="$(sha "$r")"
+tagat "$r" "$c2" "$(tn "$r" "$c2" 20261103-120000)"; tagat "$r" "$c3" "$(tn "$r" "$c3" 20261101-120000)" 2; tagat "$r" "$c1" "$(tn "$r" "$c1" 20261107-120000)" 3
+resolve "$r" "$head7" ""; rc=$?
+check "three releases, shuffled names, one second -> the tip of the chain is the baseline" test $rc -eq 0 -a "$(outv base_sha)" = "$c3"
+for i in 1 2 3 4 5; do resolve "$r" "$head7" ""; got="${got:-}$(outv base_sha | cut -c1-7)"; done
+check "the result is identical on repeated runs (no ordering luck)" test "$got" = "$(printf "${c3:0:7}%.0s" 1 2 3 4 5)"
+
+# a newer verified release that is NOT an ancestor of the target must ALWAYS block, in both name orders
+for order in "20261105-120000 20261101-120000" "20261101-120000 20261105-120000"; do
+  set -- $order
+  r="$(new_repo r8)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; c2="$(sha "$r")"
+  git -C "$r" checkout -q -b side8 "$c1"; mig "$r" 2024_09_01_000000_side; side8="$(sha "$r")"; git -C "$r" checkout -q staging
+  tagat "$r" "$c1" "$(tn "$r" "$c1" "$1")"; tagat "$r" "$c2" "$(tn "$r" "$c2" "$2")" 2
+  resolve "$r" "$side8" ""; rc=$?
+  check "same second ($1 / $2): newer verified release not contained in the target -> exit 1" test $rc -ne 0
+  check "same second ($1 / $2): message says it would skip/reorder migrations" grep -q "skip or reorder" "$tmp/res.log"
+done
+
+# unrelated verified releases (two tips) cannot be ordered -> fail closed
+r="$(new_repo r9)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; c2="$(sha "$r")"
+git -C "$r" checkout -q -b side9 "$c1"; mig "$r" 2024_09_01_000000_side; s9="$(sha "$r")"; git -C "$r" checkout -q staging
+tagat "$r" "$c2" "$(tn "$r" "$c2" 20261101-120000)"; tagat "$r" "$s9" "$(tn "$r" "$s9" 20261105-120000)" 2
+resolve "$r" "$c2" ""; rc=$?
+check "verified releases on unrelated branches -> exit 1 (cannot tell which is deployed)" test $rc -ne 0
+check "message names the problem" grep -q "do not form a single chain" "$tmp/res.log"
+
+# two verified tags on the same commit (same commit deployed twice): deterministic greatest name
+r="$(new_repo r10)"; mig "$r" 2024_01_01_000000_a; c1="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; head10="$(sha "$r")"
+tagat "$r" "$c1" "$(tn "$r" "$c1" 20261105-120000)"; tagat "$r" "$c1" "$(tn "$r" "$c1" 20261101-120000)" 2
+resolve "$r" "$head10" ""; rc=$?
+check "two verified tags on one commit: baseline is that commit, source is the greatest tag name" test $rc -eq 0 -a "$(outv base_sha)" = "$c1" -a "$(outv baseline_source)" = "verified-tag:$(tn "$r" "$c1" 20261105-120000)"
+
+# fail-closed / first-release behaviour unchanged with same-second noise: invalid tags never count, bootstrap still works
+r="$(new_repo r11)"; mig "$r" 2024_01_01_000000_a; b11="$(sha "$r")"; mig "$r" 2024_02_01_000000_b; head11="$(sha "$r")"
+GIT_COMMITTER_DATE="$SAME" git -C "$r" tag light-ish "$b11"; git -C "$r" tag "$(tn "$r" "$b11" 20261105-120000)" "$b11"
+GIT_COMMITTER_DATE="$SAME" git -C "$r" tag -a "$(tn "$r" "$b11" 20261106-120000)" "$b11" -m "not a release record"
+resolve "$r" "$head11" ""; check "only invalid/lightweight/mis-messaged tags and no bootstrap -> still fails closed" test $? -ne 0
+resolve "$r" "$head11" "$b11"; check "only invalid tags + bootstrap attestation -> first-release path still works" test $? -eq 0 -a "$(outv baseline_source)" = "bootstrap-attested"
+
 # ---------- detect-migrations.sh REQUIRE_BASE ----------
 detect "$r" "" "$head" 1; check "REQUIRE_BASE: empty baseline fails (no HEAD~1 fallback)" test $? -ne 0
 detect "$r" "0000000000000000000000000000000000000000" "$head" 1; check "REQUIRE_BASE: all-zero baseline fails" test $? -ne 0
@@ -103,5 +160,5 @@ printf '2024_01_02_000000_b\n' > "$tmp/ran3.txt"
 ( cd "$r" && bash "$here/bootstrap-baseline.sh" "$head" "$tmp/nope.txt" > "$tmp/bs5.log" 2>&1 ); check "bootstrap helper: missing evidence file -> fails" test $? -ne 0
 
 echo; if [[ $failn -gt 0 ]]; then echo "$failn baseline check(s) FAILED ($pass passed)"; exit 1; fi
-[[ $pass -ge 30 ]] || { echo "only $pass checks ran"; exit 1; }
+[[ $pass -ge 45 ]] || { echo "only $pass checks ran"; exit 1; }
 echo "All baseline checks passed ($pass)"
