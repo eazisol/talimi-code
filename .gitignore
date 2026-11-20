@@ -51,7 +51,7 @@ backend/.phpunit.cache/
 
 # Local audit dumps / archives (keep audit/ markdown if you want reports in the repo)
 audit.zip
-*.zip
+
 
 # Editor / OS
 .vscode/*
