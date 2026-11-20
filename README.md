@@ -2,7 +2,6 @@
 
 AI-powered learning platform for students: upload lectures, get AI summaries, organise them by course,
 study with flashcards, find mentors and book sessions. Roles: Student, Mentor, Admin. UI languages: EN / AR / HE (RTL supported).
-
 ## Repository layout
 
 ```
