@@ -23,6 +23,7 @@ class AssistantPreferenceController extends Controller
     {
         $data = $request->validate([
             'personal_context_enabled' => ['sometimes', 'boolean'],
+            'reminders_enabled' => ['sometimes', 'boolean'],
             'wellbeing_suggestions_enabled' => ['sometimes', 'boolean'],
         ]);
 
@@ -30,6 +31,10 @@ class AssistantPreferenceController extends Controller
 
         if (array_key_exists('personal_context_enabled', $data)) {
             $prefs->personal_context_enabled = (bool) $data['personal_context_enabled'];
+        }
+
+        if (array_key_exists('reminders_enabled', $data)) {
+            $prefs->reminders_enabled = (bool) $data['reminders_enabled'];
         }
 
         // Turning wellbeing off clears consent; turning on alone is not enough — use consent endpoint.
@@ -81,6 +86,7 @@ class AssistantPreferenceController extends Controller
             ['user_id' => $request->user()->id],
             [
                 'personal_context_enabled' => true,
+                'reminders_enabled' => true,
                 'wellbeing_suggestions_enabled' => false,
                 'wellbeing_consented_at' => null,
             ],
@@ -92,6 +98,7 @@ class AssistantPreferenceController extends Controller
     {
         return [
             'personal_context_enabled' => (bool) $prefs->personal_context_enabled,
+            'reminders_enabled' => (bool) ($prefs->reminders_enabled ?? true),
             'wellbeing_suggestions_enabled' => (bool) $prefs->wellbeing_suggestions_enabled,
             'wellbeing_consented_at' => $prefs->wellbeing_consented_at?->toIso8601String(),
             'wellbeing_platform_enabled' => (bool) config('services.assistant.wellbeing_enabled', false),

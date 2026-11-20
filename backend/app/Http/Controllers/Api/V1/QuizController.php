@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AiNotConfiguredException;
-use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
+use App\Support\AiErrorResponder;
 use App\Http\Requests\QuizAttemptRequest;
 use App\Http\Requests\StoreQuizRequest;
 use App\Http\Resources\QuizResource;
@@ -75,21 +75,8 @@ class QuizController extends Controller
                     $request->integer('question_count') ?: self::DEFAULT_QUESTION_COUNT,
                     $summary?->lecture,
                 );
-            } catch (AiNotConfiguredException) {
-                return response()->json([
-                    'message' => AiNotConfiguredException::USER_MESSAGE,
-                    'code' => AiNotConfiguredException::CODE,
-                ], 503);
-            } catch (AiRateLimitedException $e) {
-                return response()->json([
-                    'message' => 'The question generator is busy right now. Please try again in a moment.',
-                    'code' => 'AI_RATE_LIMITED',
-                ], 429);
-            } catch (AiRequestFailedException|ConnectionException $e) {
-                return response()->json([
-                    'message' => 'Questions could not be generated. Please try again.',
-                    'code' => 'AI_GENERATION_FAILED',
-                ], 502);
+            } catch (AiRequestFailedException|AiNotConfiguredException|ConnectionException $e) {
+                return AiErrorResponder::respond($e, 'quiz');
             }
         }
 

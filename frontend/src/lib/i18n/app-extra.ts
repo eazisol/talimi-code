@@ -101,6 +101,8 @@ const en = {
     "Payments are currently unavailable": "Payments are currently unavailable",
     "Upload limit exceeded": "Upload limit exceeded",
     "Unauthenticated.": "Unauthenticated.",
+    "Download failed": "Download failed",
+    "Google sign-in is not available yet. Please use email and password, or try again later.": "Google sign-in is not available yet. Please use email and password, or try again later.",
     "Unable to reach Talimi. Check your connection and try again.":
       "Unable to reach Talimi. Check your connection and try again.",
     "You do not have permission to perform this action.":
@@ -152,6 +154,7 @@ const en = {
   } as Record<string, string>,
   patterns: {
     rateLimited: "The question generator is cooling down. Try again in {seconds} seconds.",
+    downloadRateLimited: "Too many requests. Try again in {seconds} seconds.",
     failedPrefix: "Failed: ",
     bookFailedPrefix: "Reference book upload failed: ",
   },
@@ -288,6 +291,8 @@ const ar: Sections = {
     "Popup blocked. Allow popups for Talimi and try again.":
       "تم حظر النافذة المنبثقة. اسمح بالنوافذ المنبثقة لموقع Talimi وحاول مرة أخرى.",
     "Google sign-in did not complete.": "لم يكتمل تسجيل الدخول عبر Google.",
+    "Download failed": "فشل التنزيل",
+    "Google sign-in is not available yet. Please use email and password, or try again later.": "تسجيل الدخول عبر Google غير متاح بعد. يرجى استخدام البريد الإلكتروني وكلمة المرور، أو المحاولة لاحقًا.",
     "Could not load notifications.": "تعذّر تحميل الإشعارات.",
     "Could not mark notifications read.": "تعذّر تعليم الإشعارات كمقروءة.",
     "You cannot start a conversation with this user.":
@@ -295,6 +300,7 @@ const ar: Sections = {
   },
   patterns: {
     rateLimited: "مولّد الأسئلة يحتاج إلى استراحة. حاول مرة أخرى بعد {seconds} ثانية.",
+    downloadRateLimited: "طلبات كثيرة جدًا. حاول مجددًا بعد {seconds} ثانية.",
     failedPrefix: "فشل: ",
     bookFailedPrefix: "فشل رفع الكتاب المرجعي: ",
   },
@@ -427,6 +433,8 @@ const he: Sections = {
     "Popup blocked. Allow popups for Talimi and try again.":
       "החלון הקופץ נחסם. אפשרו חלונות קופצים עבור Talimi ונסו שוב.",
     "Google sign-in did not complete.": "ההתחברות באמצעות Google לא הושלמה.",
+    "Download failed": "ההורדה נכשלה",
+    "Google sign-in is not available yet. Please use email and password, or try again later.": "ההתחברות באמצעות Google עדיין אינה זמינה. אנא השתמשו באימייל ובסיסמה, או נסו שוב מאוחר יותר.",
     "Could not load notifications.": "לא ניתן לטעון את ההתראות.",
     "Could not mark notifications read.": "לא ניתן לסמן את ההתראות כנקראו.",
     "You cannot start a conversation with this user.":
@@ -434,6 +442,7 @@ const he: Sections = {
   },
   patterns: {
     rateLimited: "מחולל השאלות לוקח הפסקה. נסו שוב בעוד {seconds} שניות.",
+    downloadRateLimited: "יותר מדי בקשות. נסו שוב בעוד {seconds} שניות.",
     failedPrefix: "נכשל: ",
     bookFailedPrefix: "העלאת ספר העיון נכשלה: ",
   },

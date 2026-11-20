@@ -55,7 +55,17 @@ class User extends Authenticatable
         $emails = app(EmailService::class);
 
         if (! $emails->isConfigured()) {
-            $this->notify(new ResetPassword($token));
+            // SMTP path (Laravel mailer). A transport failure must neither 500 the request
+            // nor reveal that the address has an account, so it is swallowed and logged
+            // by class only (the message can carry host/credential details).
+            try {
+                $this->notify(new ResetPassword($token));
+            } catch (\Throwable $e) {
+                Log::warning('Password reset email was not delivered', [
+                    'user_id' => $this->id,
+                    'exception' => $e::class,
+                ]);
+            }
 
             return;
         }

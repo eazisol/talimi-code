@@ -167,14 +167,15 @@ test.describe("session -> messaging -> completion -> review -> earnings", () => 
     );
     expect(Number(pub.reviews)).toBe(1);
     expect(Number(pub.rating)).toBe(5);
-    // Mentor archives the review: it disappears from public lists; the student cannot archive.
+    // Current rule (Batch 7/8): neither the student nor the mentor may archive or publish a
+    // review; a mentor can only flag it and an admin decides. The review stays public.
     const reviewId = Number(review.id);
     expect(
       (await s.put(`/reviews/${reviewId}`, { status: "archived" })).status(),
     ).toBeGreaterThanOrEqual(403);
-    await expectJson(await m.put(`/reviews/${reviewId}`, { status: "archived" }), 200);
-    const afterArchive = await expectJson(await m.get(`/reviews?mentor=${mentor.slug}`), 200);
-    expect(JSON.stringify(afterArchive)).not.toContain("Excellent session");
+    expect((await m.put(`/reviews/${reviewId}`, { status: "archived" })).status()).toBe(422);
+    const afterAttempt = await expectJson(await m.get(`/reviews?mentor=${mentor.slug}`), 200);
+    expect(JSON.stringify(afterAttempt)).toContain("Excellent session");
   });
 
   test("a cancelled or declined session never reaches earnings and cannot be reviewed", async ({

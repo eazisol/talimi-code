@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\StudentReminder;
+use App\Models\UserAssistantPreference;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -27,6 +28,8 @@ class DispatchDueRemindersJob implements ShouldQueue
             ->whereNull('sent_at')
             ->where('channel', StudentReminder::CHANNEL_IN_APP)
             ->where('remind_at', '<=', now())
+            // Opted-out students keep their reminders but get no delivery.
+            ->whereNotIn('user_id', UserAssistantPreference::query()->where('reminders_enabled', false)->select('user_id'))
             ->orderBy('id')
             ->limit(200)
             ->get()

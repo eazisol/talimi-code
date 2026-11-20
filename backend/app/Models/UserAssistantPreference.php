@@ -12,6 +12,7 @@ class UserAssistantPreference extends Model
     protected $fillable = [
         'user_id',
         'personal_context_enabled',
+        'reminders_enabled',
         'wellbeing_suggestions_enabled',
         'wellbeing_consented_at',
     ];
@@ -20,6 +21,7 @@ class UserAssistantPreference extends Model
     {
         return [
             'personal_context_enabled' => 'boolean',
+            'reminders_enabled' => 'boolean',
             'wellbeing_suggestions_enabled' => 'boolean',
             'wellbeing_consented_at' => 'datetime',
         ];
@@ -36,6 +38,7 @@ class UserAssistantPreference extends Model
         return new self([
             'user_id' => $user->id,
             'personal_context_enabled' => true,
+            'reminders_enabled' => true,
             'wellbeing_suggestions_enabled' => false,
             'wellbeing_consented_at' => null,
         ]);

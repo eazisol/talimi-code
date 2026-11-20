@@ -405,8 +405,15 @@ function SummaryDetail() {
   async function share() {
     try {
       const result = await studentApi.shareSummary(id);
-      await navigator.clipboard?.writeText(result.share_url);
-      toast.success(t.summaryEditor.shareCopied);
+      try {
+        if (!navigator.clipboard) throw new Error("no-clipboard");
+        await navigator.clipboard.writeText(result.share_url);
+        toast.success(t.summaryEditor.shareCopied);
+      } catch {
+        // The link exists but the browser refused the clipboard: show it instead of a false
+        // "share failed" or a false "copied".
+        toast(result.share_url, { duration: 20000 });
+      }
     } catch (cause) {
       toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.shareFailed);
     }

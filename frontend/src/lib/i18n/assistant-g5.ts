@@ -48,6 +48,9 @@ const en = {
     saveFailed: "Could not save.",
     deleteFailed: "Could not delete.",
     deleteConfirm: "Delete this item?",
+    remindersToggle: "In-app reminders",
+    remindersToggleHelp:
+      "When off, your reminders stay saved but no notification is delivered. Turn it back on to receive them.",
     personalContext: "Personal context",
     personalContextHelp:
       "When on, the assistant may use your upcoming assignments, goals, calendar events and sessions in its private prompt. This is never sent to providers.",
@@ -60,6 +63,7 @@ const en = {
     consentedAt: "Consented {at}",
     notConsented: "Not consented",
     browseProviders: "Browse providers",
+    viewProviderToBook: "Open provider profile to book",
     suggestionNote: "Opens the providers list. Booking always needs your explicit action.",
   },
 };

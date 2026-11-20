@@ -27,7 +27,7 @@ class StudyActivityService
     public function record(User|int $user, int $seconds, ?CarbonImmutable $at = null): void
     {
         $userId = $user instanceof User ? $user->id : $user;
-        $date = ($at ?? CarbonImmutable::now())->toDateString();
+        $date = ($at ?? WeeklyGoal::localNow())->toDateString();
         $seconds = max(0, $seconds);
 
         // Upsert so concurrent reviews never race on the unique (user, day) key.
@@ -71,7 +71,7 @@ class StudyActivityService
             return 0;
         }
 
-        $cursor = CarbonImmutable::today();
+        $cursor = WeeklyGoal::localNow()->startOfDay();
         if ($dates->first() !== $cursor->toDateString()) {
             $cursor = $cursor->subDay();
             if ($dates->first() !== $cursor->toDateString()) {

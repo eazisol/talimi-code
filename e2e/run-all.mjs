@@ -378,6 +378,9 @@ function backendProcessEnv(phase) {
     APP_URL: api,
     FRONTEND_URL: baseUrl,
     MAIL_MAILER: "log",
+    // The harness runs no Reverb server. With BROADCAST_CONNECTION=reverb (the local .env) every send
+    // waits ~6 s for the unreachable socket, which makes timing-based specs (message rate limit) flaky.
+    BROADCAST_CONNECTION: "log",
     // `php artisan serve` is single-threaded on Windows: the 20 s message long-poll would block every
     // other request, so tests use a 1 s hold (production default stays 20).
     MESSAGING_POLL_TIMEOUT: process.env.MESSAGING_POLL_TIMEOUT ?? "1",

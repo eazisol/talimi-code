@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exceptions\AiQuotaExhaustedException;
 use App\Jobs\ProcessLectureJob;
 use App\Models\Lecture;
 
@@ -22,11 +23,17 @@ class LectureFailure
 
     public const QUOTA = 'quota';
 
+    /** Daily provider quota used up: retry manually later (never auto-retried). */
+    public const QUOTA_EXHAUSTED = 'quota_exhausted';
+
+    /** Provider timed out or was unreachable for the whole bounded retry window. */
+    public const PROVIDER_UNREACHABLE = 'provider_unreachable';
+
     public const UNKNOWN = 'processing_failed';
 
     public const CODES = [
         self::TIMEOUT, self::PROVIDER_BLOCKED, self::PROVIDER_UNAVAILABLE,
-        self::INVALID_FILE, self::QUOTA, self::UNKNOWN,
+        self::INVALID_FILE, self::QUOTA, self::QUOTA_EXHAUSTED, self::PROVIDER_UNREACHABLE, self::UNKNOWN,
     ];
 
     public static function code(?string $reason): ?string
@@ -38,6 +45,12 @@ class LectureFailure
         $r = strtolower($reason);
 
         return match (true) {
+            $reason === AiQuotaExhaustedException::USER_MESSAGE => self::QUOTA_EXHAUSTED,
+
+            $reason === ProcessLectureJob::PROVIDER_UNREACHABLE_REASON => self::PROVIDER_UNREACHABLE,
+
+            $reason === ProcessLectureJob::PROVIDER_STILL_DOWN_REASON => self::PROVIDER_UNAVAILABLE,
+
             $reason === ProcessLectureJob::TIMEOUT_FAILURE_REASON,
             str_contains($r, 'took too long'),
             str_contains($r, 'timed out') => self::TIMEOUT,

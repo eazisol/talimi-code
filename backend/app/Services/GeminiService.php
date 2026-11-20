@@ -6,12 +6,15 @@ use App\Exceptions\AiEmptyTranscriptionException;
 use App\Exceptions\AiInputRejectedException;
 use App\Exceptions\AiModelUnavailableException;
 use App\Exceptions\AiNotConfiguredException;
+use App\Exceptions\AiProviderUnavailableException;
+use App\Exceptions\AiQuotaExhaustedException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
 use App\Models\Lecture;
 use App\Services\Contracts\AiSummaryProvider;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -82,17 +85,81 @@ class GeminiService implements AiSummaryProvider
         $this->ensureApiKeyConfigured();
 
         $startTime = microtime(true);
-        $file = $this->uploadAudio($lecture);
+        $file = $this->reusableUpload($lecture) ?? $this->uploadAudio($lecture);
 
         try {
             [$transcript, $result, $model] = $this->transcribeFileWithFallback($lecture, $file);
-        } finally {
+        } catch (AiRateLimitedException|AiQuotaExhaustedException|ConnectionException $e) {
+            // Transient or quota failures are retried later (or by hand). Keep the
+            // uploaded file so the retry reuses it instead of sending the audio again.
+            $this->rememberUpload($lecture, $file);
+
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->forgetUpload($lecture);
             $this->deleteFile($file['name']);
+
+            throw $e;
         }
+
+        $this->forgetUpload($lecture);
+        $this->deleteFile($file['name']);
 
         $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
 
         return $transcript;
+    }
+
+    private function uploadCacheKey(Lecture $lecture): string
+    {
+        return 'gemini-upload:'.$lecture->id;
+    }
+
+    /** @param  array{name: string, uri: string, mimeType: string}  $file */
+    private function rememberUpload(Lecture $lecture, array $file): void
+    {
+        // Files API uploads expire after 48 hours on their own; stay well inside that.
+        Cache::put($this->uploadCacheKey($lecture), $file, now()->addHours(40));
+    }
+
+    private function forgetUpload(Lecture $lecture): void
+    {
+        Cache::forget($this->uploadCacheKey($lecture));
+    }
+
+    /**
+     * A previously uploaded file for this lecture, only when Google still reports it ACTIVE.
+     * Anything else (expired, other key/project, network trouble) means: upload afresh.
+     *
+     * @return array{name: string, uri: string, mimeType: string}|null
+     */
+    private function reusableUpload(Lecture $lecture): ?array
+    {
+        $file = Cache::get($this->uploadCacheKey($lecture));
+
+        if (! is_array($file) || blank($file['name'] ?? null) || blank($file['uri'] ?? null)) {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout(30)
+                ->withHeaders(['x-goog-api-key' => $this->apiKey])
+                ->get($this->baseUrl().'/v1beta/'.$file['name']);
+
+            if ($response->successful() && $response->json('state') === 'ACTIVE') {
+                return [
+                    'name' => (string) $file['name'],
+                    'uri' => (string) $file['uri'],
+                    'mimeType' => (string) ($file['mimeType'] ?? $this->transcriptionMimeType($lecture)),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // Fall through to a fresh upload.
+        }
+
+        $this->forgetUpload($lecture);
+
+        return null;
     }
 
     public function summarize(Lecture $lecture, string $transcript): array
@@ -507,7 +574,7 @@ Rules:
                 [$transcript, $result] = $this->transcribeFileWithModel($model, $lecture, $file);
 
                 return [$transcript, $result, $model];
-            } catch (AiRateLimitedException|AiEmptyTranscriptionException|AiModelUnavailableException|AiInputRejectedException $e) {
+            } catch (AiRateLimitedException|AiQuotaExhaustedException|AiEmptyTranscriptionException|AiModelUnavailableException|AiInputRejectedException $e) {
                 $lastException = $e;
 
                 if (! isset($models[$index + 1])) {
@@ -650,7 +717,7 @@ Rules:
                     $this->generateContent($model, $payload, $timeout, $context, $lecture),
                     $model,
                 ];
-            } catch (AiRateLimitedException|AiModelUnavailableException $e) {
+            } catch (AiRateLimitedException|AiQuotaExhaustedException|AiModelUnavailableException $e) {
                 $lastException = $e;
 
                 if (! isset($models[$index + 1])) {
@@ -852,11 +919,13 @@ Rules:
         $text = '';
 
         foreach ($parts as $part) {
-            if (($part['thought'] ?? false) === true) {
+            // A malformed part (not an object, or a non-string text) is skipped
+            // rather than raising an array-to-string ErrorException.
+            if (! is_array($part) || ($part['thought'] ?? false) === true) {
                 continue;
             }
 
-            $text .= $part['text'] ?? '';
+            $text .= is_string($part['text'] ?? null) ? $part['text'] : '';
         }
 
         return $text;
@@ -896,10 +965,22 @@ Rules:
      */
     private function transcribeModels(): array
     {
-        return $this->modelList(
+        $models = $this->modelList(
             $this->transcribeModel,
             config('services.gemini.transcribe_fallback_models', '')
         );
+
+        if ((bool) config('services.gemini.transcribe_allow_general_fallback', false)) {
+            return $models;
+        }
+
+        // Falling back from a transcription model to a general chat model changes the
+        // price per audio minute, so it is opt-in. The configured primary is always kept.
+        return array_values(array_filter(
+            $models,
+            fn ($model, $index) => $index === 0 || $this->isTranscribeInteractionModel($model),
+            ARRAY_FILTER_USE_BOTH,
+        ));
     }
 
     /**
@@ -1055,6 +1136,11 @@ Rules:
         // lecture's user-visible failure_reason, so it must not carry raw provider JSON.
         $message = 'Gemini '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
+        // A 429 whose body names a per-day quota will not clear in minutes: no automatic retry.
+        if ($status === 429 && $this->isDailyQuotaResponse($body)) {
+            throw AiQuotaExhaustedException::make();
+        }
+
         // 429/503 are capacity failures. Some 404s are retired model ids, which
         // are also worth trying against the next configured Gemini model.
         throw match ($status) {
@@ -1062,9 +1148,37 @@ Rules:
                 ? new AiModelUnavailableException($message)
                 : new AiRequestFailedException($message),
             // 500/502/504 are transient upstream failures and take the same retryable path as 503.
-            429, 500, 502, 503, 504 => new AiRateLimitedException($message),
+            429 => new AiRateLimitedException($message),
+            500, 502, 503, 504 => new AiProviderUnavailableException($message),
             default => new AiRequestFailedException($message),
         };
+    }
+
+    /**
+     * Daily quota exhaustion, read only from Google's documented error structure:
+     * error.status RESOURCE_EXHAUSTED plus a QuotaFailure violation whose quotaId names a
+     * per-day limit (e.g. "...PerDay..."). Anything else (per-minute limits, bare 429s,
+     * unparseable bodies) stays a temporary, bounded rate limit.
+     */
+    private function isDailyQuotaResponse(string $body): bool
+    {
+        $error = data_get(json_decode($body, true), 'error');
+
+        if (! is_array($error) || ($error['status'] ?? null) !== 'RESOURCE_EXHAUSTED') {
+            return false;
+        }
+
+        foreach ((array) ($error['details'] ?? []) as $detail) {
+            foreach ((array) data_get($detail, 'violations', []) as $violation) {
+                $quotaId = data_get($violation, 'quotaId');
+
+                if (is_string($quotaId) && stripos($quotaId, 'PerDay') !== false) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function isModelUnavailableResponse(string $body): bool

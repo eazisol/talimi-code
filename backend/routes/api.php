@@ -419,7 +419,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/conversations', [MessageController::class, 'store']);
     Route::get('/conversations/{id}', [MessageController::class, 'show']);
     Route::get('/conversations/{id}/poll', [MessageController::class, 'poll']);
-    Route::post('/conversations/{id}/messages', [MessageController::class, 'send']);
+    Route::post('/conversations/{id}/messages', [MessageController::class, 'send'])->middleware('throttle:messages-send');
 
     // Study depth (spaced repetition)
     Route::get('/study/due', [StudyController::class, 'due']);

@@ -75,10 +75,7 @@ class QueueHealth
             return true;
         }
 
-        $queueOnly = filter_var(
-            env('LECTURE_RESCUE_VIA_QUEUE_ONLY', true),
-            FILTER_VALIDATE_BOOLEAN
-        );
+        $queueOnly = (bool) config('services.lectures.rescue_via_queue_only', true);
 
         return ! $queueOnly;
     }

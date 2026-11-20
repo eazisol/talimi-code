@@ -25,10 +25,16 @@ class WeeklyGoal extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** The day boundaries the student sees (Asia/Jerusalem by default), not UTC. */
+    public static function localNow(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->setTimezone((string) config('app.calendar_timezone', 'Asia/Jerusalem'));
+    }
+
     /** Monday of the week containing the given moment. */
     public static function weekStart(?CarbonImmutable $at = null): CarbonImmutable
     {
-        return ($at ?? CarbonImmutable::now())->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
+        return ($at ?? self::localNow())->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
     }
 
     /**

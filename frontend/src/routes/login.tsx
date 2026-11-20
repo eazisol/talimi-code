@@ -92,7 +92,7 @@ function Login() {
   }, [auth.isAuthenticated, auth.loading, auth.user, isMobileAppEntry, navigate]);
 
   useEffect(() => {
-    if (googleError) setError(googleError);
+    if (googleError) setError(tx(googleError));
   }, [googleError]);
 
   useEffect(() => {

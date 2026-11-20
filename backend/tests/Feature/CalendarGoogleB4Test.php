@@ -184,6 +184,8 @@ class CalendarGoogleB4Test extends TestCase
 
     public function test_the_calendar_url_needs_login_and_requests_only_the_calendar_scope(): void
     {
+        config()->set('services.google.client_id', 'cid');
+        config()->set('services.google.client_secret', 'sec');
         $this->postJson('/api/v1/auth/google/calendar-url')->assertUnauthorized();
 
         $url = $this->actingAs($this->user())->postJson('/api/v1/auth/google/calendar-url')->assertOk()->json('authorization_url');
@@ -224,6 +226,8 @@ class CalendarGoogleB4Test extends TestCase
         Http::assertSent(fn ($r) => $r->url() === 'http://127.0.0.1:8496/token');
         Http::assertSent(fn ($r) => str_starts_with($r->url(), 'http://127.0.0.1:8496/calendar/v3/calendars/primary/events'));
 
+        config()->set('services.google.client_id', 'cid');
+        config()->set('services.google.client_secret', 'sec');
         $url = $this->actingAs($user)->postJson('/api/v1/auth/google/calendar-url')->json('authorization_url');
         $this->assertStringStartsWith('http://127.0.0.1:8496/o/oauth2/v2/auth?', $url);
 

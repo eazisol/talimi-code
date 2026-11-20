@@ -62,17 +62,21 @@ function FoldersPage() {
     setItemsLoading(true);
     try {
       let items: FolderDto["items"] = [];
+      let detailFailed = false;
       try {
         const detail = await studentApi.folder(id);
         items = detail.items ?? [];
       } catch {
-        /* fall through to items endpoint */
+        detailFailed = true; // fall through to the items endpoint
       }
       if (!items.length) {
         try {
           items = await studentApi.folderItems(id);
-        } catch {
-          /* keep empty */
+        } catch (cause) {
+          // Showing "empty folder" for a failed load would hide the student's notes.
+          if (detailFailed) {
+            toast.error(cause instanceof ApiError ? tx(cause.message) : t.folders.loadFailed);
+          }
         }
       }
       setFolders((folders) =>

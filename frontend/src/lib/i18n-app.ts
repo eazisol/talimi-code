@@ -911,6 +911,9 @@ export function tx(text: string | null | undefined, lang: Lang = currentLang()):
   );
   if (cooling) return fill(dict.patterns.rateLimited, { seconds: cooling[1] });
 
+  const download = /^Too many requests\. Try again in (\d+) seconds\.$/.exec(text);
+  if (download) return fill(dict.patterns.downloadRateLimited, { seconds: download[1] });
+
   const en = dictionaries.en.patterns;
   if (text.startsWith(en.failedPrefix)) {
     return dict.patterns.failedPrefix + tx(text.slice(en.failedPrefix.length), lang);

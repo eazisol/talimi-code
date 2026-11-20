@@ -239,6 +239,7 @@ export type StudentReminderDto = {
 };
 export type AssistantPreferencesDto = {
   personal_context_enabled: boolean;
+  reminders_enabled: boolean;
   wellbeing_suggestions_enabled: boolean;
   wellbeing_consented_at: string | null;
   wellbeing_platform_enabled: boolean;
@@ -384,6 +385,7 @@ export const studentApi = {
     ),
   updateAssistantPreferences: async (body: {
     personal_context_enabled?: boolean;
+    reminders_enabled?: boolean;
     wellbeing_suggestions_enabled?: boolean;
   }) =>
     toItem<AssistantPreferencesDto>(

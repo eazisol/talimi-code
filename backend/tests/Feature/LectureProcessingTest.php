@@ -23,8 +23,7 @@ class LectureProcessingTest extends TestCase
         Bus::fake();
         config()->set('services.lectures.rescue_queued_after', 45);
         // Sync-queue tests cannot observe starvation; allow queue re-dispatch without it.
-        putenv('LECTURE_RESCUE_VIA_QUEUE_ONLY=false');
-        $_ENV['LECTURE_RESCUE_VIA_QUEUE_ONLY'] = 'false';
+        config()->set('services.lectures.rescue_via_queue_only', false);
 
         $user = $this->makeUser();
         $lecture = $this->makeLecture($user, [
@@ -89,8 +88,7 @@ class LectureProcessingTest extends TestCase
     {
         Bus::fake();
         config()->set('services.lectures.rescue_queued_after', 45);
-        putenv('LECTURE_RESCUE_VIA_QUEUE_ONLY=false');
-        $_ENV['LECTURE_RESCUE_VIA_QUEUE_ONLY'] = 'false';
+        config()->set('services.lectures.rescue_via_queue_only', false);
 
         $user = $this->makeUser();
         $lecture = $this->makeLecture($user, [

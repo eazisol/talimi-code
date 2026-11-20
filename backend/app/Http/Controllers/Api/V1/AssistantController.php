@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AiNotConfiguredException;
-use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
+use App\Support\AiErrorResponder;
 use App\Models\AssistantConversation;
 use App\Models\CalendarEvent;
+use App\Models\MentorProfile;
 use App\Models\MentorSession;
 use App\Models\StudentAssignment;
 use App\Models\StudentGoal;
+use App\Models\StudentReminder;
 use App\Models\User;
 use App\Models\UserAssistantPreference;
 use App\Services\AiService;
@@ -114,21 +116,8 @@ class AssistantController extends Controller
 
         try {
             $answer = $ai->answerQuestion($context, $message);
-        } catch (AiNotConfiguredException) {
-            return response()->json([
-                'message' => AiNotConfiguredException::USER_MESSAGE,
-                'code' => AiNotConfiguredException::CODE,
-            ], 503);
-        } catch (AiRateLimitedException) {
-            return response()->json([
-                'message' => 'The assistant is busy right now. Please try again in a moment.',
-                'code' => 'AI_RATE_LIMITED',
-            ], 429);
-        } catch (AiRequestFailedException|ConnectionException) {
-            return response()->json([
-                'message' => 'The assistant could not answer. Please try again.',
-                'code' => 'AI_GENERATION_FAILED',
-            ], 502);
+        } catch (AiRequestFailedException|AiNotConfiguredException|ConnectionException $e) {
+            return AiErrorResponder::respond($e, 'assistant');
         }
 
         $conversation->addTurn(['role' => 'user', 'text' => $message]);
@@ -243,6 +232,20 @@ class AssistantController extends Controller
             }
         }
 
+        $reminders = StudentReminder::where('user_id', $user->id)
+            ->whereNull('sent_at')
+            ->where('remind_at', '>=', now()->subDay())
+            ->orderBy('remind_at')
+            ->limit(5)
+            ->get(['title', 'remind_at']);
+
+        if ($reminders->isNotEmpty()) {
+            $lines[] = 'Pending reminders:';
+            foreach ($reminders as $r) {
+                $lines[] = '- '.$r->title.' at '.$r->remind_at->toIso8601String();
+            }
+        }
+
         if (count($lines) === 1) {
             $lines[] = '(No upcoming assignments, goals, events or sessions on file.)';
         }
@@ -284,7 +287,8 @@ TXT;
         if (preg_match('/\b(?:in|for|about)\s+([A-Za-z][A-Za-z\s]{1,40})/u', $message, $m)) {
             $field = trim($m[1], " \t\n\r\0\x0B.,!?");
             if ($field !== '' && ! preg_match('/\b(me|someone|a|an|the|provider|mentor|tutor)\b/i', $field)) {
-                $filters['field'] = mb_substr($field, 0, 80);
+                // `q` is a substring search; `field` on the API is an exact match and would often return nothing.
+                $filters['q'] = mb_substr($field, 0, 80);
             }
         }
 
@@ -298,13 +302,28 @@ TXT;
         $query = http_build_query($filters);
         $href = '/mentors'.($query !== '' ? '?'.$query : '');
 
+        // Deep-link to a concrete public provider only when the student named one exactly.
+        $bookHref = null;
+        $profileHref = null;
+        $profiles = MentorProfile::query()->with('user:id,name')->publiclyVisible()->limit(200)->get();
+        foreach ($profiles as $profile) {
+            $name = mb_strtolower(trim((string) $profile->user?->name));
+            if ($name !== '' && mb_strlen($name) >= 4 && str_contains($lower, $name)) {
+                $profileHref = '/mentors/'.rawurlencode((string) $profile->slug);
+                // Booking happens on the profile page by the student's own action.
+                $bookHref = $profileHref;
+                $href = $profileHref;
+                break;
+            }
+        }
+
         return [
             'type' => 'provider_search',
             'label' => 'Browse service providers',
             'href' => $href,
             'filters' => (object) $filters,
             // Optional deep-link slot — only set when the UI already has a concrete mentor page.
-            'book_href' => null,
+            'book_href' => $bookHref,
             'note' => 'Opens the existing providers list with filters. Booking requires an explicit action on the booking UI.',
         ];
     }

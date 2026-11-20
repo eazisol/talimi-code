@@ -68,7 +68,7 @@ class MentorController extends Controller
             default => $query->orderByDesc('rating_avg')->orderByDesc('rating_count'),
         };
 
-        $mentors = $query->paginate(min(50, (int) $request->query('per_page', 24)));
+        $mentors = $query->paginate(min(50, max(1, (int) $request->query('per_page', 24))));
 
         return response()->json([
             'data' => MentorResource::collection($mentors->items()),

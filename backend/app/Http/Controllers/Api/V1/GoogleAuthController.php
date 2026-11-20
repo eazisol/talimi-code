@@ -24,6 +24,15 @@ class GoogleAuthController extends Controller
      */
     public function redirect(Request $request)
     {
+        if (! $this->isConfigured()) {
+            // Popup/native flows navigate here directly, so land on the SPA callback with a readable error.
+            if ($request->wantsJson() && ! $request->query('follow')) {
+                return $this->notConfiguredResponse();
+            }
+
+            return redirect()->away($this->callbackUrl($request->boolean('mobile')).'?error='.urlencode(self::NOT_CONFIGURED_MESSAGE));
+        }
+
         $url = $this->authorizationUrl('login', null, $request->boolean('mobile'));
 
         if ($request->wantsJson() && ! $request->query('follow')) {
@@ -39,6 +48,10 @@ class GoogleAuthController extends Controller
      */
     public function driveUrl(Request $request): JsonResponse
     {
+        if (! $this->isConfigured()) {
+            return $this->notConfiguredResponse();
+        }
+
         return response()->json([
             'authorization_url' => $this->authorizationUrl('drive', $request->user()->id, $request->boolean('mobile')),
         ]);
@@ -50,9 +63,29 @@ class GoogleAuthController extends Controller
      */
     public function calendarUrl(Request $request): JsonResponse
     {
+        if (! $this->isConfigured()) {
+            return $this->notConfiguredResponse();
+        }
+
         return response()->json([
             'authorization_url' => $this->authorizationUrl('calendar', $request->user()->id, $request->boolean('mobile')),
         ]);
+    }
+
+    private const NOT_CONFIGURED_MESSAGE = 'Google sign-in is not available yet. Please use email and password, or try again later.';
+
+    /** Google OAuth credentials are supplied by the environment; absent until configured after staging. */
+    private function isConfigured(): bool
+    {
+        return filled(config('services.google.client_id')) && filled(config('services.google.client_secret'));
+    }
+
+    private function notConfiguredResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => self::NOT_CONFIGURED_MESSAGE,
+            'code' => 'GOOGLE_NOT_CONFIGURED',
+        ], 503);
     }
 
     /** Socialite's Google driver, with endpoints taken from config (stub-friendly). */

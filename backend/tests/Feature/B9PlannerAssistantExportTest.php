@@ -162,6 +162,15 @@ class B9PlannerAssistantExportTest extends TestCase
         $this->assertTrue($this->getJson('/api/v1/assistant/preferences')->json('preferences.personal_context_enabled'), "another user's preferences are separate");
     }
 
+    public function test_the_data_export_is_throttled_to_three_per_hour(): void
+    {
+        $this->as($this->student('throttle@example.com'));
+        for ($i = 0; $i < 3; $i++) {
+            $this->get('/api/v1/profile/export')->assertOk();
+        }
+        $this->getJson('/api/v1/profile/export')->assertStatus(429)->assertHeader('Retry-After');
+    }
+
     public function test_the_data_export_contains_only_the_owners_data_including_the_planner_and_no_secrets(): void
     {
         $me = $this->student('export@example.com'); $other = $this->student('x@example.com');

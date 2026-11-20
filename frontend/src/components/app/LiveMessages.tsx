@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Search, Send, MessageSquare, ArrowLeft, Loader2, WifiOff } from "lucide-react";
 import { useAppT, errorMessage } from "@/lib/i18n-app";
+import { ApiError } from "@/lib/api";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
   AVATAR_TINTS,
@@ -106,6 +107,9 @@ export function LiveMessages({
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastIdRef = useRef(0);
   const activeIdRef = useRef<number | null>(null);
+  // Synchronous guard: two quick Enter presses must never post the same draft twice.
+  const sendingRef = useRef(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -215,7 +219,7 @@ export function LiveMessages({
     return () => {
       active = false;
     };
-  }, [initialConversationId, loadFailed]);
+  }, [initialConversationId, loadFailed, reloadKey]);
 
   // Load the thread when switching conversations.
   useEffect(() => {
@@ -344,7 +348,8 @@ export function LiveMessages({
 
   async function send() {
     const text = draft.trim();
-    if (!text || activeId === null || sending) return;
+    if (!text || activeId === null || sending || sendingRef.current) return;
+    sendingRef.current = true;
     setDraft("");
     setSending(true);
     try {
@@ -374,8 +379,13 @@ export function LiveMessages({
       void loadThread(activeId, false).catch(() => undefined);
     } catch (cause) {
       setDraft(text);
-      toast.error(errorMessage(cause, t.messages.notSent));
+      if (cause instanceof ApiError && cause.status === 429 && cause.code === "MESSAGE_RATE_LIMITED") {
+        toast.error(t.messages.rateLimited.replace("{seconds}", String(cause.retryAfter ?? 60)));
+      } else {
+        toast.error(errorMessage(cause, t.messages.notSent));
+      }
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -398,7 +408,24 @@ export function LiveMessages({
       </div>
     );
   if (error)
-    return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
+    return (
+      <Card className="grid gap-3 border-destructive/40 p-6 text-sm text-destructive" role="alert">
+        <p>{error}</p>
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setError("");
+              setLoading(true);
+              setReloadKey((n) => n + 1);
+            }}
+          >
+            {t.messages.retry}
+          </Button>
+        </div>
+      </Card>
+    );
 
   // minmax(0, 1fr): a long name or unbroken word can never widen the column past the screen.
   return (
@@ -562,6 +589,7 @@ export function LiveMessages({
                   }
                 }}
                 placeholder={t.messages.writePlaceholder}
+                maxLength={5000}
                 disabled={sending || Boolean(threadError)}
               />
               <Button

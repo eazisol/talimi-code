@@ -12,6 +12,7 @@ import { loadMentors } from "@/lib/mentor-api";
 import { fetchStudentDirectory, tintFor } from "@/lib/admin-api";
 import { useQuery } from "@tanstack/react-query";
 import { fill, useAppT } from "@/lib/i18n-app";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/community")({
   head: () => ({ meta: [{ title: "Community — Talimi" }] }),
@@ -184,6 +185,8 @@ function Community() {
   const { thread } = Route.useSearch();
   const [tab, setTab] = useState("forum");
   const { t } = useAppT();
+  // UX only: the server refuses the student directory to providers (403).
+  const showStudents = useAuth().user?.role !== "mentor";
 
   return (
     <AppShell title={t.community.title}>
@@ -197,7 +200,9 @@ function Community() {
           <TabsList>
             <TabsTrigger value="forum">{t.community.tabForum}</TabsTrigger>
             <TabsTrigger value="mentors">{t.community.tabProviders}</TabsTrigger>
-            <TabsTrigger value="students">{t.community.tabStudents}</TabsTrigger>
+            {showStudents && (
+              <TabsTrigger value="students">{t.community.tabStudents}</TabsTrigger>
+            )}
           </TabsList>
         </div>
 
@@ -207,9 +212,11 @@ function Community() {
         <TabsContent value="mentors">
           <MentorsGrid />
         </TabsContent>
-        <TabsContent value="students">
-          <StudentsGrid />
-        </TabsContent>
+        {showStudents && (
+          <TabsContent value="students">
+            <StudentsGrid />
+          </TabsContent>
+        )}
       </Tabs>
     </AppShell>
   );

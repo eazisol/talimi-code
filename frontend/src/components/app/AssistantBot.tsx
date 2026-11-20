@@ -826,6 +826,14 @@ function AssistantChat({ page }: { page: string }) {
                               className="inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline"
                               onClick={() => {
                                 const [path, qs] = suggestion.href!.split("?");
+                                const profile = /^\/mentors\/([^/?]+)$/.exec(path ?? "");
+                                if (profile) {
+                                  void navigate({
+                                    to: "/mentors/$id" as never,
+                                    params: { id: decodeURIComponent(profile[1]) } as never,
+                                  });
+                                  return;
+                                }
                                 void navigate({
                                   to: (path || "/mentors") as never,
                                   search: Object.fromEntries(
@@ -834,7 +842,7 @@ function AssistantChat({ page }: { page: string }) {
                                 });
                               }}
                             >
-                              {suggestion.label || t.planner.browseProviders}
+                              {suggestion.book_href ? t.planner.viewProviderToBook : suggestion.label || t.planner.browseProviders}
                             </button>
                             {suggestion.note ? (
                               <p className="mt-1 text-[11px] text-muted-foreground">

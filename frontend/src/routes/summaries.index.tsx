@@ -111,11 +111,15 @@ function SummariesPage() {
       // Drop a response that arrived after the student opened another folder.
       if (openedFolder.current !== activeFolderId) return;
       setFolderItems(items);
-    } catch {
-      if (openedFolder.current === activeFolderId) setFolderItems([]);
+    } catch (cause) {
+      if (openedFolder.current === activeFolderId) {
+        setFolderItems([]);
+        toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaries.loadFailed);
+      }
     } finally {
       if (openedFolder.current === activeFolderId) setFolderItemsLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFolderId]);
 
   useEffect(() => {

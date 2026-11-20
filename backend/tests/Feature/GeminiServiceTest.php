@@ -35,6 +35,8 @@ class GeminiServiceTest extends TestCase
         config()->set('services.gemini.api_key', 'test-key');
         config()->set('services.gemini.summary_model', 'gemini-test');
         config()->set('services.gemini.transcribe_model', 'gemini-test');
+        // General-model transcription fallback is opt-in since Batch 11; these tests cover it.
+        config()->set('services.gemini.transcribe_allow_general_fallback', true);
     }
 
     private function makeLecture(array $attributes = []): Lecture
@@ -306,14 +308,15 @@ class GeminiServiceTest extends TestCase
             && $r->url() === 'https://generativelanguage.googleapis.com/v1beta/files/abc123');
     }
 
-    public function test_it_deletes_the_upload_even_when_generation_fails(): void
+    public function test_it_deletes_the_upload_when_generation_fails_permanently(): void
     {
-        // B7: 500 is now a retryable outage like 503, so every configured transcription model
+        // Batch 11: a transient failure keeps the upload for the retry (see B11GeminiWiringTest);
+        // a permanent one deletes it. (B7: 500 is now a retryable outage like 503, so every configured transcription model
         // (including the interactions one) is tried before the failure surfaces. Both endpoints
-        // therefore have to fail for the exception to be thrown; it was a permanent 500 before.
+        // therefore have to fail for the exception to be thrown; it was a permanent 500 before.)
         $this->fakeGemini([
-            '*:generateContent' => Http::response(['error' => 'boom'], 500),
-            '*/v1beta/interactions' => Http::response(['error' => 'boom'], 500),
+            '*:generateContent' => Http::response(['error' => ['message' => 'boom']], 403),
+            '*/v1beta/interactions' => Http::response(['error' => ['message' => 'boom']], 403),
         ]);
         $lecture = $this->makeLecture();
 
@@ -321,7 +324,7 @@ class GeminiServiceTest extends TestCase
             app(GeminiService::class)->transcribe($lecture);
             $this->fail('Expected transcription to throw.');
         } catch (RuntimeException $e) {
-            $this->assertInstanceOf(AiRateLimitedException::class, $e);
+            $this->assertNotInstanceOf(AiRateLimitedException::class, $e);
             $this->assertStringContainsString('transcription failed', $e->getMessage());
         }
 

@@ -62,6 +62,22 @@ class AppServiceProvider extends ServiceProvider
      */
     private function registerRateLimiters(): void
     {
+        // Chat sends: 20 per minute per user. The 429 body carries a stable code; the SPA maps it to
+        // its own translated text (EN/AR/HE) and shows the Retry-After seconds.
+        RateLimiter::for('messages-send', function (Request $request) {
+            return Limit::perMinute(20)
+                ->by('messages-send:'.($request->user()?->id ?: $request->ip()))
+                ->response(function (Request $request, array $headers) {
+                    $seconds = (int) ($headers['Retry-After'] ?? 60);
+
+                    return response()->json([
+                        'message' => "You are sending messages too fast. Wait {$seconds} seconds and try again.",
+                        'code' => 'MESSAGE_RATE_LIMITED',
+                        'retry_after' => $seconds,
+                    ], 429, $headers);
+                });
+        });
+
         RateLimiter::for('lecture-uploads', function (Request $request) {
             return Limit::perMinute(10)->by('lecture-uploads:'.($request->user()?->id ?: $request->ip()));
         });

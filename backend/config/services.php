@@ -72,6 +72,10 @@ return [
         'summary_fallback_models' => env('GEMINI_SUMMARY_FALLBACK_MODELS', 'gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash'),
         'transcribe_model' => env('GEMINI_TRANSCRIBE_MODEL', 'gemini-3.5-transcribe'),
         'transcribe_fallback_models' => env('GEMINI_TRANSCRIBE_FALLBACK_MODELS', 'gemini-3.5-transcribe,gemini-3.6-flash,gemini-3.7-flash,gemini-3.5-flash'),
+        // Opt-in: let a failed transcription model fall back to a general chat model. Those bill per token
+        // (audio is ~32 tokens/s) rather than as a dedicated transcription model, so it is OFF by default:
+        // with it off, only fallbacks that are themselves transcribe models are tried.
+        'transcribe_allow_general_fallback' => (bool) filter_var(env('GEMINI_TRANSCRIBE_ALLOW_GENERAL_FALLBACK', false), FILTER_VALIDATE_BOOLEAN),
         'file_poll_attempts' => (int) env('GEMINI_FILE_POLL_ATTEMPTS', 180),
         'file_poll_seconds' => (int) env('GEMINI_FILE_POLL_SECONDS', 5),
     ],
@@ -92,10 +96,17 @@ return [
         'ask_requires_summary' => (bool) env('AI_ASK_REQUIRES_SUMMARY', false),
         // Per-user cap of interactive AI calls (ask, quiz, glossary, assistant) per calendar day. 0 = unlimited.
         'daily_interactive_calls' => (int) env('AI_DAILY_INTERACTIVE_CALLS', 0),
+        // How many times a lecture may be re-queued (every 5 minutes) after provider outages/timeouts
+        // before it fails with a clear reason. 6 = about 30 minutes of waiting. Each re-queue also gets
+        // the job's own 3 attempts.
+        'provider_outage_max_reschedules' => max(0, (int) env('AI_PROVIDER_OUTAGE_MAX_RESCHEDULES', 6)),
     ],
 
     'lectures' => [
         'rescue_queued_after' => (int) env('LECTURE_RESCUE_QUEUED_AFTER', 45),
+
+        // true (default): a stalled lecture is re-queued from a GET only when the queue looks starved.
+        'rescue_via_queue_only' => (bool) filter_var(env('LECTURE_RESCUE_VIA_QUEUE_ONLY', true), FILTER_VALIDATE_BOOLEAN),
 
         // Largest lecture audio a student may upload, in bytes. Anything above the
         // web server's own body limit has to arrive through the chunked endpoints.

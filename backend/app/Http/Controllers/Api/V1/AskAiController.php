@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AiNotConfiguredException;
-use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
+use App\Support\AiErrorResponder;
 use App\Models\Summary;
 use App\Models\SummaryAiQuestion;
 use App\Services\AiService;
@@ -69,21 +69,8 @@ class AskAiController extends Controller
                 $validated['selection'] ?? null,
                 $summary?->lecture,
             );
-        } catch (AiNotConfiguredException) {
-            return response()->json([
-                'message' => AiNotConfiguredException::USER_MESSAGE,
-                'code' => AiNotConfiguredException::CODE,
-            ], 503);
-        } catch (AiRateLimitedException $e) {
-            return response()->json([
-                'message' => 'The assistant is busy right now. Please try again in a moment.',
-                'code' => 'AI_RATE_LIMITED',
-            ], 429);
-        } catch (AiRequestFailedException|ConnectionException $e) {
-            return response()->json([
-                'message' => 'The assistant could not answer. Please try again.',
-                'code' => 'AI_GENERATION_FAILED',
-            ], 502);
+        } catch (AiRequestFailedException|AiNotConfiguredException|ConnectionException $e) {
+            return AiErrorResponder::respond($e, 'assistant');
         }
 
         // Keep the exchange so it can be re-read from the summary's AI history.

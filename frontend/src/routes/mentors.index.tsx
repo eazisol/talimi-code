@@ -31,10 +31,21 @@ import {
 import { mentorApi, toMentor, type MentorQuery } from "@/lib/mentor-api";
 import { fill, useAppT } from "@/lib/i18n-app";
 
+// Deep links (assistant handoff, shared URLs) may carry numeric-looking or malformed values:
+// TanStack parses "?q=2024" as a number, so each param is coerced to a string and a bad value is
+// dropped instead of crashing the page.
+const searchText = z
+  .union([z.string(), z.number()])
+  .transform((v) => String(v).trim())
+  .optional()
+  .catch(undefined);
+
 const mentorSearch = z.object({
-  q: z.string().optional(),
-  field: z.string().optional(),
-  language: z.string().optional(),
+  q: searchText,
+  field: searchText,
+  language: searchText,
+  university: searchText,
+  degree: searchText,
 });
 
 export const Route = createFileRoute("/mentors/")({
@@ -52,10 +63,10 @@ function Mentors() {
   const initial = Route.useSearch();
   const [q, setQ] = useState(initial.q ?? "");
   const [debouncedQ, setDebouncedQ] = useState(initial.q ?? "");
-  const [major, setMajor] = useState(initial.field ?? ALL);
-  const [uni, setUni] = useState(ALL);
-  const [degree, setDegree] = useState(ALL);
-  const [language, setLanguage] = useState(initial.language ?? ALL);
+  const [major, setMajor] = useState(initial.field || ALL);
+  const [uni, setUni] = useState(initial.university || ALL);
+  const [degree, setDegree] = useState(initial.degree || ALL);
+  const [language, setLanguage] = useState(initial.language || ALL);
   const [availableOnly, setAvailableOnly] = useState(false);
 
   useEffect(() => {

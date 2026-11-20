@@ -455,7 +455,7 @@ class SessionB4Test extends TestCase
         $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $p->slug, 'body' => 'hi'])->assertCreated();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $stranger->id, 'body' => 'spam'])->assertForbidden();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $hidden->user_id])->assertForbidden();
-        $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $hidden->slug])->assertForbidden();
+        $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $hidden->slug])->assertNotFound();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $student->id])->assertUnprocessable();
         $this->assertSame(1, Conversation::count());
     }

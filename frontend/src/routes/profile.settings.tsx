@@ -160,7 +160,11 @@ function ProfileSettings() {
       );
       toast.success(s.exportSuccess);
     } catch (cause) {
-      toast.error(errorMessage(cause, s.exportFailed));
+      if (cause instanceof ApiError && cause.status === 429) {
+        toast.error(fill(s.exportRateLimited, { seconds: cause.retryAfter ?? 60 }));
+      } else {
+        toast.error(s.exportFailed);
+      }
     } finally {
       setExporting(false);
     }

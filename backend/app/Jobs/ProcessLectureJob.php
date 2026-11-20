@@ -18,6 +18,7 @@ use App\Support\SafeFailureReason;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\SerializesModels;
@@ -54,8 +55,14 @@ class ProcessLectureJob implements ShouldQueue
 
     public const TIMEOUT_FAILURE_REASON = 'Processing took too long and was stopped. You can retry this lecture.';
 
+    public const PROVIDER_UNREACHABLE_REASON = 'AI provider could not be reached. Please retry later.';
+
+    public const PROVIDER_STILL_DOWN_REASON = 'AI provider stayed unavailable. Please retry later.';
+
     public function __construct(
-        public Lecture $lecture
+        public Lecture $lecture,
+        /** How many 5-minute provider-outage re-queues this chain has already used. */
+        public int $outageReschedules = 0,
     ) {}
 
     public function handle(AiService $ai, NotificationService $notifications, ?StudyActivityService $activity = null): void
@@ -151,6 +158,23 @@ class ProcessLectureJob implements ShouldQueue
                 'summary_id' => $summary->id,
             ]);
 
+        } catch (ConnectionException $e) {
+            // Timeouts and unreachable hosts are transient, but must stay bounded like a 5xx.
+            Log::warning('Lecture processing could not reach the AI provider', [
+                'lecture_id' => $this->lecture->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $outage = new AiRateLimitedException(self::PROVIDER_UNREACHABLE_REASON, 0, $e);
+            $this->markProviderRetryPending($outage);
+
+            if (! $this->hasBuiltInRetriesRemaining()) {
+                $this->dispatchProviderRetry($outage);
+
+                return;
+            }
+
+            throw $outage;
         } catch (AiRateLimitedException $e) {
             $this->markProviderRetryPending($e);
 
@@ -441,13 +465,40 @@ class ProcessLectureJob implements ShouldQueue
             return;
         }
 
+        $max = max(0, (int) config('services.ai_limits.provider_outage_max_reschedules', 6));
+
+        if ($this->outageReschedules >= $max) {
+            Log::error('AI provider outage outlasted the re-queue limit; failing the lecture', [
+                'lecture_id' => $this->lecture->id,
+                'reschedules' => $this->outageReschedules,
+                'error' => $exception->getMessage(),
+            ]);
+
+            $this->lecture->update([
+                'status' => LectureStatus::Failed,
+                // Deliberately free of the 429/503/"rate limit" wording that makes the GET
+                // rescue treat a failure as a retryable outage, so nothing re-queues it again.
+                'failure_reason' => $exception->getMessage() === self::PROVIDER_UNREACHABLE_REASON
+                    ? self::PROVIDER_UNREACHABLE_REASON
+                    : self::PROVIDER_STILL_DOWN_REASON,
+                'processing_started_at' => null,
+                'heartbeat_at' => null,
+            ]);
+
+            app(NotificationService::class)->lectureFailed($this->lecture->fresh() ?? $this->lecture);
+
+            return;
+        }
+
         Log::warning('Rescheduling lecture processing after retryable AI provider outage', [
+            'reschedule' => $this->outageReschedules + 1,
+            'max_reschedules' => $max,
             'lecture_id' => $this->lecture->id,
             'delay_seconds' => self::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS,
             'error' => $exception->getMessage(),
         ]);
 
-        self::dispatch($this->lecture->withoutRelations())
+        self::dispatch($this->lecture->withoutRelations(), $this->outageReschedules + 1)
             ->delay(self::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS);
     }
 }

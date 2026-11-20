@@ -22,10 +22,13 @@ class SessionReviewController extends Controller
             $profile = MentorProfile::where('user_id', $request->user()?->id)->firstOrFail();
             $query->where('mentor_profile_id', $profile->id);
         } elseif ($slug = $request->query('mentor')) {
-            $profile = MentorProfile::where('slug', $slug)->firstOrFail();
+            // Same visibility rule as the public profile: unlisted/unapproved providers expose no reviews.
+            $profile = MentorProfile::where('slug', $slug)->publiclyVisible()->firstOrFail();
             $query->where('mentor_profile_id', $profile->id)->where('status', 'published');
         } else {
-            $query->where('status', 'published');
+            // No slug: only published reviews of publicly visible providers.
+            $query->where('status', 'published')
+                ->whereHas('mentorProfile', fn ($p) => $p->publiclyVisible());
         }
 
         return response()->json(['data' => SessionReviewResource::collection($query->limit(100)->get())]);

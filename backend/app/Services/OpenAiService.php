@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\AiNotConfiguredException;
+use App\Exceptions\AiProviderUnavailableException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
@@ -512,7 +513,8 @@ class OpenAiService implements AiSummaryProvider
         $message = 'OpenAI '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
         throw match ($status) {
-            429, 503 => new AiRateLimitedException($message),
+            429 => new AiRateLimitedException($message),
+            503 => new AiProviderUnavailableException($message),
             default => new AiRequestFailedException($message),
         };
     }

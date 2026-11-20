@@ -62,7 +62,8 @@ class MessageController extends Controller
         $profile = null;
 
         if (! empty($data['mentor'])) {
-            $profile = MentorProfile::where('slug', $data['mentor'])->firstOrFail();
+            // Same visibility rule as the public profile: hidden providers cannot be contacted by slug.
+            $profile = MentorProfile::where('slug', $data['mentor'])->publiclyVisible()->firstOrFail();
             $mentorId = $profile->user_id;
             $studentId = $user->id;
         } else {

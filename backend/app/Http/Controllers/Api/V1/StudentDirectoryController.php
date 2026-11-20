@@ -12,6 +12,10 @@ class StudentDirectoryController extends Controller
     /** Peer directory for the community page: active students only, safe fields only. */
     public function index(Request $request): JsonResponse
     {
+        // Student peers only: a provider (mentor) sees their OWN students through
+        // /mentor/students, never the global student directory.
+        abort_unless(in_array($request->user()?->role, ['student', 'admin'], true), 403, 'Students only.');
+
         $query = User::query()
             ->with(['college', 'major'])
             ->where('role', 'student')
