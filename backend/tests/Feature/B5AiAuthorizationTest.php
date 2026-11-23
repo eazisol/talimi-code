@@ -110,7 +110,7 @@ class B5AiAuthorizationTest extends TestCase
         UsageCounter::create(['user_id' => $user->id, 'period' => now()->format('Y-m'), 'uploads_used' => 1]);
 
         foreach ([1, 2] as $_) {
-            $lecture->forceFill(['status' => LectureStatus::Failed, 'failure_reason' => 'Gemini summarization failed (HTTP 500)'])->save();
+            Lecture::whereKey($lecture->id)->update(['status' => LectureStatus::Failed->value, 'failure_reason' => 'Gemini summarization failed (HTTP 500)']);
             $this->actingAs($user)->postJson("/api/v1/lectures/{$lecture->id}/retry")->assertSuccessful();
         }
 

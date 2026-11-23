@@ -46,6 +46,16 @@ class LectureRetry
             return 'Talimi will retry automatically shortly.';
         }
 
+        // Just queued (upload, earlier retry or recovery): a job is already waiting.
+        // Re-dispatching now only piles up duplicate jobs for the same lecture.
+        if (
+            $lecture->status === LectureStatus::Queued
+            && $lecture->updated_at !== null
+            && $lecture->updated_at->gt(now()->subSeconds(max(1, (int) config('services.lectures.rescue_queued_after', 45))))
+        ) {
+            return 'This lecture is already waiting in the queue.';
+        }
+
         if (in_array($lecture->status, self::IN_FLIGHT, true) && ! $this->isStalled($lecture)) {
             return 'This lecture is still being processed. Give it a few more minutes.';
         }
@@ -83,10 +93,34 @@ class LectureRetry
         $previousStatus = $lecture->status->value;
 
         // Back to Queued so the job's claim check accepts it on the first attempt.
-        $lecture->update([
-            'status' => LectureStatus::Queued,
+        // Compare-and-set on the status we just validated: two retries (student
+        // click, admin click, stalled-recovery command) cannot both dispatch.
+        // A stalled row must also still carry the same heartbeat, so a worker
+        // that checked in meanwhile is never stolen from.
+        $query = Lecture::whereKey($lecture->id)->where('status', $previousStatus);
+        if (in_array($lecture->status, self::IN_FLIGHT, true)) {
+            $lecture->heartbeat_at === null
+                ? $query->whereNull('heartbeat_at')
+                : $query->where('heartbeat_at', $lecture->heartbeat_at);
+        }
+
+        $claimed = $query->update([
+            'status' => LectureStatus::Queued->value,
             'failure_reason' => null,
+            'progress' => Lecture::STAGE_PROGRESS['queued'],
+            'progress_stage' => 'queued',
+            'processing_started_at' => null,
+            'heartbeat_at' => null,
+            'updated_at' => now(),
         ]);
+
+        if ($claimed !== 1) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This lecture was just restarted. Give it a moment.',
+                'code' => 'LECTURE_NOT_RETRYABLE',
+                'status' => $lecture->fresh()?->status->value ?? $previousStatus,
+            ], 422));
+        }
 
         Log::info('Re-queued lecture processing', [
             'lecture_id' => $lecture->id,

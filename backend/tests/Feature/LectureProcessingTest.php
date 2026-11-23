@@ -194,6 +194,87 @@ class LectureProcessingTest extends TestCase
         $this->assertSame(LectureStatus::Transcribing, $lecture->fresh()->status);
     }
 
+    public function test_repeated_status_polls_dispatch_only_one_rescue_job(): void
+    {
+        Bus::fake();
+        config()->set('services.lectures.rescue_queued_after', 45);
+        config()->set('services.lectures.rescue_via_queue_only', false);
+
+        $user = $this->makeUser();
+        $lecture = $this->makeLecture($user, ['status' => LectureStatus::Queued]);
+        $lecture->forceFill(['updated_at' => now()->subSeconds(120)])->save();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->actingAs($user)->getJson("/api/v1/lectures/{$lecture->id}")->assertOk();
+        }
+
+        Bus::assertDispatchedTimes(ProcessLectureJob::class, 1);
+    }
+
+    public function test_two_retries_of_a_failed_lecture_dispatch_one_job(): void
+    {
+        Bus::fake();
+
+        $user = $this->makeUser();
+        $lecture = $this->makeLecture($user, [
+            'status' => LectureStatus::Failed,
+            'failure_reason' => 'Processing failed.',
+        ]);
+
+        $this->actingAs($user)->postJson("/api/v1/lectures/{$lecture->id}/retry")->assertOk();
+        // Second click while the first job is still waiting: refused, not duplicated.
+        $this->actingAs($user)->postJson("/api/v1/lectures/{$lecture->id}/retry")->assertStatus(422);
+
+        Bus::assertDispatchedTimes(ProcessLectureJob::class, 1);
+    }
+
+    public function test_stalled_recovery_runs_twice_without_duplicate_dispatch(): void
+    {
+        Bus::fake();
+
+        $lecture = $this->makeLecture($this->makeUser(), [
+            'status' => LectureStatus::Transcribing,
+            'heartbeat_at' => now()->subHours(2),
+        ]);
+
+        $this->artisan('lectures:recover-stalled')->assertExitCode(0);
+        $this->artisan('lectures:recover-stalled')->assertExitCode(0);
+
+        Bus::assertDispatchedTimes(ProcessLectureJob::class, 1);
+        $this->assertSame(LectureStatus::Queued, $lecture->fresh()->status);
+    }
+
+    public function test_stalled_recovery_and_queued_rescue_skip_archived_lectures(): void
+    {
+        Bus::fake();
+        config()->set('services.lectures.rescue_via_queue_only', false);
+
+        $user = $this->makeUser();
+        $stalled = $this->makeLecture($user, [
+            'status' => LectureStatus::Transcribing,
+            'heartbeat_at' => now()->subHours(2),
+        ]);
+        $stalled->delete();
+
+        $this->artisan('lectures:recover-stalled')->assertExitCode(0);
+        Bus::assertNotDispatched(ProcessLectureJob::class);
+        $this->assertSame(LectureStatus::Transcribing, Lecture::withTrashed()->find($stalled->id)->status);
+    }
+
+    public function test_the_job_skips_an_archived_queued_lecture_without_calling_the_ai(): void
+    {
+        $lecture = $this->makeLecture($this->makeUser(), ['status' => LectureStatus::Queued]);
+        $lecture->delete();
+
+        $ai = Mockery::mock(AiService::class);
+        $ai->shouldNotReceive('transcribe');
+
+        (new ProcessLectureJob($lecture))->handle($ai, Mockery::mock(NotificationService::class));
+
+        $this->assertSame(LectureStatus::Queued, Lecture::withTrashed()->find($lecture->id)->status);
+        $this->assertNull(Lecture::withTrashed()->find($lecture->id)->summary);
+    }
+
     private function makeUser(): User
     {
         return User::create([

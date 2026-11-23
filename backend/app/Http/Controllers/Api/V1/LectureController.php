@@ -143,9 +143,27 @@ class LectureController extends Controller
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
+        // Only one poll may win this claim. Without it every status poll while the
+        // worker is down queues another job for the same lecture.
+        if (! $this->claimRescue($lecture, $rescueAfter)) {
+            return;
+        }
+
         // Never ProcessLectureJob::dispatchAfterResponse — IIS/PHP-FPM cannot safely
         // run the heavy pipeline in the web request after the response is sent.
         ProcessLectureJob::dispatch($lecture->withoutRelations());
+    }
+
+    /**
+     * Compare-and-set on updated_at: succeeds for exactly one caller per rescue
+     * window, so concurrent or repeated polls cannot each dispatch a job.
+     */
+    private function claimRescue(Lecture $lecture, int $afterSeconds): bool
+    {
+        return Lecture::whereKey($lecture->id)
+            ->where('status', LectureStatus::Queued->value)
+            ->where('updated_at', '<=', now()->subSeconds($afterSeconds))
+            ->update(['updated_at' => now()]) === 1;
     }
 
     private function rescueStaleProviderRetry(Lecture $lecture): void
@@ -181,7 +199,10 @@ class LectureController extends Controller
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
-        $lecture->touch();
+        if (! $this->claimRescue($lecture, $rescueAfter)) {
+            return;
+        }
+
         ProcessLectureJob::dispatch($lecture->withoutRelations());
 
         $lecture->refresh();
@@ -203,14 +224,23 @@ class LectureController extends Controller
             'delay_seconds' => ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS,
         ]);
 
-        $lecture->update([
-            'status' => LectureStatus::Queued,
-            'failure_reason' => Lecture::RETRYING_AFTER_PROVIDER_OUTAGE,
-            'progress' => Lecture::STAGE_PROGRESS['queued'],
-            'progress_stage' => 'queued',
-            'processing_started_at' => null,
-            'heartbeat_at' => null,
-        ]);
+        $claimed = Lecture::whereKey($lecture->id)
+            ->where('status', LectureStatus::Failed->value)
+            ->update([
+                'status' => LectureStatus::Queued->value,
+                'failure_reason' => Lecture::RETRYING_AFTER_PROVIDER_OUTAGE,
+                'progress' => Lecture::STAGE_PROGRESS['queued'],
+                'progress_stage' => 'queued',
+                'processing_started_at' => null,
+                'heartbeat_at' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed !== 1) {
+            $lecture->refresh();
+
+            return;
+        }
 
         ProcessLectureJob::dispatch($lecture->fresh()->withoutRelations())
             ->delay(ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS);
