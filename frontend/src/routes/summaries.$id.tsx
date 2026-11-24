@@ -68,6 +68,7 @@ import { cn } from "@/lib/utils";
 import { setChromeHidden } from "@/lib/ui-chrome";
 import { toast } from "sonner";
 import { announceStudentDataChange } from "@/lib/student-refresh";
+import { simplifyInlineMath } from "@/lib/math-text";
 import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/summaries/$id")({
@@ -303,11 +304,24 @@ function SummaryDetail() {
   useEffect(() => {
     const el = contentRef.current;
     if (!el || editing) return;
-    if (appliedHtmlRef.current === html) return;
+    // The guard only holds while the node still carries what we applied. A node that
+    // was remounted (or emptied by hydration) is blank, so it must be filled again;
+    // otherwise a hard reload could leave the summary body empty.
+    if (appliedHtmlRef.current === html && el.innerHTML !== "") return;
     if (el.innerHTML !== html) el.innerHTML = html;
     applyLanguageDirection(el, contentDir);
     appliedHtmlRef.current = el.innerHTML;
   }, [html, editing, loading, contentDir]);
+
+  // Cheap safety net on every render: if the editable node is ever blank while we
+  // hold content (a remount the effect above did not see), refill it.
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || editing || !html || el.innerHTML !== "") return;
+    el.innerHTML = html;
+    applyLanguageDirection(el, contentDir);
+    appliedHtmlRef.current = el.innerHTML;
+  });
 
   // Hide the mobile tab bar and assistant while the selection toolbar is up.
   useEffect(() => {
@@ -323,9 +337,9 @@ function SummaryDetail() {
         setRenameDraft(summary.title);
         const markdown = summary.content_markdown ?? "";
         setBody(markdown);
-        const nextHtml = summary.content_html?.trim()
-          ? summary.content_html
-          : markdownToHtml(markdown);
+        const nextHtml = simplifyInlineMath(
+          summary.content_html?.trim() ? summary.content_html : markdownToHtml(markdown),
+        );
         // Hebrew/Arabic lectures read right-to-left by default; fall back to
         // sniffing the text when the language wasn't recorded.
         const lang = (summary.language ?? "").toLowerCase();

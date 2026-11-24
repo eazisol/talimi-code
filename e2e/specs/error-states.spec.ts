@@ -110,6 +110,37 @@ test.describe("Flow 7 - error states", () => {
     expect(await readToken(page)).toBe(user.token);
   });
 
+  test("a throttled /auth/me honours Retry-After and never shows the sign-in gate", async ({
+    page,
+  }) => {
+    // The API throttles for 12 s, longer than the old fixed 3 x 2 s retries that gave up and
+    // showed "Sign in to continue" although the token was valid.
+    test.setTimeout(90_000);
+    const user = await registerUser(page.request, "MeThrottled");
+    await signInWithToken(page, user.token);
+    let firstCall = 0;
+    let throttled = 0;
+    await page.route(`${API_URL}/auth/me`, (route) => {
+      if (!firstCall) firstCall = Date.now();
+      if (Date.now() - firstCall < 12_000) {
+        throttled += 1;
+        return route.fulfill({
+          status: 429,
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*", "retry-after": "3" },
+          body: JSON.stringify({ message: "Too Many Attempts." }),
+        });
+      }
+      return route.fallback();
+    });
+    await gotoApp(page, "/dashboard");
+    await expect(page.getByText("Sign in to continue")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible({ timeout: 45_000 });
+    expect(throttled).toBeGreaterThanOrEqual(2);
+    expect(Date.now() - firstCall).toBeGreaterThanOrEqual(12_000);
+    expect(await readToken(page)).toBe(user.token);
+  });
+
   test("a genuine 401 from /auth/me still signs the user out and clears the token", async ({
     page,
   }) => {

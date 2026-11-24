@@ -26,7 +26,7 @@ class SummaryController extends Controller
         $query = $request->user()
             ->lectures()
             ->whereHas('summary')
-            ->with('summary');
+            ->with(['summary.lecture.course', 'summary.lecture.flashcardDeck']);
 
         if ($request->has('course_id')) {
             $query->where('course_id', $request->course_id);
@@ -52,7 +52,11 @@ class SummaryController extends Controller
         })->findOrFail($id);
 
         return response()->json([
-            'summary' => new SummaryResource($summary->load('lecture')),
+            'summary' => new SummaryResource($summary->load([
+                'lecture.course',
+                'lecture.flashcardDeck',
+                'folderItems.folder',
+            ])),
         ]);
     }
 

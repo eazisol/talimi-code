@@ -56,7 +56,7 @@ return [
         'summary' => [
             'Core.Encoding' => 'utf-8',
             'HTML.Doctype' => 'HTML 4.01 Transitional',
-            'HTML.Allowed' => 'p[style|dir],br,h1[style|dir],h2[style|dir],h3[style|dir],h4[style|dir],strong,b,em,i,u,mark,ul[style|dir],ol[style|dir],li[style|dir],blockquote[style|dir],code,pre[style|dir],a[href],div[style|dir],span[style|dir]',
+            'HTML.Allowed' => 'p[style|dir],br,h1[style|dir],h2[style|dir],h3[style|dir],h4[style|dir],strong,b,em,i,u,mark,ul[style|dir],ol[style|dir],li[style|dir],blockquote[style|dir],code,pre[style|dir],a[href],div[style|dir],span[style|dir],sub,sup,hr,del,table,thead,tbody,tfoot,tr,th[style|dir|colspan|rowspan],td[style|dir|colspan|rowspan]',
             'HTML.ForbiddenElements' => '',
             'CSS.AllowedProperties' => 'text-align,direction',
             'AutoFormat.AutoParagraph' => false,

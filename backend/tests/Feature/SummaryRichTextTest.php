@@ -186,6 +186,53 @@ class SummaryRichTextTest extends TestCase
             ->assertJsonPath('summary.content_html', '<p>One<br>Two</p>');
     }
 
+    public function test_markdown_tables_and_chemistry_notation_survive_sanitising(): void
+    {
+        $user = $this->makeUser('table@example.com');
+        $summary = $this->makeSummary($user);
+
+        $html = '<table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Water</td><td>H<sub>2</sub>O and x<sup>2</sup></td></tr></tbody></table>';
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => $html])
+            ->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+        $this->assertStringContainsString('<table>', $stored);
+        $this->assertStringContainsString('<th>Term</th>', $stored);
+        $this->assertStringContainsString('<sub>2</sub>', $stored);
+        $this->assertStringContainsString('<sup>2</sup>', $stored);
+    }
+
+    public function test_a_generated_markdown_table_keeps_its_table_markup(): void
+    {
+        $markdown = "| Organelle | Role |
+| --- | --- |
+| Nucleus | DNA storage |
+";
+        $stored = Purify::config('summary')->clean(MarkdownService::toHtml($markdown));
+
+        $this->assertStringContainsString('<table>', $stored);
+        $this->assertStringContainsString('<td>Nucleus</td>', $stored);
+    }
+
+    public function test_tables_do_not_weaken_the_script_and_handler_stripping(): void
+    {
+        $user = $this->makeUser('tablexss@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<table onclick="x()"><tr><td style="background:url(javascript:1)" onmouseover="y()">Cell<script>alert(1)</script></td></tr></table>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+        $this->assertStringContainsString('<td>Cell</td>', str_replace(['<table>', '</table>', '<tbody>', '</tbody>', '<tr>', '</tr>'], '', $stored));
+        $this->assertStringNotContainsString('onclick', $stored);
+        $this->assertStringNotContainsString('onmouseover', $stored);
+        $this->assertStringNotContainsString('script', $stored);
+        $this->assertStringNotContainsString('javascript', $stored);
+    }
+
     public function test_it_strips_script_tags_and_their_contents(): void
     {
         $user = $this->makeUser('owner@example.com');
@@ -306,7 +353,7 @@ class SummaryRichTextTest extends TestCase
                 .'<img src="https://example.com/a.png" />'
                 .'<iframe src="https://evil.test"></iframe>'
                 .'<object data="https://evil.test/x.swf"></object>'
-                .'<table><tr><td>Cell</td></tr></table>'
+                .'<form action="https://evil.test"><input name="x">Cell</form>'
                 .'<font color="red">Font</font>'
                 .'<div><span>Nested</span></div>',
         ])->assertStatus(200);
@@ -319,7 +366,7 @@ class SummaryRichTextTest extends TestCase
         $this->assertStringNotContainsString('<img', $stored);
         $this->assertStringNotContainsString('<iframe', $stored);
         $this->assertStringNotContainsString('<object', $stored);
-        $this->assertStringNotContainsString('<table', $stored);
+        $this->assertStringNotContainsString('<form', $stored);
         $this->assertStringNotContainsString('<td', $stored);
         $this->assertStringNotContainsString('<font', $stored);
         $this->assertStringNotContainsString('evil.test', $stored);

@@ -123,6 +123,27 @@ function invalidSessionError() {
 
 const MAX_SESSION_RETRIES = 3;
 const SESSION_RETRY_MS = 2000;
+/** The API allows 60 requests a minute, so a throttled session check may need a minute to clear. */
+const MAX_THROTTLE_RETRIES = 5;
+const MAX_THROTTLE_WAIT_MS = 65_000;
+
+/**
+ * How long to wait before re-checking a session whose /auth/me failed for a reason that
+ * does not mean "signed out". A 429 carries Retry-After, which is honoured (capped) so a
+ * burst of reloads does not drop the user at the sign-in gate while the token is valid.
+ */
+export function sessionRetryPlan(
+  error: unknown,
+  attempt: number,
+): { retry: boolean; delayMs: number } {
+  const throttled = error instanceof ApiError && error.status === 429;
+  const max = throttled ? MAX_THROTTLE_RETRIES : MAX_SESSION_RETRIES;
+  if (attempt >= max) return { retry: false, delayMs: 0 };
+  if (!throttled) return { retry: true, delayMs: SESSION_RETRY_MS };
+  const seconds = (error as ApiError).retryAfter;
+  const wait = seconds && seconds > 0 ? seconds * 1000 + 250 : SESSION_RETRY_MS * (attempt + 1);
+  return { retry: true, delayMs: Math.min(wait, MAX_THROTTLE_WAIT_MS) };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -167,10 +188,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       // Network failure, aborted request, 429, 5xx: the session may still be valid, so keep
       // the token (and any cached user) and retry shortly instead of signing the user out.
-      if (!meRef.current && retryCount.current < MAX_SESSION_RETRIES) {
+      const plan = sessionRetryPlan(error, retryCount.current);
+      if (!meRef.current && plan.retry) {
         retryCount.current += 1;
         // Stay in the loading state while retrying so protected pages don't flash a sign-in gate.
-        retryTimer.current = setTimeout(() => void refresh(), SESSION_RETRY_MS);
+        retryTimer.current = setTimeout(() => void refresh(), plan.delayMs);
         return null;
       }
       setLoading(false);
