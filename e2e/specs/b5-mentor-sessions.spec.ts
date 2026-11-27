@@ -15,6 +15,7 @@ import {
   slotDays,
   closeOpenedContexts,
 } from "../support/b5-mentor-helpers";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Batch 5 / Agent B: student booking widget click-through, mentor accept / decline /
@@ -176,6 +177,8 @@ test.describe("session lifecycle from the UI", () => {
     await card(mp$, "B5 mcancel").getByRole("button", { name: mp.mentorSessions.accept }).click();
     await expect(card(mp$, "B5 mcancel")).toContainText(mp.mentorSessions.statusUpcoming);
     // upcoming: complete / cancel (mentor cancel button added in batch 5)
+    startSessionNow(ids.complete);
+    await mp$.reload();
     await card(mp$, "B5 complete")
       .getByRole("button", { name: mp.mentorSessions.markComplete })
       .click();

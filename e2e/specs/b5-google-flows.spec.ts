@@ -199,7 +199,7 @@ test.describe("Google Drive (stub)", () => {
     const status = await (
       await page.request.get(`${API_URL}/drive/status`, { headers: authHeaders(user.token) })
     ).json();
-    expect(status).toEqual({ connected: true, email });
+    expect(status).toMatchObject({ connected: true, email }); // additive fields (import_enabled) are allowed
 
     await page.getByRole("button", { name: /Disconnect|قطع|ניתוק/ }).click();
     await expect.poll(async () => (await stubState(page)).revoked.length).toBe(1);
@@ -314,10 +314,11 @@ test.describe("Google Drive (stub)", () => {
 });
 
 test.describe("Calendar mirror: booking -> both Google calendars (stub)", () => {
-  async function connectCalendar(page: Page, token: string, email: string) {
+  // The student card lives on /calendar; the provider's card on /mentor/sessions (role isolation).
+  async function connectCalendar(page: Page, token: string, email: string, path = "/calendar") {
     await account(page, email);
     await signInWithToken(page, token);
-    await gotoApp(page, "/calendar");
+    await gotoApp(page, path);
     await page.getByTestId("gcal-connect").click();
     await expect(page.getByTestId("gcal-status")).toHaveAttribute("data-connected", "true", {
       timeout: 30_000,
@@ -336,7 +337,7 @@ test.describe("Calendar mirror: booking -> both Google calendars (stub)", () => 
     await connectCalendar(page, student.token, sEmail);
     const mentorCtx = await browser.newContext();
     const mentorPage = await mentorCtx.newPage();
-    await connectCalendar(mentorPage, await freshToken(page.request, mentor), mEmail);
+    await connectCalendar(mentorPage, await freshToken(page.request, mentor), mEmail, "/mentor/sessions");
     await mentorCtx.close();
 
     const s = apiAs(page.request, student.token);

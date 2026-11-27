@@ -18,6 +18,7 @@ import { useNotifications } from "@/lib/notifications-store";
 import type { AppNotificationDto } from "@/lib/notifications-api";
 import { cn } from "@/lib/utils";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { localizeNotificationBody, localizeNotificationTitle } from "@/lib/notification-text";
 
 function relativeTime(t: AppDict, iso?: string) {
   if (!iso) return "";
@@ -140,7 +141,7 @@ export function NotificationsMenu() {
                     <span
                       className={cn("truncate text-sm", unread ? "font-semibold" : "font-medium")}
                     >
-                      {notification.title}
+                      {localizeNotificationTitle(notification.title)}
                     </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
                       {relativeTime(t, notification.created_at)}
@@ -148,7 +149,7 @@ export function NotificationsMenu() {
                   </span>
                   {notification.body && (
                     <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                      {notification.body}
+                      {localizeNotificationBody(notification.body)}
                     </span>
                   )}
                 </span>

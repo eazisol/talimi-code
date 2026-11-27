@@ -75,7 +75,8 @@ function ReviewPage() {
         if (!active) return;
         setSession(null);
         // Only a real 404 means "no such session"; anything else is a load failure worth retrying.
-        if (!(cause instanceof ApiError && cause.status === 404)) {
+        // 403 (someone else's session) reads as "not found" too, so a stranger learns nothing.
+        if (!(cause instanceof ApiError && (cause.status === 404 || cause.status === 403))) {
           setLoadError(errorMessage(cause, t.states.errorMessage));
         }
       })

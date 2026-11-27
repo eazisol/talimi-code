@@ -1,0 +1,111 @@
+/**
+ * Strings for "Summarise a document or notes" (CM-B5): PDF, a text/Markdown file, or pasted notes.
+ * Arabic (MSA) and Hebrew wording needs a native-speaker review before launch.
+ */
+const en = {
+  documentSummary: {
+    tab: "Document / notes",
+    heading: "Summarise a document or your notes",
+    intro:
+      "No recording needed. Upload a PDF or a text file, or paste your own notes, and Talimi writes the summary.",
+    sourcePdf: "PDF",
+    sourceText: "Text file",
+    sourceManual: "Paste notes",
+    titleLabel: "Title (optional)",
+    titlePlaceholder: "e.g. Chapter 4 notes",
+    pickPdf: "Choose a PDF (up to 50 MB)",
+    pickText: "Choose a .txt or .md file (up to 2 MB)",
+    notesLabel: "Your notes",
+    notesPlaceholder: "Paste or type the text you want summarised…",
+    charsLeft: "{count} characters left",
+    courseHint: "The summary is filed under the course selected below.",
+    submit: "Create summary",
+    working: "Working on it…",
+    stageQueued: "Waiting in the queue…",
+    stageReading: "Reading your document…",
+    stageSummarizing: "Writing the summary…",
+    chosen: "Selected: {name}",
+    wrongPdf: "Please choose a PDF file.",
+    wrongText: "Please choose a .txt or .md file.",
+    tooBigPdf: "This PDF is larger than 50 MB.",
+    tooBigText: "This text file is larger than 2 MB.",
+    needFile: "Choose a file first.",
+    needNotes: "Write or paste some notes first.",
+    failed: "We could not create a summary from this. Please try again.",
+    timedOut:
+      "This is taking longer than usual. It will keep running; check your summaries in a few minutes.",
+    started: "Your summary is being created.",
+  },
+};
+
+const ar: typeof en = {
+  documentSummary: {
+    tab: "مستند / ملاحظات",
+    heading: "لخّص مستندًا أو ملاحظاتك",
+    intro:
+      "لا حاجة إلى تسجيل. ارفع ملف PDF أو ملفًا نصيًا، أو الصق ملاحظاتك، وسيكتب Talimi الملخص.",
+    sourcePdf: "PDF",
+    sourceText: "ملف نصي",
+    sourceManual: "الصق ملاحظات",
+    titleLabel: "العنوان (اختياري)",
+    titlePlaceholder: "مثال: ملاحظات الفصل الرابع",
+    pickPdf: "اختر ملف PDF (حتى 50 ميغابايت)",
+    pickText: "اختر ملف .txt أو .md (حتى 2 ميغابايت)",
+    notesLabel: "ملاحظاتك",
+    notesPlaceholder: "الصق أو اكتب النص الذي تريد تلخيصه…",
+    charsLeft: "المتبقي {count} حرفًا",
+    courseHint: "يُحفظ الملخص ضمن المقرر المحدد أدناه.",
+    submit: "إنشاء الملخص",
+    working: "جارٍ العمل…",
+    stageQueued: "في انتظار الدور…",
+    stageReading: "جارٍ قراءة مستندك…",
+    stageSummarizing: "جارٍ كتابة الملخص…",
+    chosen: "المحدد: {name}",
+    wrongPdf: "يرجى اختيار ملف PDF.",
+    wrongText: "يرجى اختيار ملف .txt أو .md.",
+    tooBigPdf: "حجم ملف PDF أكبر من 50 ميغابايت.",
+    tooBigText: "حجم الملف النصي أكبر من 2 ميغابايت.",
+    needFile: "اختر ملفًا أولًا.",
+    needNotes: "اكتب بعض الملاحظات أو الصقها أولًا.",
+    failed: "تعذّر إنشاء ملخص من هذا المحتوى. يرجى المحاولة مرة أخرى.",
+    timedOut: "الأمر يستغرق وقتًا أطول من المعتاد. سيستمر العمل؛ تحقق من ملخصاتك بعد بضع دقائق.",
+    started: "جارٍ إنشاء ملخصك.",
+  },
+};
+
+const he: typeof en = {
+  documentSummary: {
+    tab: "מסמך / הערות",
+    heading: "סכמו מסמך או הערות",
+    intro:
+      "אין צורך בהקלטה. העלו קובץ PDF או קובץ טקסט, או הדביקו הערות משלכם, ו-Talimi תכתוב את הסיכום.",
+    sourcePdf: "PDF",
+    sourceText: "קובץ טקסט",
+    sourceManual: "הדבקת הערות",
+    titleLabel: "כותרת (לא חובה)",
+    titlePlaceholder: "למשל: הערות פרק 4",
+    pickPdf: "בחרו קובץ PDF (עד 50 מ״ב)",
+    pickText: "בחרו קובץ ‎.txt או ‎.md (עד 2 מ״ב)",
+    notesLabel: "ההערות שלכם",
+    notesPlaceholder: "הדביקו או הקלידו את הטקסט שברצונכם לסכם…",
+    charsLeft: "נותרו {count} תווים",
+    courseHint: "הסיכום יישמר תחת הקורס שנבחר למטה.",
+    submit: "יצירת סיכום",
+    working: "עובד על זה…",
+    stageQueued: "ממתין בתור…",
+    stageReading: "קורא את המסמך…",
+    stageSummarizing: "כותב את הסיכום…",
+    chosen: "נבחר: {name}",
+    wrongPdf: "נא לבחור קובץ PDF.",
+    wrongText: "נא לבחור קובץ ‎.txt או ‎.md.",
+    tooBigPdf: "קובץ ה-PDF גדול מ-50 מ״ב.",
+    tooBigText: "קובץ הטקסט גדול מ-2 מ״ב.",
+    needFile: "בחרו קובץ תחילה.",
+    needNotes: "כתבו או הדביקו הערות תחילה.",
+    failed: "לא הצלחנו ליצור סיכום מתוכן זה. נסו שוב.",
+    timedOut: "זה לוקח יותר זמן מהרגיל. התהליך ימשיך; בדקו את הסיכומים בעוד כמה דקות.",
+    started: "הסיכום שלכם נוצר.",
+  },
+};
+
+export const documentSummarySections = { en, ar, he };

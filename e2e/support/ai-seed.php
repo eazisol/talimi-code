@@ -33,6 +33,8 @@ $samples = [
 Sunlight splits water ($H_2O$) and releases $O_2$.
 
 $6CO_2 + 6H_2O \to C_6H_{12}O_6 + 6O_2$ and a snack costs $5 or $6.
+
+Glucose is $\text{C}_6\text{H}_{12}\text{O}_6$ and carbon dioxide is $\text{CO}_2$.
 '],
     'table' => ['en', 'Table summary', "# Table summary\n\n| Organelle | Role |\n| --- | --- |\n| Nucleus | DNA storage |\n| Ribosome | Protein synthesis |\n\nAfter the table.\n"],
 ];

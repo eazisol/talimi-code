@@ -189,7 +189,7 @@ function Community() {
   const showStudents = useAuth().user?.role !== "mentor";
 
   return (
-    <AppShell title={t.community.title}>
+    <AppShell role="auto" title={t.community.title}>
       <div className="mb-6 overflow-hidden rounded-2xl bg-gradient-cta p-7 text-primary-foreground shadow-glow">
         <h2 className="font-display text-2xl font-extrabold">{t.community.title}</h2>
         <p className="mt-1 text-primary-foreground/85">{t.community.heroBody}</p>
@@ -200,9 +200,7 @@ function Community() {
           <TabsList>
             <TabsTrigger value="forum">{t.community.tabForum}</TabsTrigger>
             <TabsTrigger value="mentors">{t.community.tabProviders}</TabsTrigger>
-            {showStudents && (
-              <TabsTrigger value="students">{t.community.tabStudents}</TabsTrigger>
-            )}
+            {showStudents && <TabsTrigger value="students">{t.community.tabStudents}</TabsTrigger>}
           </TabsList>
         </div>
 

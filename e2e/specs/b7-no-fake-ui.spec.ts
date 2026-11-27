@@ -4,6 +4,7 @@ import { expect, gotoApp, signInWithToken, test, uniqueSuffix } from "../support
 import { apiAs, expectJson, futureSlot, unwrap, type Json } from "../support/flow-helpers";
 import { setAccountLocale } from "../support/lang";
 import { createAdmin, createMentor, createStudent, freshToken, phpEval } from "../support/roles";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Batch 7: nothing in the UI may present invented data or a control that does nothing.
@@ -95,6 +96,7 @@ test.describe("b7 no fake UI (desktop)", () => {
       ),
     );
     await expectJson(await m.post(`/sessions/${booked.id}`, { action: "accept" }), 200);
+    startSessionNow(booked.id);
     await expectJson(await m.post(`/sessions/${booked.id}`, { action: "complete" }), 200);
     const text = `B7 review ${uniqueSuffix()}`;
     await expectJson(

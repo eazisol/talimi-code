@@ -108,6 +108,7 @@ const server = http.createServer(async (req, res) => {
       const asked = (url.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
       const granted = state.mode.withhold ? asked.filter((s) => s !== CAL_SCOPE) : asked;
       target.searchParams.set("scope", granted.join(" "));
+      state.lastGranted = granted; // reported in the token response, as Google does
     }
     res.writeHead(302, { Location: target.toString() });
     return res.end();
@@ -123,7 +124,7 @@ const server = http.createServer(async (req, res) => {
       expires_in: 3600,
       token_type: "Bearer",
       ...(refreshing ? {} : { refresh_token: "stub-refresh-token" }),
-      scope: `openid email profile ${CAL_SCOPE}`,
+      scope: ["openid", "email", "profile", ...(state.lastGranted ?? [CAL_SCOPE])].join(" "),
     });
   }
   if (path === "/revoke" && req.method === "POST") {

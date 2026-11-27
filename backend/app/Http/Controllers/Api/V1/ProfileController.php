@@ -87,28 +87,43 @@ class ProfileController extends Controller
         return Storage::disk('private')->response($user->avatar_path);
     }
 
-    public function destroy(Request $request): JsonResponse
+    /**
+     * POST /profile/deactivate: the person deactivates THEIR OWN account (#5, client decision 2026-11-27: deactivation
+     * only). Nothing is deleted or anonymised: personal data and uploads stay. The account is locked, every session
+     * and token is revoked, and providers disappear from the directory. Only an administrator can reactivate it.
+     *
+     * Needs explicit confirmation and recent authentication: the current password, or, for an account that signed in
+     * with Google and has no password of its own, a session that was started in the last 10 minutes.
+     */
+    public function deactivate(Request $request): JsonResponse
     {
         $user = $request->user();
+        $data = $request->validate([
+            'confirm' => ['required', 'accepted'],
+            'password' => ['nullable', 'string', 'max:255'],
+        ]);
 
-        // Delete avatar
-        if ($user->avatar_path) {
-            Storage::disk('private')->delete($user->avatar_path);
+        $recent = $user->currentAccessToken()?->created_at?->gt(now()->subMinutes(10)) ?? false;
+        $passwordOk = filled($data['password'] ?? null) && Hash::check($data['password'], $user->password);
+        $googleOnly = filled($user->google_id) && blank($data['password'] ?? null);
+
+        if (! $passwordOk && ! ($googleOnly && $recent)) {
+            return response()->json([
+                'message' => $googleOnly ? 'Please sign in again, then deactivate within a few minutes.' : 'The password is not correct.',
+                'code' => $googleOnly ? 'RECENT_LOGIN_REQUIRED' : 'INVALID_PASSWORD',
+                'errors' => ['password' => [$googleOnly ? 'Recent sign-in required.' : 'The password is not correct.']],
+            ], 422);
         }
 
-        // Delete all tokens
         $user->tokens()->delete();
+        $user->forceFill(['status' => 'deactivated'])->save();
 
-        $user->update(['status' => 'suspended']);
-
-        return response()->json([
-            'message' => 'Account deleted',
-        ]);
+        return response()->json(['message' => 'Account deactivated']);
     }
 
     /**
      * Privacy export: JSON attachment of the caller's own data.
-     * Independent of account deletion (which remains a suspend).
+     * Independent of deactivation; available to any active account.
      */
     public function export(Request $request, DataExportService $exports): StreamedResponse
     {

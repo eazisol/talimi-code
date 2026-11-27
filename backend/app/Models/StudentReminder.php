@@ -13,8 +13,8 @@ class StudentReminder extends Model
     public const CHANNELS = [self::CHANNEL_IN_APP];
 
     protected $fillable = [
-        'user_id', 'title', 'remind_at', 'channel',
-        'related_type', 'related_id', 'sent_at',
+        'user_id', 'title', 'description', 'remind_at', 'channel',
+        'related_type', 'related_id', 'sent_at', 'calendar_event_id',
     ];
 
     protected function casts(): array

@@ -104,9 +104,10 @@ function ProfileEditPage() {
       body.set("name", form.name.trim());
       body.set("phone", form.phone.trim());
       body.set("country", form.country.trim());
-      body.set("college_id", form.collegeId);
-      body.set("major_id", form.majorId);
-      body.set("study_year", form.studyYear);
+      // Omit blank optional ids so multipart never sends "" (exists/integer 422).
+      if (form.collegeId) body.set("college_id", form.collegeId);
+      if (form.majorId) body.set("major_id", form.majorId);
+      if (form.studyYear) body.set("study_year", form.studyYear);
       body.set("locale", prefLang);
       body.set("bio", form.bio.trim());
       if (avatar) body.set("avatar", avatar);
@@ -114,7 +115,7 @@ function ProfileEditPage() {
       await auth.refresh();
       setLang(prefLang);
       toast.success(t.profileEdit.updated);
-      navigate({ to: "/profile" });
+      await navigate({ to: "/profile" });
     } catch (cause) {
       toast.error(credentialErrorMessage(cause, t.profileEdit.saveFailed));
     } finally {

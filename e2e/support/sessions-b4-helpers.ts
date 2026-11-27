@@ -72,3 +72,21 @@ export async function firstSlot(request: APIRequestContext, slug: string, skip =
   expect(all.length).toBeGreaterThan(skip);
   return all[skip];
 }
+
+/**
+ * Moves a booked session one hour into the past in the DISPOSABLE database. A session can only be
+ * completed once it has started, and the e2e server cannot travel in time.
+ */
+export function startSessionNow(sessionId: number) {
+  const run = spawnSync(
+    "php",
+    [
+      "artisan",
+      "tinker",
+      `--execute=\\App\\Models\\MentorSession::whereKey(${sessionId})->update(['scheduled_at' => now()->subHour()]); echo 'ok';`,
+    ],
+    { cwd: BACKEND_DIR, encoding: "utf8" },
+  );
+  expect(run.stdout + run.stderr, "tinker: start session").toContain("ok");
+}
+

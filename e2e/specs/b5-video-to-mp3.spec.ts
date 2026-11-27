@@ -248,7 +248,8 @@ test("cancel while the converter is still loading, then convert again", async ({
   await expect(page.getByText(/ready to process/)).toHaveCount(0);
   await expect(page.getByText("cancel-load.mp3")).toHaveCount(0);
 
-  await page.unroute(/cdn\.jsdelivr\.net\/npm\/@ffmpeg\/core/);
+  // the held request may still be pending: don't let its late continue() fail the test
+  await page.unroute(/cdn\.jsdelivr\.net\/npm\/@ffmpeg\/core/, { behavior: "ignoreErrors" });
   await input.setInputFiles({ name: "again.webm", mimeType: "video/webm", buffer: webm });
   await expect(page.getByText("again.mp3")).toBeVisible({ timeout: 90_000 }); // not queued behind the cancelled job
 });

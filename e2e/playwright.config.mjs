@@ -5,7 +5,7 @@ const baseURL = (process.env.E2E_BASE_URL ?? "http://localhost:8380").replace(/\
 
 export default defineConfig({
   testDir: "./specs",
-  outputDir: "./artifacts/test-results",
+  outputDir: process.env.E2E_OUTPUT_DIR ?? "./artifacts/test-results", // a second run sets its own folder so two runs never delete each other's traces
   globalSetup: "./support/global-setup.mjs",
   // Specs share one API (per-user rate limits, one SQLite file); run them one at a time.
   fullyParallel: false,

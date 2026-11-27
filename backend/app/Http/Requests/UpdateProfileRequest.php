@@ -11,6 +11,29 @@ class UpdateProfileRequest extends FormRequest
         return true;
     }
 
+    /**
+     * Empty strings from multipart profile forms must not fail exists/integer rules.
+     * ConvertEmptyStringsToNull covers most cases; this also drops blank optional ids
+     * when the field is present but unused (e.g. first-time edit with no college).
+     */
+    protected function prepareForValidation(): void
+    {
+        $optionalIds = ['college_id', 'major_id', 'study_year'];
+        $merge = [];
+        foreach ($optionalIds as $key) {
+            if (! $this->exists($key)) {
+                continue;
+            }
+            $value = $this->input($key);
+            if ($value === '' || $value === null) {
+                $merge[$key] = null;
+            }
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
+    }
+
     public function rules(): array
     {
         return [

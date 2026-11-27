@@ -6,6 +6,7 @@ use App\Exceptions\GoogleApiException;
 use App\Http\Controllers\Controller;
 use App\Services\FileService;
 use App\Services\GoogleService;
+use App\Models\Lecture;
 use App\Services\LectureIntake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -129,6 +130,38 @@ class GoogleDriveController extends Controller
             ],
         ]);
 
+        // Two simultaneous requests for the same file must not both import it: one lock per (student, file) covers the "already
+        // imported?" check and the creation, so the second request waits, then sees the lecture the first one made.
+        $lock = \Illuminate\Support\Facades\Cache::lock('drive-import:'.$user->id.':'.sha1($validated['file_id']), 300);
+        try {
+            $lock->block((int) config('services.google.drive.import_lock_wait', 20));
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            return response()->json([
+                'message' => 'This Drive file is already being imported. Please wait a moment.',
+                'code' => 'DRIVE_IMPORT_IN_PROGRESS',
+            ], 409);
+        }
+
+        try {
+            return $this->importLocked($user, $validated, $intake);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function importLocked(\App\Models\User $user, array $validated, LectureIntake $intake): JsonResponse
+    {
+        // The same Drive file is imported once: asking again returns the lecture that already exists (no second download,
+        // no second allowance, no second processing job).
+        $already = Lecture::where('user_id', $user->id)->where('drive_file_id', $validated['file_id'])->latest('id')->first();
+        if ($already) {
+            $payload = $intake->createdResponse($already);
+            $payload['message'] = 'This Drive file was already imported.';
+            $payload['code'] = 'DRIVE_ALREADY_IMPORTED';
+
+            return response()->json($payload, 200);
+        }
+
         try {
             $meta = $this->google->getDriveFileMeta($user, $validated['file_id']);
         } catch (GoogleApiException $e) {
@@ -143,6 +176,12 @@ class GoogleDriveController extends Controller
                 'code' => 'DRIVE_FILE_TYPE_NOT_ALLOWED',
                 'mime' => $mime !== '' ? $mime : null,
             ], 422);
+        }
+
+        // PDF and plain text / Markdown become document lectures (same pipeline as the document upload screen).
+        $documentKind = $mime === 'application/pdf' ? 'pdf' : (in_array($mime, ['text/plain', 'text/markdown'], true) ? 'text' : null);
+        if ($documentKind !== null) {
+            return $this->importDocument($user, $validated, $meta, $documentKind, $intake);
         }
 
         $extension = strtolower(pathinfo($meta['name'], PATHINFO_EXTENSION));
@@ -217,6 +256,7 @@ class GoogleDriveController extends Controller
                     ? (bool) $validated['use_course_context']
                     : true,
                 'duration_seconds' => $validated['duration_seconds'] ?? null,
+                'drive_file_id' => $validated['file_id'],
             ]);
         } finally {
             @unlink($destination);
@@ -226,6 +266,7 @@ class GoogleDriveController extends Controller
         $payload['message'] = 'Lecture imported from Google Drive and queued for processing. AI processing runs when the queue worker and provider are configured.';
 
         return response()->json($payload, 201);
+    
     }
 
     public function disconnect(Request $request): JsonResponse
@@ -233,6 +274,91 @@ class GoogleDriveController extends Controller
         $this->google->revoke($request->user());
 
         return response()->json(['message' => 'Google Drive disconnected']);
+    }
+
+    /** Maximum Drive document sizes, the same as the document upload screen (PDF 50 MB, text 2 MB). */
+    private const MAX_PDF_BYTES = 50 * 1024 * 1024;
+
+    private const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
+    /**
+     * Imports a Drive PDF or text/Markdown file as a document lecture. The bytes are checked after the download (a Drive
+     * mime type is only a claim), stored privately under a fixed extension and processed like any uploaded document.
+     */
+    private function importDocument(\App\Models\User $user, array $validated, array $meta, string $kind, LectureIntake $intake): JsonResponse
+    {
+        $max = $kind === 'pdf' ? self::MAX_PDF_BYTES : self::MAX_TEXT_BYTES;
+        $extension = strtolower(pathinfo($meta['name'], PATHINFO_EXTENSION));
+        $allowedExtensions = $kind === 'pdf' ? ['pdf'] : ['txt', 'md', 'markdown'];
+
+        if (! in_array($extension, $allowedExtensions, true)) {
+            return response()->json([
+                'message' => 'That Drive file needs a '.implode(', ', $allowedExtensions).' extension.',
+                'code' => 'DRIVE_FILE_TYPE_NOT_ALLOWED',
+            ], 422);
+        }
+        if ($meta['size'] !== null && $meta['size'] > $max) {
+            return response()->json([
+                'message' => 'That Drive file is larger than the import size limit.',
+                'code' => 'DRIVE_FILE_TOO_LARGE',
+                'max_bytes' => $max,
+                'size' => $meta['size'],
+            ], 422);
+        }
+
+        $intake->assertHasQuota($user);
+
+        $temp = tempnam(sys_get_temp_dir(), 'talimi-drive-');
+        if ($temp === false) {
+            return response()->json(['message' => 'Could not prepare a temporary file for Drive import.', 'code' => 'DRIVE_IMPORT_FAILED'], 500);
+        }
+        $destination = $temp.'.'.$extension;
+        @unlink($temp);
+
+        try {
+            try {
+                $bytes = $this->google->downloadDriveFile($user, $validated['file_id'], $destination);
+            } catch (GoogleApiException $e) {
+                return $this->driveExceptionResponse($e, 'import download');
+            }
+
+            $detected = (string) (new \finfo(FILEINFO_MIME_TYPE))->file($destination);
+            $okType = $kind === 'pdf' ? $detected === 'application/pdf' : str_starts_with($detected, 'text/');
+            if ($bytes > $max || ! $okType) {
+                return response()->json([
+                    'message' => $bytes > $max ? 'That Drive file is larger than the import size limit.' : 'That Drive file is not a '.($kind === 'pdf' ? 'PDF' : 'plain text').' file.',
+                    'code' => $bytes > $max ? 'DRIVE_FILE_TOO_LARGE' : 'DRIVE_FILE_TYPE_NOT_ALLOWED',
+                ], 422);
+            }
+
+            $dir = 'documents/'.$user->id.'/'.date('Y/m');
+            $path = $dir.'/'.\Illuminate\Support\Str::uuid().'.'.($kind === 'pdf' ? 'pdf' : 'txt');
+            $handle = fopen($destination, 'rb');
+            try {
+                \Illuminate\Support\Facades\Storage::disk('private')->writeStream($path, $handle);
+            } finally {
+                if (is_resource($handle)) {
+                    fclose($handle);
+                }
+            }
+
+            $lecture = app(\App\Services\DocumentLectureFactory::class)->create($user, [
+                'course_id' => $validated['course_id'] ?? null,
+                'course_name' => $validated['course_name'] ?? null,
+                'book_id' => $validated['book_id'] ?? null,
+                'title' => $validated['title'] ?? pathinfo($meta['name'], PATHINFO_FILENAME),
+                'language' => $validated['language'] ?? 'auto',
+                'use_course_context' => array_key_exists('use_course_context', $validated) ? (bool) $validated['use_course_context'] : true,
+                'drive_file_id' => $validated['file_id'],
+            ], $path, $kind);
+        } finally {
+            @unlink($destination);
+        }
+
+        $payload = $intake->createdResponse($lecture);
+        $payload['message'] = 'Document imported from Google Drive and queued for summarising.';
+
+        return response()->json($payload, 201);
     }
 
     private function driveExceptionResponse(GoogleApiException $e, string $context): JsonResponse

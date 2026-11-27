@@ -67,12 +67,22 @@ class AdminController extends Controller
                     'openai_configured' => filled(config('services.openai.api_key')),
                     'summary_provider' => (string) config('services.summary_model', 'gemini'),
                     'recordings_bytes' => (int) Lecture::sum('audio_size'),
+                    'database_ok' => true, // this request just read it
+                    // Honest: nothing in the application records scheduler runs, so it is reported as unknown.
+                    'scheduler' => 'unknown',
+                    // Registry-driven provider health (admins with integrations.view only; statuses, no secrets).
+                    'integrations' => app(\App\Integrations\Services\IntegrationAccess::class)->can($request->user(), 'integrations.view')
+                        ? app(\App\Integrations\Services\IntegrationHealthService::class)->overview()
+                        : null,
                 ],
                 'reports' => ForumReport::with('user')->latest()->limit(5)->get()->map(fn ($r) => [
                     'id' => $r->id,
                     'type' => ucfirst($r->target_type ?? 'thread'),
                     'detail' => $r->target_title ?? $r->reason,
                     'when' => optional($r->created_at)->diffForHumans(),
+                    // raw values so the client can translate them (type/status/time are not display text)
+                    'target_type' => $r->target_type ?? 'thread',
+                    'created_at' => optional($r->created_at)?->toIso8601String(),
                     'status' => $r->status ?? 'open',
                 ]),
             ],
@@ -95,7 +105,7 @@ class AdminController extends Controller
                 ->orWhere('phone', 'like', "%{$q}%"));
         }
         if ($status = $request->query('status')) {
-            $query->where('status', $status === 'active' ? 'active' : 'suspended');
+            $query->where('status', in_array($status, ['active', 'deactivated'], true) ? $status : 'suspended');
         }
         if ($from = $request->query('from')) {
             $query->whereDate('created_at', '>=', $from);
@@ -406,7 +416,7 @@ class AdminController extends Controller
             'data' => [
                 ...$this->summaryRow($summary),
                 'content_markdown' => $summary->content_markdown,
-                'content_html' => $summary->content_html,
+                'content_html' => \App\Support\SummaryImageUrls::sign($summary->content_html, (int) $summary->id, 60),
                 'language' => $summary->language,
             ],
         ]);
@@ -521,10 +531,18 @@ class AdminController extends Controller
             ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
 
         $plan ??= $u->currentPlan();
-        $uploadsUsed ??= (int) (UsageCounter::where('user_id', $u->id)
-            ->where('period', now()->format('Y-m'))
-            ->value('uploads_used') ?? 0);
-        $limit = (int) ($plan?->features['uploads_per_month'] ?? 3);
+        $quota = app(\App\Services\UploadQuota::class);
+        $weeklyLimit = $quota->weeklyLimit($u);
+        if ($weeklyLimit !== null) {
+            // Free plan: 3 lectures per week
+            $limit = $weeklyLimit;
+            $uploadsUsed = $quota->weeklyUsed($u);
+        } else {
+            $uploadsUsed ??= (int) (UsageCounter::where('user_id', $u->id)
+                ->where('period', now()->format('Y-m'))
+                ->value('uploads_used') ?? 0);
+            $limit = (int) ($plan?->features['uploads_per_month'] ?? 3);
+        }
 
         return [
             'id' => $u->id,

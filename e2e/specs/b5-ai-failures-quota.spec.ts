@@ -116,7 +116,14 @@ test.describe("Quota and limiter messages", () => {
       await page.setViewportSize(VIEWPORTS.desktop);
       await gotoApp(page, "/record");
 
-      await expect(page.getByText(dict[lang].record.limitReached).first()).toBeVisible();
+      // Free plan = weekly allowance (client decision 2026-11-27): the page says all 3 lectures of the week are used and
+      // when the allowance renews, in the account's language.
+      const used = {
+        en: /You have used all 3 lectures this week/,
+        ar: /لقد استخدمت جميع محاضراتك الـ 3 هذا الأسبوع/,
+        he: /ניצלתם את כל 3 ההרצאות השבוע/,
+      }[lang];
+      await expect(page.getByText(used).first()).toBeVisible();
       await shot(page, `b5-ai-quota-${lang}`);
 
       const res = await page.request.post(`${API_URL}/lectures`, {
@@ -152,12 +159,17 @@ test.describe("Quota and limiter messages", () => {
       await gotoApp(page, `/summaries/${summary_id}`);
 
       const t = dict[lang].summaryEditor;
-      await page.getByRole("button", { name: t.askAi, exact: true }).first().click();
-      const dialog = page.getByRole("dialog");
-      await dialog
-        .getByRole("textbox")
-        .fill(lang === "en" ? "Explain" : lang === "ar" ? "اشرح" : "הסבר");
-      await dialog.getByRole("button", { name: t.ask, exact: true }).click();
+      void t;
+      // Ask AI is a persistent side panel (CM-B3-01): open it, send with Enter
+      await page
+        .getByRole("button", { name: dict[lang].aiPanel.openPanel, exact: true })
+        .first()
+        .click();
+      const dialog = page.getByTestId("ask-ai-panel");
+      await expect(dialog).toBeVisible();
+      const input = dialog.getByRole("textbox").last();
+      await input.fill(lang === "en" ? "Explain" : lang === "ar" ? "اشرح" : "הסבר");
+      await input.press("Enter");
       const alert = dialog.getByRole("alert");
       await expect(alert).toBeVisible();
       await expect(alert).not.toContainText(/Too Many|throttle|429/i);

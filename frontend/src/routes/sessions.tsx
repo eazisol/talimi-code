@@ -115,7 +115,7 @@ export function MySessions() {
       {!loading && !error && (
         <div className="space-y-3">
           {rows.map((s, i) => {
-            const when = formatSession(s.scheduled_at);
+            const when = formatSession(s.scheduled_at, s.timezone);
             return (
               <Card
                 key={s.id}
@@ -146,7 +146,10 @@ export function MySessions() {
                 </div>
                 <div className="text-sm">
                   <p className="font-medium">{when.date}</p>
-                  <p className="text-muted-foreground">{when.time}</p>
+                  <p className="text-muted-foreground">
+                    {when.time}
+                    {when.tz ? <span className="ms-1 text-xs">({when.tz})</span> : null}
+                  </p>
                 </div>
                 <p className="w-16 text-end font-semibold">${s.price}</p>
                 <Badge className={statusClass[s.status]}>{t.sessions.status[s.status]}</Badge>

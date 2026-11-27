@@ -16,6 +16,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { AskAiPanel, buildGraphHtml, type GraphProposal } from "@/components/app/AskAiPanel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +52,13 @@ import {
   AlignRight,
   PilcrowLeft,
   PilcrowRight,
-  Wand2,
+  Eraser,
+  Undo2,
+  Redo2,
+  Table,
+  ImagePlus,
+  FunctionSquare,
+  ChevronDown,
 } from "lucide-react";
 
 import {
@@ -61,6 +68,14 @@ import {
   type FolderDto,
   type QuizDto,
 } from "@/lib/student-api";
+
+// CM-B4: Highlight colour palette — matches the PDF blade CSS.
+const HIGHLIGHT_COLORS: { label: string; value: string; className: string }[] = [
+  { label: "Yellow", value: "#fef08a", className: "bg-yellow-200" },
+  { label: "Green", value: "#bbf7d0", className: "bg-green-200" },
+  { label: "Blue", value: "#bfdbfe", className: "bg-blue-200" },
+  { label: "Pink", value: "#fbcfe8", className: "bg-pink-200" },
+];
 import { toList } from "@/lib/api";
 import { apiDownload, ApiError } from "@/lib/api";
 import { isTalimiMobileApp } from "@/lib/mobile-app";
@@ -108,6 +123,32 @@ function applyLanguageDirection(root: HTMLElement, fallback: "ltr" | "rtl") {
     block.style.direction = dir;
     if (!block.style.textAlign) block.style.textAlign = dir === "rtl" ? "right" : "left";
   });
+}
+
+/**
+ * The summary body is the whole point of this page, so a throttled (429), briefly
+ * unavailable (502/503) or dropped request is retried a few times, honouring Retry-After,
+ * instead of leaving the student with an empty page on a hard reload.
+ */
+async function loadWithRetry<T>(load: () => Promise<T>, tries = 4): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      const transient =
+        !(error instanceof ApiError) ||
+        error.status === 429 ||
+        error.status === 502 ||
+        error.status === 503 ||
+        error.status === 504;
+      if (!transient || attempt >= tries - 1) throw error;
+      const wait =
+        error instanceof ApiError && error.retryAfter
+          ? Math.min(error.retryAfter * 1000 + 250, 20_000)
+          : 1_200 * (attempt + 1);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 function escapeHtml(value: string) {
@@ -176,6 +217,8 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
       if (node.nodeType !== Node.TEXT_NODE) return;
       const value = node.textContent ?? "";
       if (!value.includes("**") && !value.includes("*")) return;
+      // Never touch code, formulas ($...$ keeps its * and _) or anything inside them.
+      if (value.includes("$") || block.closest("pre, code, .katex, math, [data-math]")) return;
       const span = document.createElement("span");
       span.innerHTML = value
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -263,6 +306,7 @@ function SummaryDetail() {
 
   // Highlight → actions
   const [selection, setSelection] = useState<{ text: string } | null>(null);
+  // Legacy dialog state kept for the sidebar "Ask again" buttons; redirected to panel.
   const [askOpen, setAskOpen] = useState(false);
   const [askText, setAskText] = useState("");
   const [askQuestion, setAskQuestion] = useState("");
@@ -271,6 +315,9 @@ function SummaryDetail() {
   const [asking, setAsking] = useState(false);
   const [aiHistory, setAiHistory] = useState<AiHistoryEntryDto[] | null>(null);
   const [aiHistoryError, setAiHistoryError] = useState("");
+  // Persistent AI chat panel (CM-B3).
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelPreselected, setPanelPreselected] = useState<string | undefined>(undefined);
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveText, setMoveText] = useState("");
   const [folders, setFolders] = useState<FolderDto[]>([]);
@@ -294,6 +341,15 @@ function SummaryDetail() {
   const quizIdRef = useRef<string | number | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const appliedHtmlRef = useRef<string | null>(null);
+  // Undo/redo history: snapshots of the formatted HTML. The browser's own undo stack does not see
+  // edits made by direct DOM changes (highlight, bold, alignment ...), so the editor keeps its own.
+  const historyRef = useRef<{ stack: string[]; index: number }>({ stack: [], index: -1 });
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  // CM-B4: colour-highlight picker state
+  const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
+  // CM-B4: image uploading indicator
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     setNativeMobileApp(isTalimiMobileApp());
@@ -330,8 +386,13 @@ function SummaryDetail() {
   useEffect(() => () => setChromeHidden(false), []);
 
   useEffect(() => {
-    studentApi
-      .summary(id)
+    if (!/^\d+$/.test(String(id))) {
+      // Not a real summary id: show the normal "could not load" state instead of calling the API.
+      setLoadError("load-error");
+      setLoading(false);
+      return;
+    }
+    loadWithRetry(() => studentApi.summary(id))
       .then((summary) => {
         setTitle(summary.title);
         setRenameDraft(summary.title);
@@ -481,6 +542,7 @@ function SummaryDetail() {
   }
 
   function discardFormatting() {
+    historyRef.current = { stack: [], index: -1 };
     setHtml(initialHtml);
     if (contentRef.current) {
       contentRef.current.innerHTML = initialHtml;
@@ -493,6 +555,7 @@ function SummaryDetail() {
     const el = contentRef.current;
     if (!el || editing) return;
     const nextHtml = beautifyHtml(el.innerHTML, contentDir);
+    commitHistory(nextHtml);
     el.innerHTML = nextHtml;
     appliedHtmlRef.current = nextHtml;
     setHtml(nextHtml);
@@ -568,8 +631,39 @@ function SummaryDetail() {
     return selectionRangeRef.current?.cloneRange() ?? null;
   }
 
+  /** Records the state after an edit so Undo/Redo can return to it (the pre-edit state is the baseline). */
+  function commitHistory(nextHtml: string) {
+    const h = historyRef.current;
+    if (h.stack.length === 0) {
+      h.stack.push(appliedHtmlRef.current ?? initialHtml ?? "");
+      h.index = 0;
+    }
+    if (h.stack[h.index] === nextHtml) return;
+    h.stack = h.stack.slice(0, h.index + 1);
+    h.stack.push(nextHtml);
+    if (h.stack.length > 100) h.stack.shift();
+    h.index = h.stack.length - 1;
+  }
+
+  function restoreHistory(index: number) {
+    const el = contentRef.current;
+    const h = historyRef.current;
+    if (!el || index < 0 || index >= h.stack.length) return;
+    h.index = index;
+    const snapshot = h.stack[index];
+    el.innerHTML = snapshot;
+    applyLanguageDirection(el, contentDir);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    setDirty(el.innerHTML !== initialHtml);
+    setSelection(null);
+    selectionRangeRef.current = null;
+    window.getSelection()?.removeAllRanges();
+  }
+
   function finishFormatting() {
     const nextHtml = contentRef.current?.innerHTML ?? html;
+    commitHistory(nextHtml);
     setHtml(nextHtml);
     setDirty(true);
     setSelection(null);
@@ -590,7 +684,7 @@ function SummaryDetail() {
     finishFormatting();
   }
 
-  function highlight() {
+  function highlight(color?: string) {
     const range = activeRange();
     if (!range || range.collapsed) return;
     const existing = (
@@ -598,19 +692,121 @@ function SummaryDetail() {
         ? range.commonAncestorContainer
         : range.commonAncestorContainer.parentElement) as HTMLElement | null
     )?.closest("mark");
-    if (existing) {
+
+    // If the range is already highlighted and no specific new colour requested, remove it.
+    if (existing && !color) {
       const text = document.createTextNode(existing.textContent ?? "");
       existing.replaceWith(text);
     } else {
-      const mark = document.createElement("mark");
-      try {
-        range.surroundContents(mark);
-      } catch {
-        mark.appendChild(range.extractContents());
-        range.insertNode(mark);
+      if (existing) {
+        // Re-colour an existing mark in-place.
+        existing.style.backgroundColor = color ?? "#fef08a";
+      } else {
+        const mark = document.createElement("mark");
+        mark.style.backgroundColor = color ?? "#fef08a";
+        try {
+          range.surroundContents(mark);
+        } catch {
+          mark.appendChild(range.extractContents());
+          range.insertNode(mark);
+        }
       }
     }
+    setHighlightPickerOpen(false);
     finishFormatting();
+  }
+
+  // CM-B4: Undo / redo via the browser's built-in command stack.
+  function undo() {
+    const h = historyRef.current;
+    if (h.index > 0) restoreHistory(h.index - 1);
+  }
+
+  function redo() {
+    const h = historyRef.current;
+    if (h.index < h.stack.length - 1) restoreHistory(h.index + 1);
+  }
+
+  /**
+   * Puts the caret at the end of the selected text (or where the selection was) so an inserted table,
+   * formula or image goes after it instead of replacing it.
+   */
+  function placeCaretAfterSelection() {
+    const el = contentRef.current;
+    if (!el) return;
+    el.focus();
+    const range = selectionRangeRef.current;
+    const sel = window.getSelection();
+    if (range && sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+      sel.collapseToEnd();
+    }
+  }
+
+  // CM-B4: Insert a 2-column, 3-row table at the caret.
+  function insertTable() {
+    const el = contentRef.current;
+    if (!el) return;
+    placeCaretAfterSelection();
+    const tableHtml =
+      `<table style="width:100%;border-collapse:collapse;margin:8px 0">` +
+      `<tr>` +
+      `<th style="border:1px solid #ccc;padding:6px;background:#f5f5f5">Header 1</th>` +
+      `<th style="border:1px solid #ccc;padding:6px;background:#f5f5f5">Header 2</th>` +
+      `</tr>` +
+      `<tr>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `</tr>` +
+      `<tr>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `</tr>` +
+      `</table><p></p>`;
+    document.execCommand("insertHTML", false, tableHtml);
+    finishFormatting();
+    setSelection(null);
+  }
+
+  // CM-B4: Insert a LaTeX math placeholder the student can edit.
+  function insertMath() {
+    const el = contentRef.current;
+    if (!el) return;
+    placeCaretAfterSelection();
+    // Insert a $formula$ span so simplifyInlineMath will render it on reload.
+    document.execCommand("insertHTML", false, `<span>$formula$</span>`);
+    finishFormatting();
+    setSelection(null);
+  }
+
+  // CM-B4: Image insertion — trigger a hidden file input, then upload.
+  function triggerImageInsert() {
+    imageInputRef.current?.click();
+  }
+
+  async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Reset input so the same file can be re-selected if needed.
+    event.target.value = "";
+
+    setUploadingImage(true);
+    try {
+      const result = await studentApi.uploadSummaryImage(id, file);
+      const el = contentRef.current;
+      if (!el) return;
+      placeCaretAfterSelection();
+      const imgHtml = `<img src="${result.url}" alt="${file.name.replace(/"/g, "")}" style="max-width:100%;height:auto" />`;
+      document.execCommand("insertHTML", false, imgHtml);
+      finishFormatting();
+      setSelection(null);
+    } catch {
+      toast.error(t.summaryEditor.imageUploadFailed ?? "Image upload failed");
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   function selectionBlocks(): HTMLElement[] {
@@ -698,12 +894,69 @@ function SummaryDetail() {
   }
 
   function openAsk() {
-    setAskText(selection?.text ?? "");
+    // Open the persistent panel instead of the old modal dialog.
+    // If text is selected, pre-fill it and default to rewrite mode.
+    const selectedText = selection?.text;
+    setPanelPreselected(selectedText ?? undefined);
+    setPanelOpen(true);
+    setSelection(null);
+    // Keep old dialog state in sync for sidebar "Ask again" buttons.
+    setAskText(selectedText ?? "");
     setAskQuestion("");
     setAskAnswer("");
     setAskError("");
-    setAskOpen(true);
-    setSelection(null);
+  }
+
+  /** Apply a rewrite proposal from the AI panel into the content editable. */
+  function applyRewrite(original: string, proposedText: string) {
+    const el = contentRef.current;
+    if (!el) return;
+    // The proposal is model output (and can be steered by the document text): it is only ever text.
+    const proposed = proposedText
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br>");
+    // Try to do a text-level replacement in the HTML.
+    const currentHtml = el.innerHTML;
+    const escaped = original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Replace the first occurrence that matches the original text content.
+    // We use a simple text search rather than DOM walking for reliability.
+    const idx = el.innerText.indexOf(original);
+    if (idx !== -1) {
+      // Find and replace inside innerHTML by matching escaped text.
+      const replaced = currentHtml.replace(escaped, () => proposed);
+      if (replaced !== currentHtml) {
+        el.innerHTML = replaced;
+        applyLanguageDirection(el, contentDir);
+        commitHistory(el.innerHTML);
+        appliedHtmlRef.current = el.innerHTML;
+        setHtml(el.innerHTML);
+        setDirty(true);
+        return;
+      }
+    }
+    // Fallback: append the proposed text as a new paragraph if exact match fails.
+    el.innerHTML = currentHtml + `<p>${proposed}</p>`;
+    applyLanguageDirection(el, contentDir);
+    commitHistory(el.innerHTML);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    setDirty(true);
+  }
+
+  /** Insert a graph (as inline SVG / HTML) into the editor. */
+  function applyGraph(proposal: GraphProposal) {
+    const el = contentRef.current;
+    if (!el) return;
+    const graphHtml = buildGraphHtml(proposal);
+    el.innerHTML = el.innerHTML + graphHtml;
+    applyLanguageDirection(el, contentDir);
+    commitHistory(el.innerHTML);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    setDirty(true);
+    toast.success(t.aiPanel?.graphInserted ?? "Graph inserted.");
   }
 
   // Loaded with the page, then kept in step locally as questions are asked or removed.
@@ -716,6 +969,11 @@ function SummaryDetail() {
 
   async function loadAiHistory() {
     setAiHistoryError("");
+    // A malformed id (for example a sample card id) never reaches the API.
+    if (!/^\d+$/.test(String(id))) {
+      setAiHistory([]);
+      return;
+    }
     try {
       setAiHistory(await studentApi.aiHistory(id));
     } catch (cause) {
@@ -751,7 +1009,7 @@ function SummaryDetail() {
         summary_id: id,
         ...(selection ? { selection } : {}),
       });
-      setAskAnswer(result.answer);
+      setAskAnswer(result.answer ?? "");
       // The server kept it; mirror that at the top of the list without a refetch.
       if (result.history_id) {
         setAiHistory((current) => [
@@ -759,7 +1017,10 @@ function SummaryDetail() {
             id: result.history_id as number,
             question,
             selection: selection ?? null,
-            answer: result.answer,
+            answer: result.answer ?? "",
+            action: "ask" as const,
+            proposal: null,
+            thread_id: null,
             created_at: new Date().toISOString(),
           },
           ...(current ?? []),
@@ -822,7 +1083,7 @@ function SummaryDetail() {
   return (
     <AppShell
       title={t.summaryEditor.title}
-      activeLabel="Summaries"
+      activeLabel="Study"
       action={
         <div className="flex items-center gap-2">
           <Button
@@ -949,11 +1210,8 @@ function SummaryDetail() {
               variant="soft"
               size="sm"
               onClick={() => {
-                setAskText("");
-                setAskQuestion("");
-                setAskAnswer("");
-                setAskError("");
-                setAskOpen(true);
+                setPanelPreselected(undefined);
+                setPanelOpen(true);
               }}
             >
               <Sparkles className="h-4 w-4" /> {t.summaryEditor.askAi}
@@ -1052,13 +1310,43 @@ function SummaryDetail() {
                             {t.summaryEditor.discard}
                           </Button>
                         )}
+                        {/* Undo / Redo stay reachable without a text selection */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title={t.summaryEditorB8.undo}
+                          aria-label={t.summaryEditorB8.undo}
+                          data-testid="summary-undo"
+                          disabled={saving || historyRef.current.index <= 0}
+                          onClick={undo}
+                        >
+                          <Undo2 className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title={t.summaryEditorB8.redo}
+                          aria-label={t.summaryEditorB8.redo}
+                          data-testid="summary-redo"
+                          disabled={
+                            saving ||
+                            historyRef.current.index >= historyRef.current.stack.length - 1
+                          }
+                          onClick={redo}
+                        >
+                          <Redo2 className="h-4 w-4" />
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={saving || editing}
                           onClick={beautifyContent}
+                          title={t.summaryEditor.beautifyHint}
+                          data-testid="summary-beautify"
                         >
-                          <Wand2 className="h-4 w-4" /> {t.summaryEditor.beautify}
+                          <Eraser className="h-4 w-4" /> {t.summaryEditor.beautify}
                         </Button>
                         <Button
                           variant={dirty ? "brand" : "outline"}
@@ -1125,6 +1413,31 @@ function SummaryDetail() {
                           onMouseDown={(e) => e.preventDefault()}
                         >
                           <div className="mx-auto flex w-max min-w-max items-center gap-2 sm:gap-3">
+                            {/* Undo / Redo — CM-B4 */}
+                            <div className="flex items-center gap-0.5">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditorB8.undo}
+                                aria-label={t.summaryEditorB8.undo}
+                                onClick={undo}
+                              >
+                                <Undo2 className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditorB8.redo}
+                                aria-label={t.summaryEditorB8.redo}
+                                onClick={redo}
+                              >
+                                <Redo2 className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            {/* Bold / Italic / Underline */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1153,17 +1466,50 @@ function SummaryDetail() {
                               >
                                 <Underline className="h-5 w-5" />
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-10 w-10"
-                                title={t.summaryEditor.highlight}
-                                onClick={highlight}
-                              >
-                                <Highlighter className="h-5 w-5" />
-                              </Button>
+                              {/* CM-B4: Multi-colour highlight picker */}
+                              <div className="relative">
+                                <div className="flex items-center">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-8 rounded-r-none"
+                                    title={t.summaryEditor.highlight}
+                                    onClick={() => highlight()}
+                                  >
+                                    <Highlighter className="h-5 w-5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-6 rounded-l-none px-0"
+                                    title="Highlight colour"
+                                    onClick={() => setHighlightPickerOpen((o) => !o)}
+                                  >
+                                    <ChevronDown className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                                {highlightPickerOpen && (
+                                  <div className="absolute bottom-full mb-1 start-0 flex gap-1 rounded-lg border border-border bg-background p-1.5 shadow-lg">
+                                    {HIGHLIGHT_COLORS.map((c) => (
+                                      <button
+                                        key={c.value}
+                                        className={cn(
+                                          "h-6 w-6 rounded-full border border-border",
+                                          c.className,
+                                        )}
+                                        title={c.label}
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          highlight(c.value);
+                                        }}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* Alignment */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1194,6 +1540,7 @@ function SummaryDetail() {
                               </Button>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* Direction */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1215,12 +1562,49 @@ function SummaryDetail() {
                               </Button>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* CM-B4: Insert table / image / math */}
+                            <div className="flex items-center gap-0.5 sm:gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title="Insert table"
+                                onClick={insertTable}
+                              >
+                                <Table className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={uploadingImage ? "Uploading…" : "Insert image"}
+                                disabled={uploadingImage}
+                                onClick={triggerImageInsert}
+                              >
+                                <ImagePlus className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title="Insert math formula ($…$)"
+                                onClick={insertMath}
+                              >
+                                <FunctionSquare className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            {/* Ask AI / Move / Done */}
                             <div className="flex items-center gap-1">
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-10 gap-1.5"
-                                onClick={openAsk}
+                                onClick={() => {
+                                  setPanelPreselected(selection?.text ?? undefined);
+                                  setPanelOpen(true);
+                                  setSelection(null);
+                                }}
                               >
                                 <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
                               </Button>
@@ -1245,6 +1629,14 @@ function SummaryDetail() {
                           </div>
                         </div>
                       )}
+                      {/* CM-B4: Hidden file input for image upload */}
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        className="hidden"
+                        onChange={handleImageFileSelected}
+                      />
                     </>
                   )}
                 </Card>
@@ -1275,6 +1667,33 @@ function SummaryDetail() {
 
           {/* Sidebar */}
           <div className="space-y-6">
+            {/* AI Chat Panel toggle card */}
+            <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
+              <Bot className="h-6 w-6 text-primary" />
+              <h3 className="mt-2 font-bold">{t.aiPanel?.title ?? t.summaryEditor.askAi}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t.aiPanel?.emptyState ?? "Ask anything about this summary."}
+              </p>
+              <Button
+                variant={panelOpen ? "outline" : "brand"}
+                size="sm"
+                className="mt-4 w-full"
+                onClick={() => {
+                  if (panelOpen) {
+                    setPanelOpen(false);
+                  } else {
+                    setPanelPreselected(undefined);
+                    setPanelOpen(true);
+                  }
+                }}
+              >
+                <Sparkles className="h-4 w-4" />
+                {panelOpen
+                  ? (t.aiPanel?.closePanel ?? "Close AI Chat")
+                  : (t.aiPanel?.openPanel ?? "Open AI Chat")}
+              </Button>
+            </Card>
+
             <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
               <Sparkles className="h-6 w-6 text-primary" />
               <h3 className="mt-2 font-bold">{t.summaryEditor.quizCardTitle}</h3>
@@ -1375,7 +1794,17 @@ function SummaryDetail() {
         </div>
       </div>
 
-      {/* Ask AI dialog */}
+      {/* Persistent AI chat panel (CM-B3) */}
+      <AskAiPanel
+        summaryId={id}
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        onApplyRewrite={applyRewrite}
+        onApplyGraph={applyGraph}
+        preselectedText={panelPreselected}
+      />
+
+      {/* Ask AI dialog — kept for backward compat (sidebar "Ask again" links redirect to panel) */}
       <Dialog open={askOpen} onOpenChange={setAskOpen}>
         <DialogContent>
           <DialogHeader>

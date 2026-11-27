@@ -13,12 +13,20 @@ import { mergeAiKnown } from "@/lib/i18n/ai-b4";
 import { communityB4Sections } from "@/lib/i18n/community-b4";
 import { calendarB4Sections } from "@/lib/i18n/calendar-b4";
 import { mergeAccountB5Known } from "@/lib/i18n/account-b5";
+import { mergeServerMessages } from "@/lib/i18n/server-messages";
 import { lectureErrorsB5Sections } from "@/lib/i18n/lecture-errors-b5";
 import { googleB5Sections } from "@/lib/i18n/google-b5";
 import { studyB5Sections } from "@/lib/i18n/study-b5";
 import { adminB5Sections } from "@/lib/i18n/admin-b5";
 import { mentorB5Sections } from "@/lib/i18n/mentor-b5";
 import { assistantG5Sections } from "@/lib/i18n/assistant-g5";
+import { profileSubscriptionB6Sections } from "@/lib/i18n/profile-subscription-b6";
+import { multilingualB8Sections } from "@/lib/i18n/multilingual-b8";
+import { documentSummarySections } from "@/lib/i18n/document-summary";
+import { integrationsSections } from "@/lib/i18n/integrations";
+import { whatsappModuleSections } from "@/lib/i18n/whatsapp-module";
+import { uploadQuotaSections } from "@/lib/i18n/upload-quota";
+import { chatOffersSections } from "@/lib/i18n/chat-offers";
 
 /**
  * Translations for the signed-in app shell and the three dashboards.
@@ -61,6 +69,8 @@ const base = {
     Majors: "Majors",
     Blog: "Blog",
     "Assistant bot": "Assistant bot",
+    Integrations: "Integrations",
+    WhatsApp: "WhatsApp",
     Home: "Home",
     Record: "Record",
     Study: "Study",
@@ -80,6 +90,7 @@ const base = {
     noAccessTitle: "You don't have access to this area",
     noAccessAdmins: "This section is limited to platform administrators.",
     noAccessMentors: "This section is limited to mentors.",
+    noAccessRole: "This page is not available for your account type.",
     backToDashboard: "Back to my dashboard",
     studentSub: "Student",
     mentorSub: "Service provider",
@@ -91,6 +102,8 @@ const base = {
       "Logging out now cancels the transfer and you will need to upload the recording again. Stay signed in until it finishes, or log out anyway.",
     staySignedIn: "Stay signed in",
     logOutAnyway: "Log out anyway",
+    collapseSidebar: "Collapse sidebar",
+    expandSidebar: "Expand sidebar",
     searchPlaceholder: "Search summaries, courses, books…",
     searchNoMatch: "Nothing matches “{query}”.",
     searching: "Searching…",
@@ -284,7 +297,7 @@ const baseAr: BaseDict = {
     "My Books": "كتبي",
     Courses: "المساقات",
     "Study Tools": "أدوات الدراسة",
-    Planner: "Planner",
+    Planner: "مخطط الدراسة",
     Community: "المجتمع",
     Providers: "مزوّدو الخدمة",
     "My sessions": "جلساتي",
@@ -310,6 +323,8 @@ const baseAr: BaseDict = {
     Majors: "التخصصات",
     Blog: "المدونة",
     "Assistant bot": "المساعد الآلي",
+    Integrations: "التكاملات",
+    WhatsApp: "واتساب",
     Home: "الرئيسية",
     Record: "تسجيل",
     Study: "دراسة",
@@ -329,6 +344,7 @@ const baseAr: BaseDict = {
     noAccessTitle: "ليس لديك صلاحية الوصول إلى هذه المنطقة",
     noAccessAdmins: "هذا القسم مخصص لمشرفي المنصة فقط.",
     noAccessMentors: "هذا القسم مخصص لمزوّدي الخدمة فقط.",
+    noAccessRole: "هذه الصفحة غير متاحة لنوع حسابك.",
     backToDashboard: "العودة إلى لوحة التحكم",
     studentSub: "طالب",
     mentorSub: "مزوّد خدمة",
@@ -340,6 +356,8 @@ const baseAr: BaseDict = {
       "تسجيل الخروج الآن يلغي النقل وستحتاج إلى رفع التسجيل مرة أخرى. ابقَ مسجّل الدخول حتى ينتهي، أو سجّل الخروج على أي حال.",
     staySignedIn: "البقاء مسجّل الدخول",
     logOutAnyway: "تسجيل الخروج على أي حال",
+    collapseSidebar: "طيّ الشريط الجانبي",
+    expandSidebar: "توسيع الشريط الجانبي",
     searchPlaceholder: "ابحث في الملخصات والمقررات والكتب…",
     searchNoMatch: "لا نتائج تطابق “{query}”.",
     searching: "جارٍ البحث…",
@@ -530,7 +548,7 @@ const baseHe: BaseDict = {
     "My Books": "הספרים שלי",
     Courses: "קורסים",
     "Study Tools": "כלי למידה",
-    Planner: "Planner",
+    Planner: "מתכנן לימודים",
     Community: "קהילה",
     Providers: "נותני שירות",
     "My sessions": "המפגשים שלי",
@@ -556,6 +574,8 @@ const baseHe: BaseDict = {
     Majors: "תחומי לימוד",
     Blog: "בלוג",
     "Assistant bot": "בוט עוזר",
+    Integrations: "אינטגרציות",
+    WhatsApp: "וואטסאפ",
     Home: "בית",
     Record: "הקלטה",
     Study: "למידה",
@@ -575,6 +595,7 @@ const baseHe: BaseDict = {
     noAccessTitle: "אין לך גישה לאזור זה",
     noAccessAdmins: "אזור זה מיועד למנהלי הפלטפורמה בלבד.",
     noAccessMentors: "אזור זה מיועד לנותני שירות בלבד.",
+    noAccessRole: "דף זה אינו זמין לסוג החשבון שלך.",
     backToDashboard: "חזרה ללוח הבקרה שלי",
     studentSub: "סטודנט",
     mentorSub: "נותן שירות",
@@ -586,6 +607,8 @@ const baseHe: BaseDict = {
       "התנתקות עכשיו תבטל את ההעברה ותצטרך להעלות את ההקלטה שוב. הישאר מחובר עד לסיום, או התנתק בכל זאת.",
     staySignedIn: "להישאר מחובר",
     logOutAnyway: "להתנתק בכל זאת",
+    collapseSidebar: "כווץ סרגל צד",
+    expandSidebar: "הרחב סרגל צד",
     searchPlaceholder: "חפש סיכומים, קורסים, ספרים…",
     searchNoMatch: "אין תוצאות עבור “{query}”.",
     searching: "מחפש…",
@@ -785,6 +808,13 @@ const en = {
   ...communityB4Sections.en,
   ...calendarB4Sections.en,
   ...assistantG5Sections.en,
+  ...multilingualB8Sections.en,
+  ...documentSummarySections.en,
+  ...integrationsSections.en,
+  ...whatsappModuleSections.en,
+  ...uploadQuotaSections.en,
+  ...chatOffersSections.en,
+  ...profileSubscriptionB6Sections.en,
 };
 
 export type AppDict = typeof en;
@@ -807,6 +837,13 @@ const ar: AppDict = {
   ...communityB4Sections.ar,
   ...calendarB4Sections.ar,
   ...assistantG5Sections.ar,
+  ...multilingualB8Sections.ar,
+  ...documentSummarySections.ar,
+  ...integrationsSections.ar,
+  ...whatsappModuleSections.ar,
+  ...uploadQuotaSections.ar,
+  ...chatOffersSections.ar,
+  ...profileSubscriptionB6Sections.ar,
 };
 
 const he: AppDict = {
@@ -827,11 +864,19 @@ const he: AppDict = {
   ...communityB4Sections.he,
   ...calendarB4Sections.he,
   ...assistantG5Sections.he,
+  ...multilingualB8Sections.he,
+  ...documentSummarySections.he,
+  ...integrationsSections.he,
+  ...whatsappModuleSections.he,
+  ...uploadQuotaSections.he,
+  ...chatOffersSections.he,
+  ...profileSubscriptionB6Sections.he,
 };
 
 const dictionaries: Record<Lang, AppDict> = { en, ar, he };
 mergeAiKnown(dictionaries);
 mergeAccountB5Known(dictionaries);
+mergeServerMessages(dictionaries);
 
 /** The merged app dictionaries, exposed so the i18n parity spec can inspect them. */
 export const appDictionaries = dictionaries;
@@ -913,6 +958,13 @@ export function tx(text: string | null | undefined, lang: Lang = currentLang()):
 
   const download = /^Too many requests\. Try again in (\d+) seconds\.$/.exec(text);
   if (download) return fill(dict.patterns.downloadRateLimited, { seconds: download[1] });
+
+  // Free plan weekly allowance used up (the API sends English with the renewal date as YYYY-MM-DD).
+  const weekly =
+    /^You have used your (\d+) lectures for this week\. Your allowance renews on (\d{4}-\d{2}-\d{2})\.$/.exec(
+      text,
+    );
+  if (weekly) return fill(dict.uploadQuota.exhausted, { limit: weekly[1], date: weekly[2] });
 
   const en = dictionaries.en.patterns;
   if (text.startsWith(en.failedPrefix)) {

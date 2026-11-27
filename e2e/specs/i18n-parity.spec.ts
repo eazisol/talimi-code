@@ -138,6 +138,11 @@ const SAME_AS_ENGLISH_ALLOWED = new Set<string>([
   "loginPage.emailPlaceholder",
   "signupPage.emailPlaceholder",
   "forgotPasswordPage.emailPlaceholder",
+  // Product names of third-party services / protocols (Admin > Integrations provider tabs).
+  "integrationsAdmin.providers.gemini.name",
+  "integrationsAdmin.providers.openai.name",
+  "integrationsAdmin.providers.smtp.name",
+  "integrationsAdmin.providers.reverb.name",
   // Product name of a third-party service.
   "googleCalendar.title",
 ]);

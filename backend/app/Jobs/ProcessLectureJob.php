@@ -79,11 +79,21 @@ class ProcessLectureJob implements ShouldQueue
             $summary = $this->lecture->summary;
             $transcript = is_string($summary?->transcript) ? $summary->transcript : null;
 
+            // CM-B5: Determine whether this is an audio or document-based lecture.
+            $sourceType = (string) ($this->lecture->source_type ?? 'audio');
+            $isDocumentSource = in_array($sourceType, ['pdf', 'text', 'manual'], true);
+
             // Fresh run: transcribe + summarize. Resume path keeps an existing summary
             // (e.g. Failed after flashcards) and only finishes the remaining steps.
             if (! $summary) {
-                $this->lecture->reportProgress('transcribing');
-                $transcript = $ai->transcribe($this->lecture->loadMissing('course'));
+                if ($isDocumentSource) {
+                    // CM-B5: Document path — skip audio transcription; extract text from the document.
+                    $this->lecture->reportProgress('transcribing'); // reuse stage label for compatibility
+                    $transcript = $ai->extractFromDocument($this->lecture->loadMissing('course'));
+                } else {
+                    $this->lecture->reportProgress('transcribing');
+                    $transcript = $ai->transcribe($this->lecture->loadMissing('course'));
+                }
 
                 if (empty($transcript)) {
                     throw new \Exception(SafeFailureReason::EMPTY_TRANSCRIPT);
@@ -110,6 +120,7 @@ class ProcessLectureJob implements ShouldQueue
                 ]);
 
                 // A summarized lecture counts as study time for the streak and weekly goal.
+                // Document-based sources have no audio duration; use the minimum credit.
                 $activity->record(
                     $this->lecture->user_id,
                     max(StudyActivityService::MIN_LECTURE_SECONDS, (int) $this->lecture->duration_seconds),

@@ -364,6 +364,142 @@ class OpenAiService implements AiSummaryProvider
         return $answer;
     }
 
+    /** {@inheritdoc} */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string
+    {
+        // Build messages from prior turns, then append new question.
+        $messages = [];
+        $passage = blank($selection) ? '' : "\n\nThe student highlighted this passage:\n\"{$selection}\"";
+        $contextPrefix = "Study material:\n{$content}{$passage}\n\n";
+
+        foreach ($priorTurns as $i => $turn) {
+            $openAiRole = $turn['role'] === 'assistant' ? 'assistant' : 'user';
+            $text = $i === 0 ? $contextPrefix . $turn['text'] : $turn['text'];
+            $messages[] = ['role' => $openAiRole, 'content' => $text];
+        }
+
+        $newText = empty($priorTurns) ? $contextPrefix . $question : $question;
+        $messages[] = ['role' => 'user', 'content' => $newText];
+
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $result = $this->chatMultiTurn(
+            systemPrompt: 'You are a patient study tutor. Be concise and reply in the same language as the question.',
+            messages: $messages,
+            context: 'ask ai with context',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+
+        $answer = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        if ($answer === '') {
+            throw new AiRequestFailedException('OpenAI returned an empty answer');
+        }
+
+        return $answer;
+    }
+
+    /** {@inheritdoc} */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array
+    {
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $result = $this->chat(
+            systemPrompt: 'You are a writing assistant. Return ONLY a JSON object: {"original": "<exact original>", "proposed": "<improved version>"}. Preserve language.',
+            userPrompt: "Passage:\n{$passage}\n\nInstruction:\n{$instruction}",
+            context: 'rewrite passage',
+            lecture: $lecture,
+            jsonMode: true,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+
+        $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || blank($decoded['original'] ?? null) || blank($decoded['proposed'] ?? null)) {
+            throw new AiRequestFailedException('OpenAI returned an unexpected rewrite response');
+        }
+
+        return ['original' => (string) $decoded['original'], 'proposed' => (string) $decoded['proposed']];
+    }
+
+    /** {@inheritdoc} */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array
+    {
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $source = blank($selection) ? $content : $selection;
+
+        $result = $this->chat(
+            systemPrompt: 'You are a data visualization assistant. Extract numeric data for a chart from study material. Return JSON: {"type":"bar","title":"...","labels":[...],"data":[...]}. If no data, return {"type":null}.',
+            userPrompt: "Study material:\n{$source}",
+            context: 'suggest graph',
+            lecture: $lecture,
+            jsonMode: true,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+
+        $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || ($decoded['type'] ?? null) === null) {
+            return null;
+        }
+
+        $type = in_array($decoded['type'], ['bar', 'line', 'pie'], true) ? $decoded['type'] : 'bar';
+        $labels = array_values(array_filter(array_map('strval', (array) ($decoded['labels'] ?? []))));
+        $data = array_values(array_map(fn ($v) => is_numeric($v) ? (float) $v : 0.0, (array) ($decoded['data'] ?? [])));
+
+        return empty($labels) || empty($data) ? null : [
+            'type'   => $type,
+            'title'  => (string) ($decoded['title'] ?? 'Chart'),
+            'labels' => $labels,
+            'data'   => $data,
+        ];
+    }
+
+    /**
+     * Multi-turn chat – messages already built by the caller.
+     *
+     * @param  array<int, array{role: string, content: string}>  $messages
+     */
+    private function chatMultiTurn(string $systemPrompt, array $messages, string $context, ?Lecture $lecture, bool $jsonMode = false): array
+    {
+        $payload = [
+            'model'    => $this->summaryModel,
+            'messages' => array_merge([['role' => 'system', 'content' => $systemPrompt]], $messages),
+        ];
+        if ($jsonMode) {
+            $payload['response_format'] = ['type' => 'json_object'];
+        }
+
+        $response = Http::timeout(max(1, (int) config('services.openai.chat_timeout', 300)))
+            ->withToken($this->apiKey)
+            ->post($this->baseUrl().'/chat/completions', $payload);
+
+        if (in_array($response->status(), [429, 503], true)) {
+            $this->fail($context.' rate-limited', $lecture, $response->body(), $response->status());
+        }
+        if ($response->failed()) {
+            $this->fail($context.' failed', $lecture, $response->body(), $response->status());
+        }
+
+        $result = $response->json();
+        $result = is_array($result) ? $result : [];
+
+        if (data_get($result, 'choices.0.finish_reason') === 'content_filter' || filled(data_get($result, 'choices.0.message.refusal'))) {
+            $this->fail($context.' was refused by the model', $lecture, $response->body());
+        }
+
+        return $result;
+    }
+
     private function chat(
         string $systemPrompt,
         string $userPrompt,

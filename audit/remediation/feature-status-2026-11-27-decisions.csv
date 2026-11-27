@@ -1,0 +1,11 @@
+id,feature,status_before_decisions,status_after_decisions_local,evidence,remaining
+5,Profile / delete account,Partial,Complete (local),AccountDeactivationTest 7; B5AccountProfileTest; ImpersonationTest; cd-account-deactivation.spec.ts 5,Not live verified; self-service reactivation policy
+10,Beautify,Partial,Complete (local),summaries.$id.tsx client-side only; cd-beautify-standard.spec.ts 3 (EN/AR/HE: no AI call, save + reload + PDF),Not live verified
+15,Free plan limits,Partial,Complete (local),FreePlanWeeklyQuotaTest 10; AdminUsageResetTest; RecordingUploadHardeningTest; cd-weekly-quota.spec.ts 9,Not live verified; week boundary proposed; failed-upload/carry-over/PDF-quota policies open
+34,Messaging,Partial,Complete (local),DirectMessagingPolicyTest 4; ChatOffersTest 11; cd-messaging-offers.spec.ts 10,Not live verified; Reverb proxy still a deployment item
+9,Summary page / PDF domain,Partial,Partial,PdfFooterDomainTest 3,Live 17/18 reload result unchanged; deploy needed
+51,Branding,Partial,Partial,Real assets integrated; PdfFooterDomainTest icon test; cd-branding-assets.spec.ts 6; tsc/eslint/build,Dark logo variant; hi-res icon; native icons; final landing page
+62,Google Drive,Partial,Partial,DriveImportTest 9; cd-drive-import.spec.ts 10 (Google stub),Real consent by account holder
+63,WhatsApp,Partial,Partial,WhatsAppPhoneMatchingTest 15; cd-whatsapp-phone-matching.spec.ts 8,Green API credentials/webhook token/test group
+65,Email,Blocked,Blocked,EMAIL-VERIFICATION-RUNBOOK.md prepared,Mailbox access; SPF/DKIM; live send
+TOTAL,70 features,"47 Complete / 12 Partial / 7 Blocked / 2 Needs Live Test / 2 Excluded","51 Complete (local) / 8 Partial / 7 Blocked / 2 Needs Live Test / 2 Excluded",Counts derived from feature-status-2026-11-27.csv status_2026-11-27 column plus the four rows above,Local completion only: nothing deployed or live accepted

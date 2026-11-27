@@ -14,7 +14,7 @@ class SummaryResource extends JsonResource
             'lecture_id' => $this->lecture_id,
             'title' => $this->title,
             'content_markdown' => $this->when($request->user()?->id === $this->lecture->user_id, $this->content_markdown),
-            'content_html' => $this->when($request->user()?->id === $this->lecture->user_id, $this->content_html),
+            'content_html' => $this->when($request->user()?->id === $this->lecture->user_id, fn () => \App\Support\SummaryImageUrls::sign($this->content_html, (int) $this->id)),
             'transcript' => $this->when($request->user()?->id === $this->lecture->user_id, $this->transcript),
             'language' => $this->language,
             'tokens_used' => $this->tokens_used,

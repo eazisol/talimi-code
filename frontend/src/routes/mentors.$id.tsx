@@ -171,7 +171,7 @@ function MentorProfile() {
           type: service === "zoom" ? t.providerProfile.videoCall : t.providerProfile.chat,
           day: weekdayLabel(t, dayLabel?.label ?? ""),
           date: dayLabel?.sub ?? "",
-          time: slot,
+          time: mentor.timezone ? `${slot} (${mentor.timezone})` : slot,
           price,
         }),
       });
@@ -496,6 +496,14 @@ function MentorProfile() {
 
             <div>
               <p className="mb-2 text-sm font-medium">{t.providerProfile.chooseTime}</p>
+              {mentor.timezone && (
+                <p
+                  className="mb-2 text-xs text-muted-foreground"
+                  data-testid="booking-dialog-timezone"
+                >
+                  {fill(t.mentorB5.booking.timezone, { tz: mentor.timezone })}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {dayTimes.map((s) => (
                   <button

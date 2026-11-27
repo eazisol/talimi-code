@@ -13,6 +13,7 @@ import {
   sessionAction,
   slotDays,
 } from "../support/b5-mentor-helpers";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Feature #35: the /mentor home shows the provider's own data, never sample figures.
@@ -85,6 +86,7 @@ test.describe("mentor dashboard shows real data (EN)", () => {
     const pending = await book(2);
     expect((await sessionAction(request, mentor.token, done, "accept")).status()).toBeLessThan(300);
     expect((await sessionAction(request, mentor.token, upcoming, "accept")).status()).toBeLessThan(300);
+    startSessionNow(done);
     expect((await sessionAction(request, mentor.token, done, "complete")).status()).toBeLessThan(300);
     const review = await request.post(`${API_URL}/sessions/${done}/review`, {
       headers: authHeaders(student.token),

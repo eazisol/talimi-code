@@ -23,6 +23,7 @@ import {
   setAccountLocale,
 } from "../support/lang";
 import { createMentor, createStudent, freshToken } from "../support/roles";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Flow e: Session -> messaging between student and mentor -> completion -> review -> earnings
@@ -120,6 +121,7 @@ test.describe("session -> messaging -> completion -> review -> earnings", () => 
     expect((await s.post(`/sessions/${sessionId}`, { action: "complete" })).status()).toBe(403);
 
     // Mentor completes; earnings now list it.
+    startSessionNow(sessionId);
     await expectJson(await m.post(`/sessions/${sessionId}`, { action: "complete" }), 200);
     await waitForSessionStatus(s, sessionId, "completed");
     const earnings = await expectJson(await m.get("/mentor/earnings"), 200);

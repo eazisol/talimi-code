@@ -1,3 +1,4 @@
+import { startSessionNow } from "../support/sessions-b4-helpers";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { API_URL } from "../support/env";
 import { authHeaders, expect, gotoApp, shot, test, waitForHydration } from "../support/fixtures";
@@ -39,6 +40,7 @@ async function completedSession(
   expect(res.status(), await res.text()).toBe(201);
   const id = (await res.json()).data.id as number;
   expect((await sessionAction(request, mentor.token, id, "accept")).status()).toBe(200);
+  startSessionNow(id);
   expect((await sessionAction(request, mentor.token, id, "complete")).status()).toBe(200);
   return id;
 }
@@ -112,30 +114,15 @@ test.describe("review submission and moderation", () => {
     const mpg = await openAs(browser, mentor);
     await gotoApp(mpg, "/mentor/reviews");
     await expect(mpg.getByText(comment)).toBeVisible();
-    await mpg.getByRole("button", { name: mp.mentorReviews.archive }).click();
-    await expect(mpg.getByText(mp.mentorReviews.archived)).toBeVisible();
+    // a mentor cannot hide a review; they report it and an admin decides (admin side: b5-flow-admin-moderation)
+    await mpg.getByRole("button", { name: mp.mentorReviews.report, exact: true }).click();
+    await expect(mpg.getByText(mp.mentorReviews.flagged)).toBeVisible();
     const after = await request.get(`${API_URL}/reviews?mentor=${mentor.slug}`, {
       headers: authHeaders(student.token),
     });
     expect((await after.json()).data).toHaveLength(0);
     await gotoApp(sp, `/mentors/${mentor.slug}`);
     await expect(sp.getByText(comment)).toHaveCount(0);
-
-    // restoring republishes
-    await gotoApp(mpg, "/mentor/reviews");
-    await mpg.getByRole("button", { name: mp.mentorReviews.restore }).click();
-    await expect(mpg.getByText(mp.mentorReviews.published).first()).toBeVisible();
-    expect(
-      (
-        (
-          await (
-            await request.get(`${API_URL}/reviews?mentor=${mentor.slug}`, {
-              headers: authHeaders(student.token),
-            })
-          ).json()
-        ).data as unknown[]
-      ).length,
-    ).toBe(1);
 
     // an outsider cannot see the review page's session nor post a review (404 like a missing id)
     const op = await openAs(browser, outsider);

@@ -4,10 +4,6 @@ import { PageHeader } from "@/components/marketing/PageHeader";
 import { Card } from "@/components/ui/card";
 import { ImageWithFallback } from "@/components/brand/ImageWithFallback";
 
-import logoFull from "@/assets/talimi-logo-full.png.asset.json";
-import iconSilver from "@/assets/talimi-icon-silver.png.asset.json";
-import iconWhiteFlat from "@/assets/talimi-icon-white-flat.png.asset.json";
-
 export const Route = createFileRoute("/app-icons")({
   head: () => ({
     meta: [
@@ -24,20 +20,24 @@ export const Route = createFileRoute("/app-icons")({
 
 const icons = [
   {
-    src: logoFull.url,
+    src: "/brand/talimi-logo.png",
     title: "Full Logo",
-    desc: 'Talimi wordmark with tagline. The logo typeface is "Poppins".',
-    wide: true,
+    desc: "The supplied Talimi logo (icon and wordmark).",
   },
   {
-    src: iconSilver.url,
-    title: "App Icon — Silver",
-    desc: "Metallic silver mark on the signature purple.",
+    src: "/brand/talimi-icon.png",
+    title: "Icon",
+    desc: "The standalone Talimi icon on a transparent background.",
   },
   {
-    src: iconWhiteFlat.url,
-    title: "App Icon — White",
-    desc: "Flat white mark on the signature purple.",
+    src: "/brand/app-icon-1024.png",
+    title: "App Icon",
+    desc: "The icon centred on a white square with safe margins, for app stores and home screens.",
+  },
+  {
+    src: "/brand/favicon.png",
+    title: "Favicon",
+    desc: "Browser tab and bookmark icon (also available as favicon.ico).",
   },
 ];
 

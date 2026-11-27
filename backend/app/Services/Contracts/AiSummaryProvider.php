@@ -2,6 +2,7 @@
 
 namespace App\Services\Contracts;
 
+use App\Exceptions\AiRequestFailedException;
 use App\Models\Lecture;
 
 interface AiSummaryProvider
@@ -39,4 +40,31 @@ interface AiSummaryProvider
      * highlighted passage.
      */
     public function answerQuestion(string $content, string $question, ?string $selection = null, ?Lecture $lecture = null): string;
+
+    /**
+     * Answer a follow-up question using prior conversation context.
+     * $priorTurns: [ ['role'=>'user','text'=>'...'], ['role'=>'assistant','text'=>'...'], ... ]
+     *
+     * @param  array<int, array{role: string, text: string}>  $priorTurns
+     */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string;
+
+    /**
+     * Rewrite a passage according to the given instruction.
+     *
+     * @return array{original: string, proposed: string}
+     *
+     * @throws AiRequestFailedException
+     */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array;
+
+    /**
+     * Suggest a chart from the study material.
+     * Returns null when no suitable quantitative data is found.
+     *
+     * @return array{type: string, title: string, labels: array<int, string>, data: array<int, float|int>}|null
+     *
+     * @throws AiRequestFailedException
+     */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array;
 }

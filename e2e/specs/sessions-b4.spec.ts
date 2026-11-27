@@ -10,7 +10,7 @@ import {
   test,
 } from "../support/fixtures";
 import { LANGS, setAccountLocale, setGuestLang } from "../support/lang";
-import { createEligibleMentor, firstSlot } from "../support/sessions-b4-helpers";
+import { createEligibleMentor, firstSlot, startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Batch 4 / Agent D: bookings, sessions, messaging, reviews and earnings. Data comes from the
@@ -66,6 +66,7 @@ test.describe("sessions api journeys", () => {
 
     expect((await act(request, mentor.token, id, "accept")).status()).toBe(200);
     expect((await act(request, mentor.token, id, "accept")).status()).toBe(422);
+    startSessionNow(id);
     expect((await act(request, mentor.token, id, "complete")).status()).toBe(200);
     expect((await act(request, student.token, id, "cancel")).status()).toBe(422);
 
@@ -90,19 +91,20 @@ test.describe("sessions api journeys", () => {
     expect(data.available).toBe(0);
   });
 
-  test("messaging: new chats are open by default; outsiders locked out of existing threads", async ({
+  test("messaging: students reach any eligible provider directly, nobody else; outsiders locked out of existing threads", async ({
     request,
   }) => {
     const mentor = await createEligibleMentor(request, "MsgMentor");
     const student = await registerUser(request, "MsgStudent");
     const other = await registerUser(request, "MsgOther");
 
-    const open = await request.post(`${API_URL}/conversations`, {
+    // Client decision 2026-11-27 (#34): a student may message any eligible PROVIDER directly, but there is no
+    // student-to-student (or other cross-role) messaging.
+    const crossRole = await request.post(`${API_URL}/conversations`, {
       headers: authHeaders(student.token),
       data: { user_id: other.id, body: "hi" },
     });
-    // Open by default (AUD-P2-012 restriction is opt-in via MESSAGING_RESTRICT_NEW_CONVERSATIONS).
-    expect(open.status()).toBe(201);
+    expect([403, 404, 422], `student to student: ${crossRole.status()}`).toContain(crossRole.status());
 
     const started = await request.post(`${API_URL}/conversations`, {
       headers: authHeaders(student.token),

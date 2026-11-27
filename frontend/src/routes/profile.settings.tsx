@@ -69,7 +69,9 @@ function ProfileSettings() {
   const [pushCommunity, setPushCommunity] = useState(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deactivateAck, setDeactivateAck] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -137,15 +139,30 @@ function ProfileSettings() {
     }
   }
 
-  async function deleteAccount() {
-    if (deleteConfirm !== "DELETE") return;
+  async function deactivateAccount() {
+    if (!deactivateAck || deactivating) return;
+    setDeactivating(true);
     try {
-      await apiRequest("/profile", { method: "DELETE" });
+      await apiRequest("/profile/deactivate", {
+        method: "POST",
+        body: { confirm: true, password: deletePassword || undefined },
+      });
       await auth.logout();
       setDeleteOpen(false);
       navigate({ to: "/", replace: true });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? tx(cause.message) : s.deleteFailed);
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      toast.error(
+        code === "INVALID_PASSWORD"
+          ? s.deactivateWrongPassword
+          : code === "RECENT_LOGIN_REQUIRED"
+            ? s.deactivateRecentLogin
+            : cause instanceof ApiError
+              ? tx(cause.message)
+              : s.deleteFailed,
+      );
+    } finally {
+      setDeactivating(false);
     }
   }
 
@@ -153,11 +170,7 @@ function ProfileSettings() {
     setExporting(true);
     try {
       const stamp = new Date().toISOString().slice(0, 10);
-      await apiDownload(
-        "/profile/export",
-        `talimi-data-export-${stamp}.json`,
-        "application/json",
-      );
+      await apiDownload("/profile/export", `talimi-data-export-${stamp}.json`, "application/json");
       toast.success(s.exportSuccess);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 429) {
@@ -169,8 +182,6 @@ function ProfileSettings() {
       setExporting(false);
     }
   }
-
-  const [deleteBodyBefore, deleteBodyAfter] = s.deleteDialogBody.split("{keyword}");
 
   const queryClient = useQueryClient();
   const [connectingCalendar, setConnectingCalendar] = useState(false);
@@ -455,7 +466,10 @@ function ProfileSettings() {
         open={deleteOpen}
         onOpenChange={(v) => {
           setDeleteOpen(v);
-          if (!v) setDeleteConfirm("");
+          if (!v) {
+            setDeletePassword("");
+            setDeactivateAck(false);
+          }
         }}
       >
         <DialogContent>
@@ -463,25 +477,36 @@ function ProfileSettings() {
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="h-5 w-5" /> {s.deleteAccount}
             </DialogTitle>
-            <DialogDescription>
-              {deleteBodyBefore}
-              <span className="font-mono font-bold">DELETE</span>
-              {deleteBodyAfter}
-            </DialogDescription>
+            <DialogDescription>{s.deleteDialogBody}</DialogDescription>
           </DialogHeader>
           <Input
-            value={deleteConfirm}
-            onChange={(e) => setDeleteConfirm(e.target.value)}
+            type="password"
+            autoComplete="current-password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
             placeholder={s.deletePlaceholder}
+            aria-label={s.deletePlaceholder}
+            data-testid="deactivate-password"
           />
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={deactivateAck}
+              onChange={(e) => setDeactivateAck(e.target.checked)}
+              data-testid="deactivate-confirm"
+            />
+            <span>{s.deactivateConfirmLabel}</span>
+          </label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)}>
               {s.cancel}
             </Button>
             <Button
               variant="destructive"
-              disabled={deleteConfirm !== "DELETE"}
-              onClick={() => void deleteAccount()}
+              disabled={!deactivateAck || deactivating}
+              onClick={() => void deactivateAccount()}
+              data-testid="deactivate-submit"
             >
               <Trash2 className="h-4 w-4" /> {s.deletePermanently}
             </Button>

@@ -227,7 +227,7 @@ function SummariesPage() {
   }
 
   return (
-    <AppShell title={t.summaries.title} activeLabel="Summaries">
+    <AppShell title={t.summaries.title} activeLabel="Study">
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
         {/* Sidebar: courses + folders */}
         <aside className="space-y-6">

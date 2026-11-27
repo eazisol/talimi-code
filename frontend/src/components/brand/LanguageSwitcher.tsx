@@ -47,6 +47,7 @@ export function LanguageSwitcher({
           size="sm"
           className={className}
           aria-label={label ?? t.a11y.changeLanguage}
+          data-testid="language-switcher"
         >
           <Globe className="h-4 w-4" />
           <span className="ms-1">{current?.native}</span>

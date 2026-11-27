@@ -7,9 +7,21 @@ import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { Search, Send, MessageSquare, ArrowLeft, Loader2, WifiOff } from "lucide-react";
+import {
+  Search,
+  Send,
+  MessageSquare,
+  ArrowLeft,
+  Loader2,
+  WifiOff,
+  CalendarClock,
+  HandCoins,
+} from "lucide-react";
 import { useAppT, errorMessage } from "@/lib/i18n-app";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { ChatOfferCard } from "@/components/app/ChatOfferCard";
+import { RequestBookingDialog, RequestPaymentDialog } from "@/components/app/ProviderOfferDialogs";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
   AVATAR_TINTS,
@@ -90,6 +102,10 @@ export function LiveMessages({
   initialConversationId?: number;
 }) {
   const { t } = useAppT();
+  const auth = useAuth();
+  const isProvider = auth.me?.user.role === "mentor";
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
   const { loadFailed, openFailed } = t.messages;
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -339,6 +355,17 @@ export function LiveMessages({
     lastIdRef.current = messages.length ? Math.max(...messages.map((m) => m.id)) : 0;
   }, [messages]);
 
+  // An open offer can be answered from the other side: refresh the thread while one is waiting.
+  const hasPendingOffer = messages.some((m) => m.offer?.status === "pending");
+  useEffect(() => {
+    if (activeId === null || !hasPendingOffer) return;
+    const timer = setInterval(
+      () => void loadThread(activeId, false).catch(() => undefined),
+      15_000,
+    );
+    return () => clearInterval(timer);
+  }, [activeId, hasPendingOffer, loadThread]);
+
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const filtered = conversations.filter(
     (c) =>
@@ -379,7 +406,11 @@ export function LiveMessages({
       void loadThread(activeId, false).catch(() => undefined);
     } catch (cause) {
       setDraft(text);
-      if (cause instanceof ApiError && cause.status === 429 && cause.code === "MESSAGE_RATE_LIMITED") {
+      if (
+        cause instanceof ApiError &&
+        cause.status === 429 &&
+        cause.code === "MESSAGE_RATE_LIMITED"
+      ) {
         toast.error(t.messages.rateLimited.replace("{seconds}", String(cause.retryAfter ?? 60)));
       } else {
         toast.error(errorMessage(cause, t.messages.notSent));
@@ -548,6 +579,23 @@ export function LiveMessages({
                 messages.map((m) => {
                   const mine =
                     meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
+                  if (m.offer) {
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn("flex", mine ? "justify-end" : "justify-start")}
+                      >
+                        <ChatOfferCard
+                          offer={m.offer}
+                          onChange={(next) =>
+                            setMessages((prev) =>
+                              prev.map((x) => (x.id === m.id ? { ...x, offer: next } : x)),
+                            )
+                          }
+                        />
+                      </div>
+                    );
+                  }
                   return (
                     <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                       <div
@@ -578,6 +626,26 @@ export function LiveMessages({
               )}
             </div>
 
+            {isProvider && activeId !== null && (
+              <div className="flex flex-wrap gap-2 border-t border-border/70 px-3 pt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setBookingOpen(true)}
+                  data-testid="request-booking"
+                >
+                  <CalendarClock className="me-1 h-4 w-4" /> {t.chatOffers.requestBooking}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPaymentOpen(true)}
+                  data-testid="request-payment"
+                >
+                  <HandCoins className="me-1 h-4 w-4" /> {t.chatOffers.requestPayment}
+                </Button>
+              </div>
+            )}
             <div className="flex items-center gap-2 border-t border-border/70 p-3">
               <Input
                 value={draft}
@@ -599,7 +667,11 @@ export function LiveMessages({
                 aria-label={t.messages.send}
                 disabled={sending || !draft.trim() || Boolean(threadError)}
               >
-                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
               </Button>
             </div>
           </>
@@ -612,6 +684,22 @@ export function LiveMessages({
           </div>
         )}
       </Card>
+      {isProvider && activeId !== null && (
+        <>
+          <RequestBookingDialog
+            conversationId={activeId}
+            open={bookingOpen}
+            onOpenChange={setBookingOpen}
+            onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+          />
+          <RequestPaymentDialog
+            conversationId={activeId}
+            open={paymentOpen}
+            onOpenChange={setPaymentOpen}
+            onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+          />
+        </>
+      )}
     </div>
   );
 }

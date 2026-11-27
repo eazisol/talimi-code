@@ -1,5 +1,7 @@
 # Final security gate (staging CI/CD)
 
+> **UPDATE 2026-11-27 (read-only re-check):** the repository is now **public** (it was private when this gate was written): rulesets, branch protection and environment reviewers are therefore available on the Free plan, but every document here and in `deploy/` is world-readable and the first commit carries a real WebXceed key (rotate it). The Vercel Git integration for `staging` is **confirmed live** (commit status `Vercel: success`, Production deployments) and the project's own `security-regression.mjs` fails on it, which turns the `Dependency audit` check red on the current head; the one-line fix is prepared in the working tree. Verdict is still **NO-GO**. Exact steps, owners and PASS criteria for B1-B10, N1 and N5: `SECURITY-GATE-RESOLUTION-2026-11-27.md`. MySQL verification is complete and no longer a blocker.
+
 Status: **NOT approved to install, activate or deploy. Critical blocker: CPA isolation (section 6).** Nothing has been pushed, deployed, installed or enabled; no Windows ACL or CPA change was made. Checked 2026-11-16 against the live repository settings (read-only `gh api` calls) and GitHub's published documentation.
 
 ## 1. GitHub Free private-repository limits (verified)

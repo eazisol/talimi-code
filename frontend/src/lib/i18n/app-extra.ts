@@ -77,6 +77,8 @@ const en = {
       "For students — $20/m once verified, otherwise $25/m.",
     "For mentors and tutors.": "For mentors and tutors.",
     "3 recordings / month": "3 recordings / month",
+    "3 lectures / week": "3 lectures / week",
+    "Up to 120 minutes per lecture": "Up to 120 minutes per lecture",
     "Basic AI summaries": "Basic AI summaries",
     "Community access": "Community access",
     "Unlimited lecture uploads": "Unlimited lecture uploads",
@@ -98,11 +100,14 @@ const en = {
     // API messages that carry a stable error code
     "Invalid credentials": "Invalid credentials",
     "Account suspended": "Account suspended",
+    "Account deactivated": "Account deactivated",
+    "This account has been deactivated.": "This account has been deactivated.",
     "Payments are currently unavailable": "Payments are currently unavailable",
     "Upload limit exceeded": "Upload limit exceeded",
     "Unauthenticated.": "Unauthenticated.",
     "Download failed": "Download failed",
-    "Google sign-in is not available yet. Please use email and password, or try again later.": "Google sign-in is not available yet. Please use email and password, or try again later.",
+    "Google sign-in is not available yet. Please use email and password, or try again later.":
+      "Google sign-in is not available yet. Please use email and password, or try again later.",
     "Unable to reach Talimi. Check your connection and try again.":
       "Unable to reach Talimi. Check your connection and try again.",
     "You do not have permission to perform this action.":
@@ -230,6 +235,8 @@ const ar: Sections = {
       "للطلاب — 20$ شهريًا بعد التوثيق، وإلا 25$ شهريًا.",
     "For mentors and tutors.": "للموجّهين والمدرّسين.",
     "3 recordings / month": "3 تسجيلات شهريًا",
+    "3 lectures / week": "3 محاضرات أسبوعيًا",
+    "Up to 120 minutes per lecture": "حتى 120 دقيقة لكل محاضرة",
     "Basic AI summaries": "ملخصات أساسية بالذكاء الاصطناعي",
     "Community access": "الوصول إلى المجتمع",
     "Unlimited lecture uploads": "رفع محاضرات غير محدود",
@@ -248,6 +255,8 @@ const ar: Sections = {
     Jerusalem: "القدس",
     "Invalid credentials": "بيانات الدخول غير صحيحة",
     "Account suspended": "الحساب موقوف",
+    "Account deactivated": "الحساب معطّل",
+    "This account has been deactivated.": "تم تعطيل هذا الحساب.",
     "Payments are currently unavailable": "المدفوعات غير متاحة حاليًا",
     "Upload limit exceeded": "تم تجاوز حد الرفع",
     "Unauthenticated.": "انتهت الجلسة. يرجى تسجيل الدخول.",
@@ -292,11 +301,11 @@ const ar: Sections = {
       "تم حظر النافذة المنبثقة. اسمح بالنوافذ المنبثقة لموقع Talimi وحاول مرة أخرى.",
     "Google sign-in did not complete.": "لم يكتمل تسجيل الدخول عبر Google.",
     "Download failed": "فشل التنزيل",
-    "Google sign-in is not available yet. Please use email and password, or try again later.": "تسجيل الدخول عبر Google غير متاح بعد. يرجى استخدام البريد الإلكتروني وكلمة المرور، أو المحاولة لاحقًا.",
+    "Google sign-in is not available yet. Please use email and password, or try again later.":
+      "تسجيل الدخول عبر Google غير متاح بعد. يرجى استخدام البريد الإلكتروني وكلمة المرور، أو المحاولة لاحقًا.",
     "Could not load notifications.": "تعذّر تحميل الإشعارات.",
     "Could not mark notifications read.": "تعذّر تعليم الإشعارات كمقروءة.",
-    "You cannot start a conversation with this user.":
-      "لا يمكنك بدء محادثة مع هذا المستخدم.",
+    "You cannot start a conversation with this user.": "لا يمكنك بدء محادثة مع هذا المستخدم.",
   },
   patterns: {
     rateLimited: "مولّد الأسئلة يحتاج إلى استراحة. حاول مرة أخرى بعد {seconds} ثانية.",
@@ -374,6 +383,8 @@ const he: Sections = {
       "לסטודנטים — ‎$20 לחודש לאחר אימות, אחרת ‎$25 לחודש.",
     "For mentors and tutors.": "למנחים ולמורים פרטיים.",
     "3 recordings / month": "3 הקלטות בחודש",
+    "3 lectures / week": "3 הרצאות בשבוע",
+    "Up to 120 minutes per lecture": "עד 120 דקות להרצאה",
     "Basic AI summaries": "סיכומי בינה מלאכותית בסיסיים",
     "Community access": "גישה לקהילה",
     "Unlimited lecture uploads": "העלאת הרצאות ללא הגבלה",
@@ -392,6 +403,8 @@ const he: Sections = {
     Jerusalem: "ירושלים",
     "Invalid credentials": "פרטי ההתחברות שגויים",
     "Account suspended": "החשבון מושעה",
+    "Account deactivated": "החשבון הושבת",
+    "This account has been deactivated.": "החשבון הזה הושבת.",
     "Payments are currently unavailable": "התשלומים אינם זמינים כרגע",
     "Upload limit exceeded": "חרגתם ממגבלת ההעלאה",
     "Unauthenticated.": "ההתחברות פגה. יש להתחבר מחדש.",
@@ -434,11 +447,11 @@ const he: Sections = {
       "החלון הקופץ נחסם. אפשרו חלונות קופצים עבור Talimi ונסו שוב.",
     "Google sign-in did not complete.": "ההתחברות באמצעות Google לא הושלמה.",
     "Download failed": "ההורדה נכשלה",
-    "Google sign-in is not available yet. Please use email and password, or try again later.": "ההתחברות באמצעות Google עדיין אינה זמינה. אנא השתמשו באימייל ובסיסמה, או נסו שוב מאוחר יותר.",
+    "Google sign-in is not available yet. Please use email and password, or try again later.":
+      "ההתחברות באמצעות Google עדיין אינה זמינה. אנא השתמשו באימייל ובסיסמה, או נסו שוב מאוחר יותר.",
     "Could not load notifications.": "לא ניתן לטעון את ההתראות.",
     "Could not mark notifications read.": "לא ניתן לסמן את ההתראות כנקראו.",
-    "You cannot start a conversation with this user.":
-      "לא ניתן להתחיל שיחה עם המשתמש הזה.",
+    "You cannot start a conversation with this user.": "לא ניתן להתחיל שיחה עם המשתמש הזה.",
   },
   patterns: {
     rateLimited: "מחולל השאלות לוקח הפסקה. נסו שוב בעוד {seconds} שניות.",

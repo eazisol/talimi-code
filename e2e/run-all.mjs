@@ -22,6 +22,7 @@
  * Spec files can be given with --only (comma separated substrings of the file name).
  */
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -65,6 +66,7 @@ const keep = flag("--keep");
 const listOnly = flag("--list");
 const cacheSuffix = opt("--cache-suffix", process.env.E2E_RUNALL_SUFFIX ?? "runall");
 const php = process.env.E2E_PHP ?? "php";
+const integrationsKey = crypto.randomBytes(32).toString("base64");
 
 // ------------------------------------------------------------------- phases
 /**
@@ -129,6 +131,12 @@ const PHASES = [
       GOOGLE_CLIENT_SECRET: "stub-secret",
       GOOGLE_REDIRECT_URI: `${api}/api/v1/auth/google/callback`,
       GOOGLE_API_BASE: `http://127.0.0.1:${ports.google}`,
+      // WhatsApp module on, with throwaway credentials: no Green API call is ever made (the specs post
+      // webhooks themselves and the queue worker never syncs against the real service).
+      WHATSAPP_INTEGRATION_ENABLED: "true",
+      GREEN_API_ID_INSTANCE: "1100000000",
+      GREEN_API_TOKEN: "e2e-not-a-real-token",
+      GREEN_API_WEBHOOK_SECRET: "e2e-webhook-token",
       GOOGLE_OAUTH_TOKEN_URL: `http://127.0.0.1:${ports.google}/token`,
       GOOGLE_OAUTH_REVOKE_URL: `http://127.0.0.1:${ports.google}/revoke`,
       GOOGLE_OAUTH_AUTH_URL: `http://127.0.0.1:${ports.google}/o/oauth2/v2/auth`,
@@ -378,6 +386,14 @@ function backendProcessEnv(phase) {
     APP_URL: api,
     FRONTEND_URL: baseUrl,
     MAIL_MAILER: "log",
+    // Dedicated key for the encrypted integration-credential store (Admin > Integrations). Random per run,
+    // never reused anywhere else: the disposable database it protects disappears with the run.
+    INTEGRATIONS_ENCRYPTION_KEYS: `v1:base64:${integrationsKey}`,
+    INTEGRATIONS_ENCRYPTION_CURRENT: "v1",
+    // Payments are out of scope (#64): the harness always runs them OFF (the production default), even when
+    // a developer's local .env enables the fake provider. This is what lets the "payments unavailable" (503)
+    // checkout specs run instead of skipping themselves.
+    PAYMENTS_FAKE: "false",
     // The harness runs no Reverb server. With BROADCAST_CONNECTION=reverb (the local .env) every send
     // waits ~6 s for the unreachable socket, which makes timing-based specs (message rate limit) flaky.
     BROADCAST_CONNECTION: "log",

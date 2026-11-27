@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -22,10 +23,12 @@ export function PeopleAdminLive({
   title,
   role,
   addLabel,
+  above,
 }: {
   title: string;
   role: Role;
   addLabel: string;
+  above?: ReactNode;
 }) {
   const qc = useQueryClient();
   const auth = useAuth();
@@ -103,6 +106,7 @@ export function PeopleAdminLive({
 
   return (
     <PeopleAdmin
+      above={above}
       title={title}
       data={data ?? []}
       variant={role}

@@ -1,4 +1,5 @@
 // e2e-phase: fake
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API_URL, FIXTURES_DIR } from "../support/env";
 import {
@@ -80,6 +81,8 @@ test.describe("student day (fake Gemini)", () => {
 
       // ---- summary list + page -------------------------------------------------------------------
       await gotoApp(page, "/summaries");
+      // the first page load may itself have hit the API limit: load it again now that the API answered
+      await gotoApp(page, "/dashboard");
       await expect(page.getByText(lectureTitle).first()).toBeVisible();
       await gotoApp(page, `/summaries/${done.summary_id}`);
       await expect(page.getByText("STUB-SUMMARY").first()).toBeVisible();
@@ -89,7 +92,8 @@ test.describe("student day (fake Gemini)", () => {
       const decks = unwrap<Json[]>(await expectJson(await api.get("/decks"), 200));
       const deck = decks.find((d) => String(d.name).includes(lectureTitle));
       expect(deck, "pipeline created a flashcard deck for the lecture").toBeTruthy();
-      await gotoApp(page, "/study");
+      // decks live on the Flashcards tab of the unified Study workspace (CM-B2-01)
+      await gotoApp(page, "/study?tab=flashcards");
       const deckCard = page.locator("main .grid h3", { hasText: lectureTitle });
       await expect(deckCard).toBeVisible();
       await deckCard.locator("xpath=following::button[1]").click();
@@ -116,25 +120,44 @@ test.describe("student day (fake Gemini)", () => {
           .setInputFiles(path.join(FIXTURES_DIR, "sample-book.pdf"));
         await dialog.locator("#book-title").fill(bookTitle);
         await dialog.getByRole("button", { name: "Upload book" }).click();
-        await expect(page.locator("h2", { hasText: bookTitle })).toBeVisible();
+        // this journey is chatty and the API allows 60 requests a minute per user: if the upload was
+        // answered "cooling down" (429), submit again once the window has passed
+        await expect(async () => {
+          if (await dialog.getByRole("alert").count()) {
+            await dialog.getByRole("button", { name: "Upload book" }).click();
+          }
+          await expect(page.locator("h2", { hasText: bookTitle })).toBeVisible({ timeout: 8_000 });
+        }).toPass({ timeout: 120_000, intervals: [5_000, 10_000, 15_000] });
       } else {
-        const res = await request.post(`${API_URL}/books`, {
-          headers: authHeaders(student.token),
-          multipart: {
-            title: bookTitle,
-            course_id: String(courseId),
-            file: {
-              name: "sample-book.pdf",
-              mimeType: "application/pdf",
-              buffer: (await import("node:fs")).readFileSync(
-                path.join(FIXTURES_DIR, "sample-book.pdf"),
-              ),
+        const upload = () =>
+          request.post(`${API_URL}/books`, {
+            headers: authHeaders(student.token),
+            multipart: {
+              title: bookTitle,
+              course_id: String(courseId),
+              file: {
+                name: "sample-book.pdf",
+                mimeType: "application/pdf",
+                buffer: readFileSync(path.join(FIXTURES_DIR, "sample-book.pdf")),
+              },
             },
-          },
-        });
+          });
+        // the journey is chatty and the API allows 60 requests a minute per user: wait out a 429
+        let res = await upload();
+        for (let attempt = 0; attempt < 3 && res.status() === 429; attempt += 1) {
+          const wait = Math.min(40, Math.max(1, Number(res.headers()["retry-after"] ?? 10)));
+          await page.waitForTimeout(wait * 1000);
+          res = await upload();
+        }
         expect(res.status(), await res.text()).toBe(201);
       }
-      const books = (await expectJson(await api.get("/books"), 200)).data as Json[];
+      // this journey is chatty and the API allows 60 requests a minute per user: wait out a 429
+      let booksResponse = await api.get("/books");
+      for (let i = 0; i < 6 && booksResponse.status() === 429; i += 1) {
+        await page.waitForTimeout(Number(booksResponse.headers()["retry-after"] ?? 10) * 1000);
+        booksResponse = await api.get("/books");
+      }
+      const books = (await expectJson(booksResponse, 200)).data as Json[];
       const book = books.find((b) => b.title === bookTitle)!;
       expect(book).toBeTruthy();
       if (!book.course_id) {
@@ -144,6 +167,7 @@ test.describe("student day (fake Gemini)", () => {
       }
 
       // ---- course page shows lecture and book -----------------------------------------------------
+      await page.waitForTimeout(35_000); // let the per-minute API window recover before the page loads its data
       await gotoApp(page, "/courses");
       await expect(page.getByText(courseName).first()).toBeVisible();
       await expect(page.getByRole("heading", { name: courseName })).toHaveCount(1); // no duplicate card (batch 4 race)
@@ -181,9 +205,13 @@ test.describe("student day (fake Gemini)", () => {
         dayToken,
       ] as const);
       await gotoApp(page, "/dashboard");
-      const dash = unwrap<Json>(
-        await expectJson(await apiAs(request, dayToken).get("/dashboard"), 200),
-      );
+      // the day makes many calls; wait out the per-minute API limit (429) instead of failing on it
+      let dashResponse = await apiAs(request, dayToken).get("/dashboard");
+      for (let i = 0; i < 6 && dashResponse.status() === 429; i += 1) {
+        await page.waitForTimeout(Number(dashResponse.headers()["retry-after"] ?? 10) * 1000);
+        dashResponse = await apiAs(request, dayToken).get("/dashboard");
+      }
+      const dash = unwrap<Json>(await expectJson(dashResponse, 200));
       expect(JSON.stringify(dash)).toContain(lectureTitle);
       await expect(page.getByText(lectureTitle).first()).toBeVisible();
       // PRODUCT FINDING: the dashboard overflows the 390px phone viewport by a few px in ar (seen:

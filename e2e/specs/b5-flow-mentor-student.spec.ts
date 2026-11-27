@@ -17,6 +17,7 @@ import {
   type LangCode,
 } from "../support/lang";
 import { createMentor, createStudent, freshToken } from "../support/roles";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 /**
  * Batch 5 / Agent G: one mentor session end to end at UI level, across sessions + calendar +
@@ -129,8 +130,12 @@ for (const { lang, viewport } of CASES) {
 
       // ---- calendar: both sides show the block, the outsider does not ---------------------------
       await expect.poll(() => calendarBlocksText(s.page).then((t) => t.length > 0)).toBe(true);
-      const mentorCalendar = await calendarBlocksText(m.page);
-      expect(mentorCalendar.length).toBeGreaterThan(0);
+      // The calendar page belongs to the student role; the provider's side of the booking lives on the
+      // provider sessions page, and the calendar feed API still lists it for the provider.
+      const mentorItems = await request.get(`${API_URL}/calendar/items?start=2000-01-01&end=2100-01-01`, {
+        headers: authHeaders(mentor.token),
+      });
+      expect(JSON.stringify(await mentorItems.json())).toContain('"session');
       const items = await request.get(`${API_URL}/calendar/items?start=2000-01-01&end=2100-01-01`, {
         headers: authHeaders(outsider.token),
       });
@@ -181,11 +186,23 @@ for (const { lang, viewport } of CASES) {
       await expect(o.page.getByText(answer)).toHaveCount(0);
       await o.page.goto("/dashboard");
 
-      // ---- mentor completes in the UI -----------------------------------------------------------
+      // ---- a future session cannot be completed, in the API or the UI --------------------------
+      const tooEarly = await mApi.post(`/sessions/${sessionId}`, { data: { action: "complete" } });
+      expect(tooEarly.status()).toBe(422);
+      await gotoApp(m.page, "/mentor/sessions");
+      const futureRow = m.page.locator("div.flex-wrap", { hasText: student.name }).last();
+      await expect(futureRow.getByRole("button", { name: /complete|تحديد|סימון/i })).toBeDisabled();
+      // the time is labelled with its timezone on both sides
+      await expect(futureRow).toContainText(/\(GMT|\(UTC|\(IST|\(IDT|\(EET|\(EEST/);
+
+      // ---- mentor completes in the UI (once the session has started) ----------------------------
+      startSessionNow(sessionId);
       await gotoApp(m.page, "/mentor/sessions");
       const upcomingRow = m.page.locator("div.flex-wrap", { hasText: student.name }).last();
       // Buttons in an upcoming row are [Complete, Cancel] (Join / Open chat are links).
-      await upcomingRow.getByRole("button").first().click();
+      const completeButton = upcomingRow.getByRole("button", { name: /complete|تحديد|סימון/i });
+      await expect(completeButton).toBeEnabled();
+      await completeButton.click();
       await expect
         .poll(async () => {
           const body = await expectJson(await mApi.get(`/sessions/${sessionId}`), 200);
@@ -198,8 +215,13 @@ for (const { lang, viewport } of CASES) {
       await s.page.locator(`a[href="/review/${sessionId}"]`).click();
       await expect(s.page).toHaveURL(new RegExp(`/review/${sessionId}`));
       await s.page.waitForLoadState("networkidle");
-      const stars = s.page.locator("button[aria-label]").filter({ has: s.page.locator("svg") });
+      // wait for the review form itself: before it renders, the header's own aria-labelled icon buttons
+      // (notifications, log out) are the only matches and nth(4) would sign the student out
+      await expect(s.page.locator("main button.rounded-full").first()).toBeVisible({ timeout: 60_000 });
+      const stars = s.page.locator("main button[aria-label]").filter({ has: s.page.locator("svg") });
       await stars.nth(4).click();
+      // pick a "what stood out" tag with a real click: it must be saved with the review
+      await s.page.locator("main button.rounded-full").first().evaluate((el) => (el as HTMLElement).click()); // the floating assistant can sit on top on a phone
       const comment = `Great session ${Date.now().toString(36)}`;
       await s.page.locator("textarea").fill(comment);
       // The floating assistant bubble can sit on top of the submit button (product overlap, seen in
@@ -214,6 +236,11 @@ for (const { lang, viewport } of CASES) {
           return JSON.stringify(unwrap<Json>(body).review ?? null);
         })
         .toContain(comment);
+      const savedReview = await expectJson(await sApi.get(`/sessions/${sessionId}`), 200);
+      expect(
+        (unwrap<Json>(savedReview).review as { tags?: string[] } | null)?.tags?.length ?? 0,
+        "the selected tag is stored with the review",
+      ).toBeGreaterThan(0);
 
       // the mentor's side: rating on the public profile API, review page, earnings row
       const profile = await request.get(`${API_URL}/reviews?mentor=${mentor.slug}`, {

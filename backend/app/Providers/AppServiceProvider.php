@@ -130,6 +130,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-change', function (Request $request) {
             return Limit::perMinute(5)->by('password-change:'.($request->user()?->id ?: $request->ip()));
         });
+        // Phone verification (#63): own buckets, so ordinary API traffic neither uses them up nor is slowed by them.
+        RateLimiter::for('phone-code', fn (Request $request) => Limit::perHour(6)->by('phone-code:'.($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('phone-confirm', fn (Request $request) => Limit::perHour(20)->by('phone-confirm:'.($request->user()?->id ?: $request->ip())));
         // Privacy data export — own bucket so ordinary API traffic cannot exhaust it.
         RateLimiter::for('data-export', function (Request $request) {
             return Limit::perHour(3)->by('data-export:'.($request->user()?->id ?: $request->ip()));

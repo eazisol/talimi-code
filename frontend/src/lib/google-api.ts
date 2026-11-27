@@ -55,11 +55,16 @@ export function exchangeGoogleCode(code: string): Promise<GoogleAuthResult> {
 }
 
 /** Attaches a parked Drive/Calendar Google grant to the signed-in user. */
-export function confirmGoogleLink(code: string): Promise<{ connected: "drive" | "calendar"; message: string }> {
-  return apiRequest<{ connected: "drive" | "calendar"; message: string }>("/auth/google/confirm-link", {
-    method: "POST",
-    body: { code },
-  });
+export function confirmGoogleLink(
+  code: string,
+): Promise<{ connected: "drive" | "calendar"; message: string }> {
+  return apiRequest<{ connected: "drive" | "calendar"; message: string }>(
+    "/auth/google/confirm-link",
+    {
+      method: "POST",
+      body: { code },
+    },
+  );
 }
 
 /** Name and email Google supplied for a pending registration. */

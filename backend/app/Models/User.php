@@ -24,6 +24,26 @@ class User extends Authenticatable
         'product_updates' => false,
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (User $user) {
+            if ($user->wasChanged('phone')) {
+                WhatsAppGroupMember::where('user_id', $user->id)->where('source', 'auto_phone')->where('status', 'active')
+                    ->update(['status' => 'revoked', 'revoked_at' => now()]);
+            }
+        });
+
+        static::saving(function (User $user) {
+            if (! $user->exists || $user->isDirty('phone')) {
+                $user->phone_normalized = \App\Support\PhoneNumber::normalize($user->phone);
+                if ($user->exists && $user->isDirty('phone')) {
+                    // A new number is a number nobody has proven yet.
+                    $user->phone_verified_at = null;
+                }
+            }
+        });
+    }
+
     protected $fillable = [
         'name', 'email', 'phone', 'password', 'role', 'locale',
         'country', 'college_id', 'major_id', 'study_year',
@@ -52,42 +72,16 @@ class User extends Authenticatable
      */
     public function sendPasswordResetNotification($token): void
     {
-        $emails = app(EmailService::class);
-
-        if (! $emails->isConfigured()) {
-            // SMTP path (Laravel mailer). A transport failure must neither 500 the request
-            // nor reveal that the address has an account, so it is swallowed and logged
-            // by class only (the message can carry host/credential details).
-            try {
-                $this->notify(new ResetPassword($token));
-            } catch (\Throwable $e) {
-                Log::warning('Password reset email was not delivered', [
-                    'user_id' => $this->id,
-                    'exception' => $e::class,
-                ]);
-            }
+        // Never inline: see SendPasswordResetEmailJob for why. Without a queue worker (the project
+        // default, TALIMI_EMAIL_QUEUE=false) it runs right after the response is sent, so it still
+        // works with no worker and the caller never waits for SMTP.
+        if (config('services.talimi_email.queue', false)) {
+            \App\Jobs\SendPasswordResetEmailJob::dispatch($this->id, (string) $token);
 
             return;
         }
-
-        $url = (new ResetPassword($token))->toMail($this)->actionUrl;
-        $minutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
-
-        $sent = $emails->sendEmail(
-            $emails->renderNotification($this, [
-                'title' => 'Reset your password',
-                'body' => "We received a request to reset your Talimi password. This link expires in {$minutes} minutes. "
-                    .'If you did not request it, you can ignore this email.',
-                'action_url' => $url,
-                'action_label' => 'Reset password',
-            ]),
-            $this->email,
-            'Reset your Talimi password',
-        );
-
-        if (! $sent) {
-            Log::warning('Password reset email was not delivered', ['user_id' => $this->id]);
-        }
+        $id = $this->id;
+        defer(fn () => \App\Jobs\SendPasswordResetEmailJob::dispatchSync($id, (string) $token));
     }
 
     protected function casts(): array
@@ -103,6 +97,8 @@ class User extends Authenticatable
             'google_scopes' => 'array',
             'google_token_expires_at' => 'datetime',
             'google_calendar_synced_at' => 'datetime',
+            'admin_permissions' => 'array',
+            'phone_verified_at' => 'datetime',
         ];
     }
 
@@ -264,22 +260,13 @@ class User extends Authenticatable
         return $this->activeSubscription()?->plan ?? Plan::where('code', 'free')->first();
     }
 
+    /**
+     * Upload allowance for the current period: weekly on the Free plan (3 lectures), monthly on the others.
+     * Keys: mode, uploads_used, uploads_limit, remaining, period_start, renews_at, timezone, max_lecture_minutes.
+     */
     public function getCurrentUsage(): array
     {
-        $period = now()->format('Y-m');
-        $counter = $this->usageCounters()->firstOrCreate(
-            ['period' => $period],
-            ['uploads_used' => 0]
-        );
-        $limit = (int) ($this->currentPlan()?->features['uploads_per_month'] ?? 3);
-
-        return [
-            'uploads_used' => $counter->uploads_used,
-            'uploads_limit' => $limit,
-            // A negative limit means unlimited (see the Premium plan), so it can
-            // never be treated as "nothing left".
-            'remaining' => $limit < 0 ? PHP_INT_MAX : max(0, $limit - $counter->uploads_used),
-        ];
+        return app(\App\Services\UploadQuota::class)->summary($this);
     }
 
     /**
@@ -312,18 +299,10 @@ class User extends Authenticatable
         return $this->impersonatorId() !== null;
     }
 
-    /** Zero this month's upload counter. Returns what it was before. */
+    /** Gives this period's upload allowance back (admin action). Returns how much had been used. */
     public function resetCurrentUsage(): int
     {
-        $counter = $this->usageCounters()->firstOrCreate(
-            ['period' => now()->format('Y-m')],
-            ['uploads_used' => 0]
-        );
-
-        $previous = (int) $counter->uploads_used;
-        $counter->update(['uploads_used' => 0]);
-
-        return $previous;
+        return app(\App\Services\UploadQuota::class)->reset($this);
     }
 
     public function notificationPreferences(): array
@@ -336,8 +315,6 @@ class User extends Authenticatable
 
     public function canUpload(): bool
     {
-        $usage = $this->getCurrentUsage();
-
-        return $usage['remaining'] > 0;
+        return app(\App\Services\UploadQuota::class)->canUpload($this);
     }
 }

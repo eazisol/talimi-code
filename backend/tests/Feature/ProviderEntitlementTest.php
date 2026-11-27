@@ -106,11 +106,13 @@ class ProviderEntitlementTest extends TestCase
         $this->actingAs($mentor)->putJson('/api/v1/mentor/profile', ['bio' => 'Hello'])->assertOk();
     }
 
-    public function test_admins_bypass_the_provider_gate(): void
+    public function test_admins_do_not_enter_the_provider_area_at_all(): void
     {
+        // Roles are strictly separated: an admin manages providers from /admin, it never opens
+        // the provider's own earnings, students or availability screens.
         $admin = $this->user('admin@example.com', 'admin');
 
-        $this->actingAs($admin)->getJson('/api/v1/mentor/earnings')->assertOk();
+        $this->actingAs($admin)->getJson('/api/v1/mentor/earnings')->assertForbidden();
     }
 
     public function test_auth_me_reports_the_provider_status(): void

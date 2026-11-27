@@ -308,6 +308,12 @@ class SessionB4Test extends TestCase
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'accept'])->assertUnprocessable();
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'decline'])->assertUnprocessable();
 
+        // Not before the session has started: the booking is still in the future.
+        $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'complete'])->assertUnprocessable()
+            ->assertJsonValidationErrors('action');
+        $this->assertSame('upcoming', MentorSession::find($id)->status);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-13 09:00:00', 'UTC')->addHours(2));
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'complete'])->assertOk()->assertJsonPath('data.status', 'completed');
         $this->assertDatabaseHas('notifications', ['user_id' => $student->id, 'type' => 'session.completed']);
 
@@ -431,22 +437,9 @@ class SessionB4Test extends TestCase
 
     // ---- messaging --------------------------------------------------------
 
-    /** CLIENT DECISION (AUD-P2-012): by default anyone may start a conversation with any user, as before. */
-    public function test_new_conversations_are_open_by_default(): void
+    /** Client decision 2026-11-27 (#34): students write to any publicly available provider without a booking. */
+    public function test_student_may_message_a_bookable_mentor_but_not_arbitrary_users(): void
     {
-        $this->assertFalse(config('services.messaging.restrict_new_conversations'));
-        $a = $this->user();
-        $b = $this->user();
-        $hidden = $this->mentor(plan: false);
-
-        $this->actingAs($a)->postJson('/api/v1/conversations', ['user_id' => $b->id, 'body' => 'hi'])->assertCreated();
-        $this->actingAs($a)->postJson('/api/v1/conversations', ['user_id' => $hidden->user_id])->assertCreated();
-        $this->actingAs($this->user('mentor'))->postJson('/api/v1/conversations', ['user_id' => $b->id])->assertCreated();
-    }
-
-    public function test_student_may_message_a_bookable_mentor_but_not_arbitrary_users_when_restricted(): void
-    {
-        config(['services.messaging.restrict_new_conversations' => true]);
         $p = $this->mentor();
         $student = $this->user();
         $stranger = $this->user();
@@ -460,9 +453,8 @@ class SessionB4Test extends TestCase
         $this->assertSame(1, Conversation::count());
     }
 
-    public function test_mentor_cannot_cold_message_students_but_can_message_booked_students_when_restricted(): void
+    public function test_mentor_cannot_cold_message_students_but_can_message_booked_students(): void
     {
-        config(['services.messaging.restrict_new_conversations' => true]);
         $p = $this->mentor();
         $mentor = User::find($p->user_id);
         $booked = $this->user();

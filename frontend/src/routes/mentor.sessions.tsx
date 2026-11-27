@@ -22,6 +22,7 @@ import { ApiError, errorMessage } from "@/lib/api";
 import {
   AVATAR_TINTS,
   formatSession,
+  sessionNotStarted,
   initialsOf,
   sessionsApi,
   type SessionDto,
@@ -228,7 +229,7 @@ function SessionsPage() {
       {!loading && !error && (
         <div className="space-y-3">
           {rows.map((s, i) => {
-            const when = formatSession(s.scheduled_at);
+            const when = formatSession(s.scheduled_at, s.timezone);
             return (
               <Card
                 key={s.id}
@@ -261,7 +262,10 @@ function SessionsPage() {
                 </div>
                 <div className="text-sm">
                   <p className="font-medium">{when.date}</p>
-                  <p className="text-muted-foreground">{when.time}</p>
+                  <p className="text-muted-foreground">
+                    {when.time}
+                    {when.tz ? <span className="ms-1 text-xs">({when.tz})</span> : null}
+                  </p>
                 </div>
                 <p className="w-16 text-end font-semibold">${s.price}</p>
                 <Badge className={statusColor[s.status]}>{statusLabel(t, s.status)}</Badge>
@@ -312,7 +316,17 @@ function SessionsPage() {
                       >
                         <MessageSquare className="h-4 w-4" /> {t.mentorSessions.shareLink}
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => act(s, "complete")}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={sessionNotStarted(s.scheduled_at)}
+                        title={
+                          sessionNotStarted(s.scheduled_at)
+                            ? t.mentorSessions.notStartedYet
+                            : undefined
+                        }
+                        onClick={() => act(s, "complete")}
+                      >
                         {t.mentorSessions.markComplete}
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => act(s, "cancel")}>

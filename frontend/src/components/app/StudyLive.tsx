@@ -201,7 +201,7 @@ export function StudyLive({
   );
 }
 
-function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto) => void }) {
+export function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto) => void }) {
   const { t } = useAppT();
   return (
     <div>
@@ -236,7 +236,7 @@ function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto)
   );
 }
 
-function DeckStudy({
+export function DeckStudy({
   deck,
   onBack,
   onChange,
@@ -413,7 +413,7 @@ function DeckStudy({
   );
 }
 
-function QuizList({
+export function QuizList({
   quizzes,
   summaries,
   folders,
@@ -475,7 +475,9 @@ function QuizList({
             <div className="min-w-0 flex-1">
               <h3 className="truncate font-semibold">{quiz.title}</h3>
               <p className="text-xs text-muted-foreground">
-                {fill(t.studyTools.questionsCount, { count: quiz.questions?.length ?? 0 })}
+                {fill(t.studyTools.questionsCount, {
+                  count: quiz.questions?.length ?? quiz.questions_count ?? 0,
+                })}
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => onOpen(quiz)}>
@@ -536,7 +538,7 @@ function QuizList({
   );
 }
 
-function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
+export function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
   const { t } = useAppT();
   const questions = quiz.questions ?? [];
   const [index, setIndex] = useState(0);
@@ -619,7 +621,7 @@ function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
     </div>
   );
 }
-function GlossaryPanel({ summaries }: { summaries: SummaryDto[] }) {
+export function GlossaryPanel({ summaries }: { summaries: SummaryDto[] }) {
   const { t } = useAppT();
   const [terms, setTerms] = useState<GlossaryTermDto[]>([]);
   const [loading, setLoading] = useState(true);

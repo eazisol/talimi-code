@@ -54,6 +54,7 @@ import { Route as AdminChatbotRouteImport } from './routes/admin.chatbot'
 import { Route as AdminCollegesRouteImport } from './routes/admin.colleges'
 import { Route as AdminCommunityRouteImport } from './routes/admin.community'
 import { Route as AdminFeedbacksRouteImport } from './routes/admin.feedbacks'
+import { Route as AdminIntegrationsRouteImport } from './routes/admin.integrations'
 import { Route as AdminListRouteImport } from './routes/admin.list'
 import { Route as AdminMajorsRouteImport } from './routes/admin.majors'
 import { Route as AdminMentorsRouteImport } from './routes/admin.mentors'
@@ -62,6 +63,7 @@ import { Route as AdminProcessingRouteImport } from './routes/admin.processing'
 import { Route as AdminReviewsRouteImport } from './routes/admin.reviews'
 import { Route as AdminSummariesRouteImport } from './routes/admin.summaries'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
+import { Route as AdminWhatsappRouteImport } from './routes/admin.whatsapp'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as MentorIndexRouteImport } from './routes/mentor.index'
@@ -77,6 +79,7 @@ import { Route as MentorsIdRouteImport } from './routes/mentors.$id'
 import { Route as ProfileIndexRouteImport } from './routes/profile.index'
 import { Route as ProfileEditRouteImport } from './routes/profile.edit'
 import { Route as ProfileSettingsRouteImport } from './routes/profile.settings'
+import { Route as ProfileSubscriptionRouteImport } from './routes/profile.subscription'
 import { Route as ReviewIdRouteImport } from './routes/review.$id'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SummariesIndexRouteImport } from './routes/summaries.index'
@@ -310,6 +313,11 @@ const AdminFeedbacksRoute = AdminFeedbacksRouteImport.update({
   path: '/feedbacks',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminIntegrationsRoute = AdminIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminListRoute = AdminListRouteImport.update({
   id: '/list',
   path: '/list',
@@ -348,6 +356,11 @@ const AdminSummariesRoute = AdminSummariesRouteImport.update({
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminWhatsappRoute = AdminWhatsappRouteImport.update({
+  id: '/whatsapp',
+  path: '/whatsapp',
   getParentRoute: () => AdminRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -423,6 +436,11 @@ const ProfileEditRoute = ProfileEditRouteImport.update({
 const ProfileSettingsRoute = ProfileSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => ProfileRoute,
+} as any)
+const ProfileSubscriptionRoute = ProfileSubscriptionRouteImport.update({
+  id: '/subscription',
+  path: '/subscription',
   getParentRoute: () => ProfileRoute,
 } as any)
 const ReviewIdRoute = ReviewIdRouteImport.update({
@@ -506,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
@@ -514,6 +533,7 @@ export interface FileRoutesByFullPath {
   '/admin/reviews': typeof AdminReviewsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/mentor/earnings': typeof MentorEarningsRoute
@@ -526,6 +546,7 @@ export interface FileRoutesByFullPath {
   '/mentors/$id': typeof MentorsIdRoute
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
+  '/profile/subscription': typeof ProfileSubscriptionRoute
   '/review/$id': typeof ReviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
@@ -578,6 +599,7 @@ export interface FileRoutesByTo {
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
@@ -585,6 +607,7 @@ export interface FileRoutesByTo {
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/mentor/earnings': typeof MentorEarningsRoute
@@ -597,6 +620,7 @@ export interface FileRoutesByTo {
   '/mentors/$id': typeof MentorsIdRoute
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
+  '/profile/subscription': typeof ProfileSubscriptionRoute
   '/review/$id': typeof ReviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
@@ -655,6 +679,7 @@ export interface FileRoutesById {
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
@@ -663,6 +688,7 @@ export interface FileRoutesById {
   '/admin/reviews': typeof AdminReviewsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/blog_/$slug': typeof BlogSlugRoute
   '/mentor/earnings': typeof MentorEarningsRoute
@@ -675,6 +701,7 @@ export interface FileRoutesById {
   '/mentors/$id': typeof MentorsIdRoute
   '/profile/edit': typeof ProfileEditRoute
   '/profile/settings': typeof ProfileSettingsRoute
+  '/profile/subscription': typeof ProfileSubscriptionRoute
   '/review/$id': typeof ReviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/summaries/$id': typeof SummariesIdRoute
@@ -734,6 +761,7 @@ export interface FileRouteTypes {
     | '/admin/colleges'
     | '/admin/community'
     | '/admin/feedbacks'
+    | '/admin/integrations'
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
@@ -742,6 +770,7 @@ export interface FileRouteTypes {
     | '/admin/reviews'
     | '/admin/summaries'
     | '/admin/users'
+    | '/admin/whatsapp'
     | '/auth/callback'
     | '/blog/$slug'
     | '/mentor/earnings'
@@ -754,6 +783,7 @@ export interface FileRouteTypes {
     | '/mentors/$id'
     | '/profile/edit'
     | '/profile/settings'
+    | '/profile/subscription'
     | '/review/$id'
     | '/share/$token'
     | '/summaries/$id'
@@ -806,6 +836,7 @@ export interface FileRouteTypes {
     | '/admin/colleges'
     | '/admin/community'
     | '/admin/feedbacks'
+    | '/admin/integrations'
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
@@ -813,6 +844,7 @@ export interface FileRouteTypes {
     | '/admin/processing'
     | '/admin/reviews'
     | '/admin/users'
+    | '/admin/whatsapp'
     | '/auth/callback'
     | '/blog/$slug'
     | '/mentor/earnings'
@@ -825,6 +857,7 @@ export interface FileRouteTypes {
     | '/mentors/$id'
     | '/profile/edit'
     | '/profile/settings'
+    | '/profile/subscription'
     | '/review/$id'
     | '/share/$token'
     | '/summaries/$id'
@@ -882,6 +915,7 @@ export interface FileRouteTypes {
     | '/admin/colleges'
     | '/admin/community'
     | '/admin/feedbacks'
+    | '/admin/integrations'
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
@@ -890,6 +924,7 @@ export interface FileRouteTypes {
     | '/admin/reviews'
     | '/admin/summaries'
     | '/admin/users'
+    | '/admin/whatsapp'
     | '/auth/callback'
     | '/blog_/$slug'
     | '/mentor/earnings'
@@ -902,6 +937,7 @@ export interface FileRouteTypes {
     | '/mentors/$id'
     | '/profile/edit'
     | '/profile/settings'
+    | '/profile/subscription'
     | '/review/$id'
     | '/share/$token'
     | '/summaries/$id'
@@ -1279,6 +1315,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminFeedbacksRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/integrations': {
+      id: '/admin/integrations'
+      path: '/integrations'
+      fullPath: '/admin/integrations'
+      preLoaderRoute: typeof AdminIntegrationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/list': {
       id: '/admin/list'
       path: '/list'
@@ -1333,6 +1376,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/admin/users'
       preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/whatsapp': {
+      id: '/admin/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/admin/whatsapp'
+      preLoaderRoute: typeof AdminWhatsappRouteImport
       parentRoute: typeof AdminRoute
     }
     '/auth/callback': {
@@ -1440,6 +1490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileSettingsRouteImport
       parentRoute: typeof ProfileRoute
     }
+    '/profile/subscription': {
+      id: '/profile/subscription'
+      path: '/subscription'
+      fullPath: '/profile/subscription'
+      preLoaderRoute: typeof ProfileSubscriptionRouteImport
+      parentRoute: typeof ProfileRoute
+    }
     '/review/$id': {
       id: '/review/$id'
       path: '/review/$id'
@@ -1512,6 +1569,7 @@ interface AdminRouteChildren {
   AdminCollegesRoute: typeof AdminCollegesRoute
   AdminCommunityRoute: typeof AdminCommunityRoute
   AdminFeedbacksRoute: typeof AdminFeedbacksRoute
+  AdminIntegrationsRoute: typeof AdminIntegrationsRoute
   AdminListRoute: typeof AdminListRoute
   AdminMajorsRoute: typeof AdminMajorsRoute
   AdminMentorsRoute: typeof AdminMentorsRoute
@@ -1520,6 +1578,7 @@ interface AdminRouteChildren {
   AdminReviewsRoute: typeof AdminReviewsRoute
   AdminSummariesRoute: typeof AdminSummariesRouteWithChildren
   AdminUsersRoute: typeof AdminUsersRoute
+  AdminWhatsappRoute: typeof AdminWhatsappRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
@@ -1529,6 +1588,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCollegesRoute: AdminCollegesRoute,
   AdminCommunityRoute: AdminCommunityRoute,
   AdminFeedbacksRoute: AdminFeedbacksRoute,
+  AdminIntegrationsRoute: AdminIntegrationsRoute,
   AdminListRoute: AdminListRoute,
   AdminMajorsRoute: AdminMajorsRoute,
   AdminMentorsRoute: AdminMentorsRoute,
@@ -1537,6 +1597,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminReviewsRoute: AdminReviewsRoute,
   AdminSummariesRoute: AdminSummariesRouteWithChildren,
   AdminUsersRoute: AdminUsersRoute,
+  AdminWhatsappRoute: AdminWhatsappRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -1583,12 +1644,14 @@ const MentorsRouteWithChildren =
 interface ProfileRouteChildren {
   ProfileEditRoute: typeof ProfileEditRoute
   ProfileSettingsRoute: typeof ProfileSettingsRoute
+  ProfileSubscriptionRoute: typeof ProfileSubscriptionRoute
   ProfileIndexRoute: typeof ProfileIndexRoute
 }
 
 const ProfileRouteChildren: ProfileRouteChildren = {
   ProfileEditRoute: ProfileEditRoute,
   ProfileSettingsRoute: ProfileSettingsRoute,
+  ProfileSubscriptionRoute: ProfileSubscriptionRoute,
   ProfileIndexRoute: ProfileIndexRoute,
 }
 

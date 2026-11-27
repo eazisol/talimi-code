@@ -16,6 +16,7 @@ class ConversationMessageResource extends JsonResource
             'sender_name' => $this->whenLoaded('sender', fn () => $this->sender?->name),
             'body' => $this->body,
             'read_at' => $this->read_at?->toIso8601String(),
+            'offer' => $this->relationLoaded('offer') && $this->offer ? (new ChatOfferResource($this->offer))->resolve() : null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

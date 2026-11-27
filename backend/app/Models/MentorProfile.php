@@ -66,6 +66,7 @@ class MentorProfile extends Model
     {
         return $this->verification_status === 'approved'
             && $this->is_listed
+            && $this->user?->status === 'active'
             && (bool) $this->user?->provider_plan_active;
     }
 
@@ -75,7 +76,7 @@ class MentorProfile extends Model
         return $query
             ->where('verification_status', 'approved')
             ->where('is_listed', true)
-            ->whereHas('user', fn (Builder $u) => $u->where('provider_plan_active', true));
+            ->whereHas('user', fn (Builder $u) => $u->where('provider_plan_active', true)->where('status', 'active'));
     }
 
     public static function uniqueSlug(string $name, ?int $ignoreId = null): string

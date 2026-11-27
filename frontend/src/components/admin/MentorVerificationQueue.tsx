@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ export function MentorVerificationQueue() {
   const { t } = useAppT();
   const tv = t.adminVerification;
   const tm = t.mentorB4;
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("pending");
   const [list, setList] = useState<MentorDto[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -50,6 +52,7 @@ export function MentorVerificationQueue() {
     try {
       await mentorApi.approveMentor(mentor.profile_id);
       toast.success(fill(tv.approvedToast, { name: mentor.name }));
+      void queryClient.invalidateQueries({ queryKey: ["admin", "people"] });
       await load(tab);
     } catch (error) {
       toast.error(errorMessage(error, tv.actionFailed));
@@ -70,6 +73,7 @@ export function MentorVerificationQueue() {
       toast.success(fill(tv.rejectedToast, { name: rejecting.name }));
       setRejecting(null);
       setReason("");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "people"] });
       await load(tab);
     } catch (error) {
       toast.error(errorMessage(error, tv.actionFailed));

@@ -12,7 +12,10 @@ test("favicon is served and linked", async ({ page, request, baseURL }) => {
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toContain("image/png");
   await page.goto("/");
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.png");
+  // the PNG favicon and the .ico fallback are both linked (the head has more than one rel=icon)
+  const hrefs = await page.locator('link[rel="icon"]').evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+  expect(hrefs).toContain("/favicon.png");
+  expect(hrefs).toContain("/favicon.ico");
 });
 
 for (const lang of LANGS) {

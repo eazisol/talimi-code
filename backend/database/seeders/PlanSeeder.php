@@ -15,11 +15,11 @@ class PlanSeeder extends Seeder
                 'name' => 'Free',
                 'description' => 'Best for exploring.',
                 'sort_order' => 1,
-                'highlights' => ['3 recordings / month', 'Basic AI summaries', 'Community access'],
+                'highlights' => ['3 lectures / week', 'Up to 120 minutes per lecture', 'Basic AI summaries', 'Community access'],
                 'price_cents' => 0,
                 'interval' => 'monthly',
                 'features' => [
-                    'uploads_per_month' => 3,
+                    'uploads_per_week' => 3,
                     'max_lecture_minutes' => 120,
                     'storage_mb' => 100,
                     'summaries_limit' => 10,

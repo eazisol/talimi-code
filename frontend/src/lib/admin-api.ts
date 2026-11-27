@@ -31,8 +31,36 @@ export type AdminStats = {
     openai_configured: boolean;
     summary_provider: string;
     recordings_bytes: number;
+    database_ok?: boolean;
+    scheduler?: string;
+    /** Registry-driven integration health; null when the admin may not view integrations. */
+    integrations?: {
+      items: {
+        key: string;
+        name: string;
+        category: string;
+        criticality: string;
+        status: string;
+        stale: boolean;
+        enabled: boolean;
+        link: string;
+      }[];
+      critical_failures: string[];
+      optional_failures: string[];
+      pending_changes: number;
+      active_ai_provider: string;
+      ai_ready: boolean;
+    } | null;
   };
-  reports: { id: number; type: string; detail: string; when: string; status: string }[];
+  reports: {
+    id: number;
+    type: string;
+    detail: string;
+    when: string;
+    status: string;
+    target_type?: string;
+    created_at?: string;
+  }[];
 };
 
 export function fetchAdminStats() {

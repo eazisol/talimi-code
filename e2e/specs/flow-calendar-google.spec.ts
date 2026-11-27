@@ -223,7 +223,12 @@ async function connectGoogle(request: APIRequestContext, user: RoleUser) {
   const callback = hop1.headers().location;
   const hop2 = await request.get(callback, { maxRedirects: 0 });
   expect([301, 302]).toContain(hop2.status());
-  expect(hop2.headers().location).toContain("connected=calendar");
+  // The callback no longer attaches tokens by itself: it parks the grant behind a one-time code that the
+  // signed-in initiator confirms (what the SPA's /auth/google/complete page does).
+  const location = hop2.headers().location as string;
+  expect(location).toContain("/auth/google/complete?code=");
+  const code = new URL(location).searchParams.get("code") as string;
+  await expectJson(await api.post("/auth/google/confirm-link", { code }), 200);
   await expect
     .poll(async () => (await (await api.get("/calendar/status")).json()).connected)
     .toBe(true);

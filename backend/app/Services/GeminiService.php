@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 
 class GeminiService implements AiSummaryProvider
 {
@@ -79,6 +80,183 @@ class GeminiService implements AiSummaryProvider
     {
         return max(1, (int) config('services.gemini.generate_timeout', 300));
     }
+
+    // -------------------------------------------------------------------------
+    // CM-B5: Document extraction (PDF / plain-text sources)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Extract readable text from a non-audio source attached to a lecture.
+     *
+     * For PDFs the file is uploaded to the Gemini Files API (which natively
+     * understands PDF documents) and the model extracts the full text.
+     * For plain-text / markdown files the content is read directly from storage.
+     *
+     * @throws AiRequestFailedException
+     */
+    public function extractFromDocument(Lecture $lecture): string
+    {
+        $sourceType = (string) ($lecture->source_type ?? 'audio');
+        $documentPath = (string) ($lecture->document_path ?? '');
+
+        if ($documentPath === '' || ! Storage::disk('private')->exists($documentPath)) {
+            throw new AiRequestFailedException('Document path is missing or the file no longer exists.');
+        }
+
+        if ($sourceType === 'text' || $sourceType === 'manual') {
+            $content = Storage::disk('private')->get($documentPath);
+            $text = trim(is_string($content) ? $content : '');
+
+            if ($text === '') {
+                throw new AiRequestFailedException('The uploaded text file is empty.');
+            }
+
+            return $text;
+        }
+
+        if ($sourceType === 'pdf') {
+            return $this->extractTextFromPdf($lecture, $documentPath);
+        }
+
+        throw new AiRequestFailedException("Unsupported source_type '{$sourceType}' for document extraction.");
+    }
+
+    /**
+     * Upload a PDF to the Gemini Files API and ask the model to extract its text.
+     *
+     * Gemini natively understands PDF files via the Files API — no server-side
+     * PDF parser is required.
+     *
+     * @throws AiRequestFailedException
+     */
+    private function extractTextFromPdf(Lecture $lecture, string $documentPath): string
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+        $file = $this->uploadDocument($lecture, $documentPath, 'application/pdf');
+
+        try {
+            [$result, $model] = $this->generateContentWithFallback(
+                $this->summaryModels(),
+                [
+                    'systemInstruction' => [
+                        'parts' => [[
+                            'text' => 'You extract the full readable text from educational PDF documents. '
+                                .'Return only the extracted text, preserving paragraph structure. '
+                                .'Do not add commentary, headings not present in the original, or formatting.',
+                        ]],
+                    ],
+                    'contents' => [[
+                        'parts' => [
+                            ['text' => 'Extract the complete text of this document. Preserve the original paragraph and section structure.'],
+                            ['file_data' => [
+                                'mime_type' => 'application/pdf',
+                                'file_uri'  => $file['uri'],
+                            ]],
+                        ],
+                    ]],
+                ],
+                timeout: $this->generateTimeout(),
+                context: 'PDF text extraction',
+                lecture: $lecture,
+            );
+        } finally {
+            $this->deleteFile($file['name']);
+        }
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+
+        $text = trim($this->stripCodeFence($this->extractText($result)));
+
+        if ($text === '') {
+            throw new AiRequestFailedException('Gemini returned empty text for the PDF.');
+        }
+
+        return $text;
+    }
+
+    /**
+     * Upload a non-audio document (PDF, etc.) to the Gemini Files API.
+     *
+     * @return array{name: string, uri: string, mimeType: string}
+     */
+    private function uploadDocument(Lecture $lecture, string $storagePath, string $mimeType): array
+    {
+        $path = Storage::disk('private')->path($storagePath);
+        $size = Storage::disk('private')->size($storagePath);
+        $displayName = basename($storagePath);
+
+        $start = Http::timeout(60)
+            ->withHeaders([
+                'x-goog-api-key'                        => $this->apiKey,
+                'X-Goog-Upload-Protocol'                => 'resumable',
+                'X-Goog-Upload-Command'                 => 'start',
+                'X-Goog-Upload-Header-Content-Length'   => (string) $size,
+                'X-Goog-Upload-Header-Content-Type'     => $mimeType,
+            ])
+            ->post($this->baseUrl().'/upload/v1beta/files', [
+                'file' => ['display_name' => $displayName],
+            ]);
+
+        if ($start->failed()) {
+            $this->fail('document upload could not be started', $lecture, $start->body(), $start->status());
+        }
+
+        $uploadUrl = $start->header('X-Goog-Upload-URL');
+
+        if (blank($uploadUrl)) {
+            $this->fail('document upload URL was missing from the response', $lecture, $start->body());
+        }
+
+        $handle = fopen($path, 'rb');
+
+        if ($handle === false) {
+            $this->fail('document file could not be opened', $lecture, $path);
+        }
+
+        try {
+            $upload = Http::timeout(600)
+                ->withHeaders([
+                    'Content-Length'            => (string) $size,
+                    'X-Goog-Upload-Offset'      => '0',
+                    'X-Goog-Upload-Command'     => 'upload, finalize',
+                ])
+                ->withBody($handle, $mimeType)
+                ->post($uploadUrl);
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+        }
+
+        if ($upload->failed()) {
+            $this->fail('document upload failed', $lecture, $upload->body(), $upload->status());
+        }
+
+        $file = $upload->json('file', []);
+
+        if (blank($file['name'] ?? null) || blank($file['uri'] ?? null)) {
+            $this->fail('document upload returned no file handle', $lecture, $upload->body());
+        }
+
+        try {
+            $this->awaitActiveFile($file, $lecture);
+        } catch (AiRequestFailedException $e) {
+            $this->deleteFile($file['name']);
+            throw $e;
+        }
+
+        return [
+            'name'     => $file['name'],
+            'uri'      => $file['uri'],
+            'mimeType' => $file['mimeType'] ?? $mimeType,
+        ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Audio transcription
+    // -------------------------------------------------------------------------
 
     public function transcribe(Lecture $lecture): string
     {
@@ -485,6 +663,173 @@ Rules:
         }
 
         return $answer;
+    }
+
+    /**
+     * Answer a follow-up question using prior conversation turns as multi-turn context.
+     *
+     * @param  array<int, array{role: string, text: string}>  $priorTurns
+     */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $passage = blank($selection) ? '' : "\n\nThe student highlighted this passage:\n\"{$selection}\"";
+        $contextPrefix = "Study material:\n{$content}{$passage}\n\n";
+
+        // Build multi-turn contents array.
+        $contents = [];
+
+        // The first user turn carries the full study material as context.
+        // Subsequent turns are plain conversation exchanges.
+        foreach ($priorTurns as $i => $turn) {
+            $geminiRole = $turn['role'] === 'assistant' ? 'model' : 'user';
+            $text = $i === 0 ? $contextPrefix . $turn['text'] : $turn['text'];
+            $contents[] = ['role' => $geminiRole, 'parts' => [['text' => $text]]];
+        }
+
+        // Append the new question. If there were no prior turns, prepend context.
+        $newText = empty($priorTurns) ? $contextPrefix . $question : $question;
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $newText]]];
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a patient study tutor. Answer using the study material provided. Be concise (at most three short paragraphs), use plain language, and say clearly when the material does not contain the answer. Reply in the same language as the question.']],
+                ],
+                'contents' => $contents,
+            ],
+            timeout: $this->generateTimeout(),
+            context: 'ask ai with context',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+
+        $answer = trim($this->stripCodeFence($this->extractText($result)));
+
+        if ($answer === '') {
+            throw new AiRequestFailedException('Gemini returned an empty answer');
+        }
+
+        return $answer;
+    }
+
+    /**
+     * Rewrite a passage according to a student instruction.
+     *
+     * @return array{original: string, proposed: string}
+     *
+     * @throws AiRequestFailedException
+     */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $prompt = "Passage:\n{$passage}\n\nInstruction:\n{$instruction}";
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a writing assistant helping a student improve their notes. When given a passage and an instruction, return ONLY a JSON object (no markdown, no code fences): {"original": "<exact original>", "proposed": "<improved version>"}. Preserve the original meaning and language. Do not add extra keys.']],
+                ],
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]],
+                ],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => [
+                        'type' => 'OBJECT',
+                        'properties' => [
+                            'original' => ['type' => 'STRING'],
+                            'proposed' => ['type' => 'STRING'],
+                        ],
+                        'required' => ['original', 'proposed'],
+                    ],
+                ],
+            ],
+            timeout: $this->generateTimeout(),
+            context: 'rewrite passage',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+
+        $raw = trim($this->stripCodeFence($this->extractText($result)));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || blank($decoded['original'] ?? null) || blank($decoded['proposed'] ?? null)) {
+            throw new AiRequestFailedException('Gemini returned an unexpected rewrite response');
+        }
+
+        return [
+            'original' => (string) $decoded['original'],
+            'proposed' => (string) $decoded['proposed'],
+        ];
+    }
+
+    /**
+     * Suggest a chart from study material.
+     * Returns null when no suitable quantitative data is found.
+     *
+     * @return array{type: string, title: string, labels: array<int, string>, data: array<int, float|int>}|null
+     *
+     * @throws AiRequestFailedException
+     */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $source = blank($selection) ? $content : $selection;
+        $prompt = "Study material:\n{$source}\n\nIf this content contains numeric data suitable for a chart, extract it. Return ONLY a JSON object: {\"type\":\"bar\",\"title\":\"...\",\"labels\":[...],\"data\":[...]}. If no suitable data exists, return {\"type\":null}.";
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a data visualization assistant for student notes. Extract quantitative data for a simple chart (bar, line, or pie). Keep labels short. Return null type if no numeric data exists.']],
+                ],
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]],
+                ],
+            ],
+            timeout: $this->generateTimeout(),
+            context: 'suggest graph',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+
+        $raw = trim($this->stripCodeFence($this->extractText($result)));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || ($decoded['type'] ?? null) === null) {
+            return null;
+        }
+
+        $type = in_array($decoded['type'], ['bar', 'line', 'pie'], true) ? $decoded['type'] : 'bar';
+        $labels = array_values(array_filter(array_map('strval', (array) ($decoded['labels'] ?? []))));
+        $rawData = (array) ($decoded['data'] ?? []);
+        $data = array_values(array_map(fn ($v) => is_numeric($v) ? (float) $v : 0.0, $rawData));
+
+        if (empty($labels) || empty($data)) {
+            return null;
+        }
+
+        return [
+            'type'   => $type,
+            'title'  => (string) ($decoded['title'] ?? 'Chart'),
+            'labels' => $labels,
+            'data'   => $data,
+        ];
     }
 
     /**

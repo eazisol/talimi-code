@@ -24,7 +24,7 @@ async function latinStrings(page: Page) {
   return page.evaluate(() => {
     const out = new Set<string>();
     const ok = (s: string) => {
-      const t = s.replace(/https?:\/\/\S+|\S+@\S+|\bE2E\b[^\n]*|Google Calendar|Talimi|Zoom|Google|WhatsApp|Gemini|OpenAI|API|PDF|JPG|PNG|ID|AI|MB|GB|USD|CV|OTP|alt\+T|^English$|^UTC$|[A-Z][a-z]+\/[A-Za-z_]+/g, "");
+      const t = s.replace(/https?:\/\/\S+|\S+@\S+|\bE2E\b[^\n]*|B5 Major \S+|php artisan queue:work|Google Calendar|Talimi|Zoom|Google|WhatsApp|Gemini|OpenAI|API|PDF|JPG|PNG|ID|AI|MB|GB|USD|CV|OTP|alt\+T|^English$|^UTC$|[A-Z][a-z]+\/[A-Za-z_]+/g, "");
       return !/[A-Za-z]{3,}/.test(t);
     };
     const hidden = (el: Element | null) => {

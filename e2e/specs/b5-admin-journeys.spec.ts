@@ -4,6 +4,7 @@ import { adminPeopleSections } from "../../frontend/src/lib/i18n/admin-people";
 import { expect, gotoApp, signInWithToken, test, uniqueSuffix } from "../support/fixtures";
 import { apiAs, expectJson, futureSlot, unwrap, type Json } from "../support/flow-helpers";
 import { createAdmin, createMentor, createStudent, freshToken } from "../support/roles";
+import { startSessionNow } from "../support/sessions-b4-helpers";
 
 const en = adminContentSections.en;
 const b5 = adminB5Sections.en.adminB5;
@@ -194,6 +195,7 @@ test.describe("admin journeys (EN, desktop)", () => {
       ),
     );
     await expectJson(await m.post(`/sessions/${booked.id}`, { action: "accept" }), 200);
+    startSessionNow(booked.id);
     await expectJson(await m.post(`/sessions/${booked.id}`, { action: "complete" }), 200);
     const text = `Great mentor ${uniqueSuffix()}`;
     await expectJson(

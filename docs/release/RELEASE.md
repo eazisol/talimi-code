@@ -17,6 +17,7 @@ push/merge to `staging`
 * Only one staging deployment runs at a time (`concurrency: talimi-staging-deploy`); newer pushes wait.
 * The backend goes first. If it fails, the frontend is NOT deployed, so both stay on the previous release.
 * If the backend succeeds but the frontend fails, the run is marked **PARTIAL (VERSION MISMATCH)**, never green.
+* **CORRECTION 2026-11-27:** `frontend/vercel.json` currently has `git.deploymentEnabled.staging = true` (commit `95d6c23`, already on `origin/staging`), so a push to `staging` can start an ungated Vercel build. Turn it off in its own first commit before pushing release work (see `STAGING-RELEASE-PLAN-2026-11-27.md` section 6). The sentence below describes the intended state, not the current file.
 * Vercel's own Git integration is switched off for `staging` and `main` (`frontend/vercel.json` → `git.deploymentEnabled` both `false`), so a push to GitHub never auto-deploys the SPA. Staging frontend releases are **manual-controlled**: GitHub Actions → Staging Deploy (workflow_dispatch) → `vercel deploy --prebuilt`. The commit author's Vercel membership does not matter.
 * The full browser regression (`full-regression.yml`) is NOT part of every push. It runs weekly and on demand; run it before any Production promotion.
 

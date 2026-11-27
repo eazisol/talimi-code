@@ -3,6 +3,8 @@
 use App\Http\Middleware\BlockDuringImpersonation;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\EnsureUserIsMentor;
+use App\Http\Middleware\EnsureUserIsStudent;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -26,11 +28,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'not-impersonating' => BlockDuringImpersonation::class,
             'admin' => EnsureUserIsAdmin::class,
+            'student' => EnsureUserIsStudent::class,
+            'mentor' => EnsureUserIsMentor::class,
             'active' => EnsureUserIsActive::class,
         ]);
 
         // A suspended account is refused straight after authentication.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsActive::class);
+
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsStudent::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsMentor::class);
 
         // Refuse non-admins before any route-model binding can 404 on them.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserIsAdmin::class);

@@ -68,6 +68,8 @@ export type MessageDto = {
   created_at: string;
   /** Present on send responses: false when Reverb/broadcast threw (message still saved). */
   broadcasted?: boolean;
+  /** A provider's booking offer or payment request shown as a card (the body is only a short label). */
+  offer?: import("@/lib/offers-api").ChatOfferDto | null;
 };
 
 export type DueCardDto = {
@@ -192,14 +194,42 @@ export const studyApi = {
     apiRequest<DueCardDto>(`/study/cards/${id}/review`, { method: "POST", body: { grade } }),
 };
 
-/** "2026-08-21T14:00:00Z" -> { date: "Aug 21, 2026", time: "2:00 PM" } */
-export function formatSession(iso?: string | null) {
-  if (!iso) return { date: "—", time: "—" };
+/**
+ * "2026-08-21T14:00:00Z" -> { date: "Aug 21, 2026", time: "5:00 PM", tz: "GMT+3" }
+ *
+ * With a booking timezone (the provider's) the time is shown in that zone, matching the
+ * booking widget; without one it falls back to the viewer's zone. Either way the zone is
+ * returned as a label so a time is never shown without saying whose clock it is.
+ */
+export function formatSession(iso?: string | null, timeZone?: string | null) {
+  if (!iso) return { date: "—", time: "—", tz: "" };
   const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: "numeric" }),
-    time: d.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" }),
+  const zone = (candidate?: string | null) => {
+    if (!candidate) return undefined;
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: candidate });
+      return candidate;
+    } catch {
+      return undefined;
+    }
   };
+  const tz = zone(timeZone);
+  const dateOpts = { month: "short", day: "numeric", year: "numeric", timeZone: tz } as const;
+  const timeOpts = { hour: "numeric", minute: "2-digit", timeZone: tz } as const;
+  const label =
+    new Intl.DateTimeFormat(dateLocale(), { timeZoneName: "short", timeZone: tz })
+      .formatToParts(d)
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  return {
+    date: d.toLocaleDateString(dateLocale(), dateOpts),
+    time: d.toLocaleTimeString(dateLocale(), timeOpts),
+    tz: label,
+  };
+}
+
+/** True while the session start is still in the future (it cannot be completed yet). */
+export function sessionNotStarted(iso?: string | null, now: number = Date.now()) {
+  return !!iso && new Date(iso).getTime() > now;
 }
 
 export function initialsOf(name?: string | null) {

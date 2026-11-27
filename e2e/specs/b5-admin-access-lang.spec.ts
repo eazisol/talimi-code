@@ -198,7 +198,7 @@ test.describe("community admin: ban, paging, thread load-more (EN)", () => {
     const admin = await createAdmin(request, "B5Page");
     const reporter = await createStudent(request, "B5PageRep");
     phpEval(
-      `for ($i = 0; $i < 55; $i++) { App\\Models\\ForumReport::create(['user_id' => $args['u'], 'target_type' => 'thread', 'target_id' => 900000 + $i, 'target_title' => 'Seeded page report ' . $i, 'reason' => 'spam', 'status' => 'open']); } echo json_encode(true);`,
+      `for ($i = 0; $i < 55; $i++) { App\\Models\\ForumReport::create(['user_id' => $args['u'], 'target_type' => 'thread', 'target_id' => 900000 + $i, 'target_title' => 'E2E seeded page report ' . $i, 'reason' => 'spam', 'status' => 'open']); } echo json_encode(true);`,
       { u: reporter.id },
     );
     await signInWithToken(page, admin.token);

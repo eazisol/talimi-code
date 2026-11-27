@@ -39,6 +39,7 @@ class MentorSessionResource extends JsonResource
                 'id' => $this->review->id,
                 'rating' => $this->review->rating,
                 'comment' => $this->review->comment,
+                'tags' => $this->review->tags ?? [],
                 'status' => $this->review->status,
             ] : null),
             'created_at' => $this->created_at,

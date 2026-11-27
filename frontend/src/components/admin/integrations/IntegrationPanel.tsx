@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleDashed,
+  Cloud,
+  ExternalLink,
+  FlaskConical,
+  HardDrive,
+  Loader2,
+  KeyRound,
+  Mail,
+  MessageCircle,
+  Plug,
+  Radio,
+  Send,
+  SlidersHorizontal,
+  Sparkles,
+  CreditCard,
+  Calendar,
+  Bot,
+  XCircle,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { ApiError } from "@/lib/api";
+import { dateLocale } from "@/lib/i18n-lang";
+import { useAppT } from "@/lib/i18n-app";
+import {
+  integrationsApi,
+  type IntegrationFieldDef,
+  type IntegrationHealth,
+  type RequiredAction,
+  type TestOutcome,
+} from "@/lib/integrations-api";
+import { SchemaForm, type SchemaFormState } from "./SchemaForm";
+import { useWithReauth } from "./ReauthProvider";
+
+const ICONS: Record<string, typeof Plug> = {
+  sparkles: Sparkles,
+  bot: Bot,
+  sliders: SlidersHorizontal,
+  key: KeyRound,
+  calendar: Calendar,
+  "hard-drive": HardDrive,
+  mail: Mail,
+  send: Send,
+  radio: Radio,
+  "message-circle": MessageCircle,
+  cloud: Cloud,
+  "credit-card": CreditCard,
+  flask: FlaskConical,
+};
+
+export const providerIcon = (name: string) => ICONS[name] ?? Plug;
+
+/** Tone of a health status badge. */
+export function statusTone(status: string): "ok" | "warn" | "bad" | "muted" {
+  if (status === "connected") return "ok";
+  if (
+    [
+      "restart_required",
+      "external_setup_required",
+      "reauthorization_required",
+      "stale",
+      "degraded",
+      "not_tested",
+    ].includes(status)
+  )
+    return "warn";
+  if (
+    [
+      "invalid_credentials",
+      "permission_denied",
+      "rate_limited",
+      "quota_exceeded",
+      "provider_unavailable",
+      "timeout",
+      "network_error",
+    ].includes(status)
+  )
+    return "bad";
+  return "muted";
+}
+
+export function StatusBadge({ status, stale }: { status: string; stale?: boolean }) {
+  const { t } = useAppT();
+  const tone = statusTone(status);
+  const cls =
+    tone === "ok"
+      ? "border-success/30 bg-success/10 text-success"
+      : tone === "warn"
+        ? "border-warning/40 bg-warning/10 text-warning-foreground"
+        : tone === "bad"
+          ? "border-destructive/30 bg-destructive/10 text-destructive"
+          : "border-border bg-muted text-muted-foreground";
+  return (
+    <Badge
+      variant="outline"
+      className={`gap-1 ${cls}`}
+      data-testid="status-badge"
+      data-status={status}
+    >
+      {tone === "ok" ? (
+        <CheckCircle2 className="h-3 w-3" />
+      ) : tone === "bad" ? (
+        <XCircle className="h-3 w-3" />
+      ) : tone === "warn" ? (
+        <AlertTriangle className="h-3 w-3" />
+      ) : (
+        <CircleDashed className="h-3 w-3" />
+      )}
+      {t.integrationsAdmin.status[status] ?? status}
+      {stale ? ` · ${t.integrationsAdmin.status.stale}` : ""}
+    </Badge>
+  );
+}
+
+function when(iso: string | null | undefined, never: string) {
+  if (!iso) return never;
+  return new Date(iso).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
+}
+
+type Props = { integrationKey: string; permissions: string[]; encryptionAvailable: boolean };
+
+export function IntegrationPanel({ integrationKey, permissions, encryptionAvailable }: Props) {
+  const { t } = useAppT();
+  const a = t.integrationsAdmin;
+  const queryClient = useQueryClient();
+  const withReauth = useWithReauth();
+  const can = (p: string) => permissions.includes(p);
+
+  const detailQuery = useQuery({
+    queryKey: ["admin", "integration", integrationKey],
+    queryFn: () => integrationsApi.detail(integrationKey),
+    staleTime: 0,
+  });
+  const versionsQuery = useQuery({
+    queryKey: ["admin", "integration", integrationKey, "versions"],
+    queryFn: () => integrationsApi.versions(integrationKey),
+  });
+  const errorsQuery = useQuery({
+    queryKey: ["admin", "integration", integrationKey, "errors"],
+    queryFn: () => integrationsApi.errors(integrationKey),
+  });
+
+  const detail = detailQuery.data?.data;
+  const [state, setState] = useState<SchemaFormState>({ values: {}, secrets: {}, clear: {} });
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [outcome, setOutcome] = useState<TestOutcome | null>(null);
+  const [sendTestEmail, setSendTestEmail] = useState(false);
+  const [approveUntested, setApproveUntested] = useState(false);
+  const [clearTarget, setClearTarget] = useState<IntegrationFieldDef | null>(null);
+  const [actions, setActions] = useState<RequiredAction[]>([]);
+
+  // (Re)build the editable state whenever the server detail changes. Existing secrets are never put in state.
+  useEffect(() => {
+    if (!detail) return;
+    const values: Record<string, unknown> = {};
+    for (const f of detail.fields) {
+      if (f.sensitive) continue;
+      values[f.name] = detail.pending?.values?.[f.name] ?? f.value ?? "";
+    }
+    setState({ values, secrets: {}, clear: {} });
+    setErrors({});
+  }, [detail]);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["admin", "integration", integrationKey] });
+    await queryClient.invalidateQueries({ queryKey: ["admin", "integrations"] });
+  };
+
+  const changedFields = useMemo(() => {
+    if (!detail) return {} as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const f of detail.fields) {
+      if (!f.editable || f.type === "readonly") continue;
+      if (f.sensitive) {
+        if ((state.secrets[f.name] ?? "") !== "") out[f.name] = state.secrets[f.name];
+        continue;
+      }
+      const base = detail.pending?.values?.[f.name] ?? f.value ?? "";
+      if (JSON.stringify(state.values[f.name] ?? "") !== JSON.stringify(base))
+        out[f.name] = state.values[f.name];
+    }
+    return out;
+  }, [detail, state]);
+  const clearList = Object.keys(state.clear).filter((k) => state.clear[k]);
+  const dirty = Object.keys(changedFields).length > 0 || clearList.length > 0;
+
+  function describeError(cause: unknown): string {
+    if (cause instanceof ApiError) {
+      if (cause.status === 409) return a.messages.conflict;
+      if (cause.status === 429) return a.messages.rateLimited;
+      if (cause.status === 403) return a.messages.forbidden;
+      if (cause.status === 422 && cause.errors) {
+        setErrors(cause.errors);
+        return a.messages.validation;
+      }
+      return cause.message;
+    }
+    return a.messages.testFailed;
+  }
+
+  const save = useMutation({
+    mutationFn: () =>
+      withReauth(() =>
+        integrationsApi.savePending(integrationKey, {
+          fields: changedFields,
+          clear: clearList,
+          confirm_clear: clearList.length > 0,
+          lock_version: detail?.config.lock_version,
+        }),
+      ),
+    onSuccess: async () => {
+      // the typed secrets are dropped as soon as the server has them
+      setState((s) => ({ ...s, secrets: {}, clear: {} }));
+      toast.success(a.messages.saved);
+      setOutcome(null);
+      await refresh();
+    },
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.code === "cancelled") return;
+      toast.error(describeError(cause));
+    },
+  });
+
+  const test = useMutation({
+    mutationFn: (target: "active" | "pending") =>
+      integrationsApi.test(integrationKey, target, sendTestEmail),
+    onSuccess: async (res) => {
+      setOutcome(res.data);
+      if (res.data.status === "connected") toast.success(a.messages.tested);
+      else toast.error(a.messages.testFailed);
+      await refresh();
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "integration", integrationKey, "errors"],
+      });
+    },
+    onError: (cause) => toast.error(describeError(cause)),
+  });
+
+  const activate = useMutation({
+    mutationFn: () =>
+      withReauth(() =>
+        integrationsApi.activate(
+          integrationKey,
+          detail!.pending!.id,
+          approveUntested,
+          detail?.config.lock_version,
+        ),
+      ),
+    onSuccess: async (res) => {
+      setActions(res.required_actions);
+      setApproveUntested(false);
+      toast.success(a.messages.activated);
+      await refresh();
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "integration", integrationKey, "versions"],
+      });
+    },
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.code === "cancelled") return;
+      toast.error(describeError(cause));
+    },
+  });
+
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) =>
+      withReauth(() =>
+        integrationsApi.setEnabled(integrationKey, enabled, detail?.config.lock_version),
+      ),
+    onSuccess: async (_res, enabled) => {
+      toast.success(enabled ? a.messages.enabled : a.messages.disabled);
+      await refresh();
+    },
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.code === "cancelled") return;
+      toast.error(describeError(cause));
+    },
+  });
+
+  const rollback = useMutation({
+    mutationFn: (versionId: number) =>
+      withReauth(() =>
+        integrationsApi.rollback(integrationKey, versionId, detail?.config.lock_version),
+      ),
+    onSuccess: async () => {
+      toast.success(a.messages.restored);
+      await refresh();
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "integration", integrationKey, "versions"],
+      });
+    },
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.code === "cancelled") return;
+      toast.error(describeError(cause));
+    },
+  });
+
+  const revoke = useMutation({
+    mutationFn: (versionId: number) =>
+      withReauth(() => integrationsApi.revoke(integrationKey, versionId)),
+    onSuccess: async () => {
+      toast.success(a.messages.revoked);
+      await queryClient.invalidateQueries({
+        queryKey: ["admin", "integration", integrationKey, "versions"],
+      });
+    },
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.code === "cancelled") return;
+      toast.error(describeError(cause));
+    },
+  });
+
+  if (detailQuery.isLoading) {
+    return (
+      <div
+        className="flex items-center gap-2 py-12 text-sm text-muted-foreground"
+        data-testid="integration-loading"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" /> {a.loading}
+      </div>
+    );
+  }
+  if (detailQuery.isError || !detail) {
+    return (
+      <Alert variant="destructive" data-testid="integration-error">
+        <AlertTitle>{a.loadFailed}</AlertTitle>
+        <AlertDescription>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => void detailQuery.refetch()}
+          >
+            {a.buttons.refresh}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const meta = detail.meta;
+  const Icon = providerIcon(meta.icon);
+  const name = a.providers[integrationKey]?.name ?? meta.name;
+  const description = a.providers[integrationKey]?.description ?? meta.description;
+  const health: IntegrationHealth = detail.health;
+  const editable = detail.fields.some((f) => f.editable && f.type !== "readonly");
+  const pending = detail.pending;
+  const never = a.labels.never;
+  const pendingActions = pending?.required_actions ?? [];
+  const mayConfigure = can("integrations.configure") && editable && meta.status !== "disabled";
+
+  return (
+    <div className="space-y-5" data-testid={`integration-panel-${integrationKey}`}>
+      <Card className="border-border/70 p-5 shadow-soft">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-brand text-primary-foreground">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-bold" data-testid="integration-name">
+                {name}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <StatusBadge status={health.status} stale={health.stale} />
+                <Badge variant="secondary">{a.providerStatus[meta.status] ?? meta.status}</Badge>
+                <Badge variant="outline">{a.criticality[meta.criticality]}</Badge>
+                <Badge variant="outline">{a.categories[meta.category] ?? meta.category}</Badge>
+              </div>
+            </div>
+          </div>
+
+          {meta.supports_enable ? (
+            <label className="flex items-center gap-2 text-sm font-medium">
+              {a.labels.enabled}
+              <Switch
+                checked={detail.config.enabled}
+                disabled={!can("integrations.activate") || toggle.isPending}
+                onCheckedChange={(c) => toggle.mutate(c)}
+                data-testid="enabled-switch"
+              />
+            </label>
+          ) : null}
+        </div>
+
+        {health.reason ? (
+          <p className="mt-3 text-xs text-muted-foreground" data-testid="health-reason">
+            {health.reason}
+          </p>
+        ) : null}
+        {health.stale ? (
+          <p className="mt-1 text-xs text-warning-foreground">{a.labels.stale}</p>
+        ) : null}
+
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            [a.labels.source, a.source[detail.config.source] ?? detail.config.source],
+            [
+              a.labels.active,
+              detail.config.active_version
+                ? `${a.labels.version} ${detail.config.active_version}`
+                : a.labels.none,
+            ],
+            [
+              a.labels.pending,
+              detail.config.pending_version
+                ? `${a.labels.version} ${detail.config.pending_version}`
+                : a.labels.none,
+            ],
+            [a.labels.lastTested, when(health.last_tested_at, never)],
+            [a.labels.lastSuccess, when(health.last_success_at, never)],
+            [a.labels.lastFailure, when(health.last_failure_at, never)],
+            [a.labels.updatedAt, when(detail.config.updated_at, never)],
+            [a.labels.updatedBy, detail.config.updated_by ?? a.labels.none],
+          ].map(([k, v]) => (
+            <div key={k as string} className="rounded-lg bg-muted/40 px-3 py-2">
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {k}
+              </dt>
+              <dd className="mt-0.5 break-words font-medium">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+
+      {!encryptionAvailable && editable ? (
+        <Alert variant="destructive" data-testid="encryption-missing">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{a.encryptionMissing}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {detail.missing_required.length > 0 ? (
+        <Alert data-testid="missing-required">
+          <AlertTitle>{a.labels.missingRequired}</AlertTitle>
+          <AlertDescription>{detail.missing_required.join(", ")}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {[...actions, ...pendingActions].length > 0 ? (
+        <Alert data-testid="required-actions">
+          <AlertTitle>{a.labels.requiredActions}</AlertTitle>
+          <AlertDescription>
+            <ul className="mt-1 list-disc space-y-1 ps-5">
+              {[...actions, ...pendingActions].map((act, i) => (
+                <li key={i}>
+                  <strong>{a.actionType[act.type] ?? act.type}:</strong> {act.message}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {meta.impact_warning ? (
+        <Alert>
+          <AlertDescription>{meta.impact_warning}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {detail.dependencies.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="dependencies">
+          <span className="text-muted-foreground">{a.labels.dependencies}:</span>
+          {detail.dependencies.map((d) => (
+            <span key={d.key} className="flex items-center gap-1">
+              {a.providers[d.key]?.name ?? d.name} <StatusBadge status={d.status} />
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {pending ? (
+        <Alert data-testid="pending-banner">
+          <AlertDescription>
+            {a.labels.pendingBanner} ({a.labels.version} {pending.version} ·{" "}
+            {pending.test_status
+              ? (a.status[pending.test_status] ?? pending.test_status)
+              : a.labels.notTestedYet}
+            )
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {editable ? (
+        <Card className="border-border/70 p-5 shadow-soft">
+          <SchemaForm
+            integrationKey={integrationKey}
+            fields={detail.fields}
+            state={state}
+            onChange={setState}
+            errors={errors}
+            disabled={!mayConfigure || save.isPending}
+            onRequestClear={setClearTarget}
+          />
+
+          <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            {mayConfigure ? (
+              <Button
+                variant="brand"
+                disabled={!dirty || save.isPending || !encryptionAvailable}
+                onClick={() => save.mutate()}
+                data-testid="save-pending"
+              >
+                {save.isPending ? a.buttons.saving : a.buttons.save}
+              </Button>
+            ) : null}
+            {dirty ? (
+              <Button variant="ghost" onClick={() => void detailQuery.refetch()}>
+                {a.buttons.reset}
+              </Button>
+            ) : null}
+            {meta.supports_test && can("integrations.test") ? (
+              <>
+                {pending ? (
+                  <Button
+                    variant="outline"
+                    disabled={test.isPending}
+                    onClick={() => test.mutate("pending")}
+                    data-testid="test-pending"
+                  >
+                    {test.isPending ? a.buttons.testing : a.buttons.testPending}
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  disabled={test.isPending || dirty}
+                  onClick={() => test.mutate("active")}
+                  data-testid="test-active"
+                >
+                  {a.buttons.testActive}
+                </Button>
+              </>
+            ) : null}
+            {pending && can("integrations.activate") ? (
+              <Button
+                variant="hero"
+                disabled={activate.isPending || dirty}
+                onClick={() => activate.mutate()}
+                data-testid="activate"
+              >
+                {activate.isPending ? a.buttons.activating : a.buttons.activate}
+              </Button>
+            ) : null}
+          </div>
+
+          {meta.supports_test_email && can("integrations.test") ? (
+            <label className="mt-3 flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={sendTestEmail}
+                onCheckedChange={(c) => setSendTestEmail(Boolean(c))}
+                data-testid="send-test-email"
+              />
+              {a.labels.sendTestEmail}
+            </label>
+          ) : null}
+          {pending && pending.test_status !== "connected" && can("integrations.activate") ? (
+            <label
+              className="mt-3 flex items-center gap-2 text-xs"
+              data-testid="approve-untested-row"
+            >
+              <Checkbox
+                checked={approveUntested}
+                onCheckedChange={(c) => setApproveUntested(Boolean(c))}
+                data-testid="approve-untested"
+              />
+              {a.labels.approveUntested}
+            </label>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {outcome ? (
+        <Card className="border-border/70 p-5 shadow-soft" data-testid="test-outcome">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold">{a.labels.checks}</h3>
+            <StatusBadge status={outcome.status} />
+          </div>
+          {outcome.message ? (
+            <p className="mt-1 text-sm text-muted-foreground">{outcome.message}</p>
+          ) : null}
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {outcome.checks.map((c, i) => (
+              <li key={i} className="flex items-start gap-2">
+                {c.status === "ok" ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                ) : c.status === "failed" ? (
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                ) : (
+                  <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                )}
+                <span>
+                  <span className="font-medium">{c.name}</span> — {c.message}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {outcome.latency_ms ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {a.labels.latency}: {outcome.latency_ms} ms
+            </p>
+          ) : null}
+        </Card>
+      ) : health.checks.length > 0 ? (
+        <Card className="border-border/70 p-5 shadow-soft">
+          <h3 className="font-bold">{a.labels.checks}</h3>
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {health.checks.map((c, i) => (
+              <li key={i} className="flex items-start gap-2">
+                {c.status === "ok" ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                ) : c.status === "failed" ? (
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                ) : (
+                  <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                )}
+                <span>
+                  <span className="font-medium">{c.name}</span> — {c.message}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <Card className="border-border/70 p-5 shadow-soft">
+        <h3 className="font-bold">{a.labels.externalSetup}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{meta.external_setup || a.labels.none}</p>
+        {meta.restart_note ? (
+          <p className="mt-2 text-sm text-muted-foreground">{meta.restart_note}</p>
+        ) : null}
+        {meta.limitations ? (
+          <p className="mt-2 text-sm">
+            <strong>{a.labels.limitations}:</strong> {meta.limitations}
+          </p>
+        ) : null}
+        {meta.features.length > 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {a.labels.features}: {meta.features.join(", ")}
+          </p>
+        ) : null}
+        {meta.documentation ? (
+          <a
+            className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline-offset-2 hover:underline"
+            href={meta.documentation}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {a.labels.docs} <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        ) : null}
+      </Card>
+
+      <Card className="border-border/70 p-5 shadow-soft" data-testid="versions">
+        <h3 className="font-bold">{a.labels.versions}</h3>
+        {(versionsQuery.data?.data ?? []).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">{a.labels.noVersions}</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-start text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs text-muted-foreground">
+                  <th className="py-2 pe-3 text-start font-medium">{a.labels.version}</th>
+                  <th className="py-2 pe-3 text-start font-medium">{a.labels.filterStatus}</th>
+                  <th className="py-2 pe-3 text-start font-medium">{a.labels.updatedBy}</th>
+                  <th className="py-2 pe-3 text-start font-medium">{a.labels.changedFields}</th>
+                  <th className="py-2 text-start font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {versionsQuery.data!.data.map((v) => (
+                  <tr
+                    key={v.id}
+                    className="border-b border-border/50 align-top"
+                    data-testid={`version-${v.version}`}
+                  >
+                    <td className="py-2 pe-3 font-medium">
+                      {v.version}
+                      <div className="text-[11px] font-normal text-muted-foreground">
+                        {when(v.created_at, never)}
+                      </div>
+                    </td>
+                    <td className="py-2 pe-3">
+                      {a.versionStatus[v.status] ?? v.status}
+                      {v.test_status ? (
+                        <div className="text-[11px] text-muted-foreground">
+                          {a.status[v.test_status] ?? v.test_status}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="py-2 pe-3">{v.created_by ?? a.labels.none}</td>
+                    <td className="py-2 pe-3 font-mono text-xs" dir="ltr">
+                      {(v.changed_fields ?? []).join(", ") || "—"}
+                    </td>
+                    <td className="py-2">
+                      <div className="flex flex-wrap gap-1">
+                        {v.restorable && can("integrations.rollback") ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={rollback.isPending}
+                            onClick={() => rollback.mutate(v.id)}
+                            data-testid={`rollback-${v.version}`}
+                          >
+                            {a.buttons.rollback}
+                          </Button>
+                        ) : null}
+                        {v.status !== "active" &&
+                        v.status !== "revoked" &&
+                        v.secrets_retained &&
+                        can("integrations.rollback") ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive"
+                            disabled={revoke.isPending}
+                            onClick={() => revoke.mutate(v.id)}
+                          >
+                            {a.buttons.revoke}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card className="border-border/70 p-5 shadow-soft" data-testid="errors">
+        <h3 className="font-bold">{a.labels.errors}</h3>
+        {(errorsQuery.data?.data ?? []).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">{a.labels.noErrors}</p>
+        ) : (
+          <ul className="mt-3 space-y-3 text-sm">
+            {errorsQuery.data!.data.map((e) => (
+              <li key={e.reference} className="rounded-lg border border-border/60 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{e.category}</Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {e.operation} · {a.labels.occurrences}: {e.occurrences} ·{" "}
+                    {when(e.last_seen_at, never)} · {a.labels.reference}: {e.reference}
+                  </span>
+                </div>
+                <p className="mt-1">{e.message}</p>
+                {e.resolution ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {a.labels.suggestion}: {e.resolution}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <AlertDialog
+        open={clearTarget !== null}
+        onOpenChange={(o) => (!o ? setClearTarget(null) : undefined)}
+      >
+        <AlertDialogContent data-testid="clear-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{a.labels.clearConfirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{a.labels.clearConfirmBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{a.buttons.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="clear-confirm"
+              onClick={() => {
+                if (clearTarget)
+                  setState((s) => ({
+                    ...s,
+                    clear: { ...s.clear, [clearTarget.name]: true },
+                    secrets: { ...s.secrets, [clearTarget.name]: "" },
+                  }));
+                setClearTarget(null);
+              }}
+            >
+              {a.buttons.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

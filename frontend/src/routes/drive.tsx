@@ -69,13 +69,16 @@ const iconFor: Record<DriveFile["kind"], { icon: typeof FileText; tint: string }
   file: { icon: File, tint: "bg-muted-foreground" },
 };
 
-/** Rough client-side filter; the API enforces the real MIME/extension allow-list. */
+/** Lecture media, PDF and plain text/Markdown. Rough client-side filter; the API enforces the real MIME/extension allow-list. */
 function isLectureMedia(file: DriveFile): boolean {
   if (file.kind === "folder" || !file.mime) return false;
   return (
     file.mime.startsWith("audio/") ||
     file.mime.startsWith("video/") ||
-    file.mime === "application/ogg"
+    file.mime === "application/ogg" ||
+    file.mime === "application/pdf" ||
+    file.mime === "text/plain" ||
+    file.mime === "text/markdown"
   );
 }
 
@@ -155,8 +158,9 @@ function DrivePage() {
       setError("");
       setNotice("");
     },
-    onSuccess: () => {
-      setNotice(t.drive.importSuccess);
+    onSuccess: (result: unknown) => {
+      const already = (result as { code?: string } | undefined)?.code === "DRIVE_ALREADY_IMPORTED";
+      setNotice(already ? t.drive.importAlready : t.drive.importSuccess);
       void queryClient.invalidateQueries({ queryKey: ["lectures"] });
     },
     onError: (cause: unknown) => {

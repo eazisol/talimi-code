@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { API_URL } from "../support/env";
 import { expect, gotoApp, registerUser, signInWithToken, test } from "../support/fixtures";
 import { VIEWPORTS } from "../support/lang";
 
@@ -44,6 +45,83 @@ test.describe("Summary display regressions", () => {
         `reload ${i + 1}: body is filled`,
       ).toContainText("Cell biology", { timeout: 15_000 });
     }
+  });
+
+  test("a throttled or unavailable summary request is retried instead of leaving the page empty", async ({
+    page,
+  }) => {
+    const user = await registerUser(page.request, "SumRetry");
+    const { summary_id } = seed(user.id, "en");
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await signInWithToken(page, user.token);
+    let calls = 0;
+    await page.route(new RegExp(`${API_URL}/summaries/${summary_id}$`), (route) => {
+      calls += 1;
+      if (calls <= 2) {
+        return route.fulfill({
+          status: calls === 1 ? 429 : 503,
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*", "retry-after": "1" },
+          body: JSON.stringify({ message: "Try again." }),
+        });
+      }
+      return route.fallback();
+    });
+    await gotoApp(page, `/summaries/${summary_id}`);
+    await expect(page.locator("[contenteditable]").first()).toContainText("Cell biology", {
+      timeout: 20_000,
+    });
+    expect(calls).toBeGreaterThanOrEqual(3);
+  });
+
+  test("the WhatsApp page shows no sample cards and a malformed summary id never hits the API", async ({
+    page,
+  }) => {
+    const user = await registerUser(page.request, "SumWhatsapp");
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await signInWithToken(page, user.token);
+
+    const summaryCalls: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().startsWith(API_URL) && /\/summaries\/ws-\d+/.test(request.url())) {
+        summaryCalls.push(request.url());
+      }
+    });
+
+    await gotoApp(page, "/whatsapp-summaries");
+    // No mock cards: the page is either the honest "not live / no groups" state or real data.
+    await expect(
+      page.getByTestId("whatsapp-disabled").or(page.getByTestId("whatsapp-no-groups")),
+    ).toBeVisible();
+    await expect(page.getByTestId("whatsapp-sample-open")).toHaveCount(0);
+
+    // Even if someone opens the sample id directly, the page shows its error state locally.
+    await gotoApp(page, "/summaries/ws-2");
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(summaryCalls, "no API request for a non-numeric summary id").toEqual([]);
+  });
+
+  test("the quiz list shows the real question count the API sends", async ({ page }) => {
+    const user = await registerUser(page.request, "QuizCount");
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await signInWithToken(page, user.token);
+    await page.route(new RegExp(`${API_URL}/quizzes$`), (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({
+          data: [
+            { id: 1, title: "Counted quiz", status: "ready", summary_id: null, questions_count: 3, attempts_count: 0 },
+          ],
+        }),
+      }),
+    );
+    await gotoApp(page, "/study");
+    await page.getByRole("tab", { name: "Quiz" }).click();
+    await expect(page.getByText("Counted quiz")).toBeVisible();
+    await expect(page.getByText("3 questions")).toBeVisible();
+    await expect(page.getByText("0 questions")).toHaveCount(0);
   });
 
   test("hard reloads keep the body on a phone viewport too", async ({ page }) => {
@@ -96,6 +174,10 @@ test.describe("Summary display regressions", () => {
     await expect(text.locator("sub").first()).toBeVisible();
     await expect(text).not.toContainText("$H_2O$");
     await expect(text).toContainText("→");
+    // Nested LaTeX with underscores must render as subscripts, never as raw or garbled text.
+    await expect(text).not.toContainText("\\text");
+    await expect(text).toContainText("C6H12O6");
+    expect(await text.locator("sub").count()).toBeGreaterThanOrEqual(6);
     // A plain price is left exactly as written.
     await expect(text).toContainText("$5 or $6");
   });

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { categoryFor, iconFor } from "@/lib/notification-display";
+import { localizeNotificationBody, localizeNotificationTitle } from "@/lib/notification-text";
 import { useNotifications } from "@/lib/notifications-store";
 import type { AppNotificationDto } from "@/lib/notifications-api";
 import { cn } from "@/lib/utils";
@@ -156,14 +157,18 @@ function NotificationsPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold">{notification.title}</h3>
+                    <h3 className="font-semibold">
+                      {localizeNotificationTitle(notification.title)}
+                    </h3>
                     <Badge variant="secondary">
                       {(t.notifications.categories as Record<string, string>)[category] ?? category}
                     </Badge>
                     {unread && <Badge>{t.notifications.new}</Badge>}
                   </div>
                   {notification.body && (
-                    <p className="mt-1 text-sm text-muted-foreground">{notification.body}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {localizeNotificationBody(notification.body)}
+                    </p>
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{timeLabel(notification.created_at)}</span>

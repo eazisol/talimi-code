@@ -1,3 +1,4 @@
+import { useUploadAllowance } from "@/lib/upload-allowance";
 import { dateLocale } from "@/lib/i18n-lang";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -77,6 +78,7 @@ function Dashboard() {
     : 0;
   const days = data?.week_days ?? [];
   const usage = auth.me?.usage;
+  const allowance = useUploadAllowance(usage);
   const usagePercent = usage?.uploads_limit
     ? Math.min(100, (usage.uploads_used / usage.uploads_limit) * 100)
     : 0;
@@ -307,16 +309,31 @@ function Dashboard() {
                 <h2 className="font-bold">{t.student.subscription}</h2>
                 <Badge>{auth.me?.plan?.name ? tx(auth.me.plan.name) : t.student.free}</Badge>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{t.student.uploadsThisMonth}</p>
-              <Progress value={usagePercent} className="mt-2" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                {usage
-                  ? fill(t.student.usage, {
-                      used: usage.uploads_used,
-                      limit: usage.uploads_limit ?? t.student.unlimited,
-                    })
-                  : t.student.usageUnavailable}
+              <p
+                className="mt-3 text-sm text-muted-foreground"
+                data-testid="dashboard-allowance-heading"
+              >
+                {allowance.available ? allowance.heading : t.student.uploadsThisMonth}
               </p>
+              <Progress
+                value={allowance.available ? allowance.percent : usagePercent}
+                className="mt-2"
+              />
+              <p
+                className="mt-2 text-xs text-muted-foreground"
+                data-testid="dashboard-allowance-text"
+              >
+                {allowance.text}
+              </p>
+              {allowance.available && allowance.remainingText && (
+                <p className="mt-1 text-xs font-medium" data-testid="dashboard-allowance-remaining">
+                  {allowance.remainingText}
+                  {allowance.renewsText ? ` · ${allowance.renewsText}` : ""}
+                </p>
+              )}
+              {allowance.available && allowance.maxLengthText && (
+                <p className="mt-1 text-xs text-muted-foreground">{allowance.maxLengthText}</p>
+              )}
               <Button asChild variant="outline" size="sm" className="mt-4 w-full">
                 <Link to="/pricing">
                   {t.student.managePlan} <ArrowRight className="h-4 w-4 rtl:rotate-180" />

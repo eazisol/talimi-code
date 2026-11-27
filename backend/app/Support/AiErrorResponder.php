@@ -38,10 +38,30 @@ final class AiErrorResponder
         ],
     ];
 
+    /** Sanitized, aggregated record for Admin > Integrations > errors. Never breaks the response. */
+    private static function record(Throwable $e, string $kind): void
+    {
+        try {
+            $category = match (true) {
+                $e instanceof AiNotConfiguredException => 'INVALID_CONFIGURATION',
+                $e instanceof AiQuotaExhaustedException => 'QUOTA_EXCEEDED',
+                $e instanceof AiProviderUnavailableException => 'PROVIDER_UNAVAILABLE',
+                $e instanceof AiRateLimitedException => 'RATE_LIMITED',
+                $e instanceof ConnectionException => 'NETWORK_ERROR',
+                default => 'UNKNOWN_ERROR',
+            };
+            $provider = strtolower((string) config('services.summary_model', 'gemini')) === 'openai' ? 'openai' : 'gemini';
+            app(\App\Integrations\Services\IntegrationErrors::class)->record($provider, $kind, $category, $e->getMessage());
+        } catch (Throwable) {
+            // the error log must never turn a handled provider failure into a crash
+        }
+    }
+
     /** @param  'assistant'|'quiz'|'glossary'  $kind */
     public static function respond(Throwable $e, string $kind): JsonResponse
     {
         $messages = self::MESSAGES[$kind];
+        self::record($e, $kind);
 
         if ($e instanceof AiNotConfiguredException) {
             return response()->json([

@@ -58,6 +58,8 @@ function freshState() {
     },
   };
 }
+// consent -> token: the scopes the person actually granted, per authorization code
+const grantedByCode = new Map();
 let state = freshState();
 
 function calendarOf(email) {
@@ -179,6 +181,8 @@ export function createServer(port) {
       target.searchParams.set("code", `code-${b64(email)}`);
       target.searchParams.set("state", url.searchParams.get("state") ?? "");
       target.searchParams.set("scope", url.searchParams.get("scope") ?? "");
+      // Google reports the granted scopes in the TOKEN response, and the app reads them from there
+      grantedByCode.set(target.searchParams.get("code") ?? "", url.searchParams.get("scope") ?? "");
       res.writeHead(302, { location: target.toString() });
       return res.end();
     }
@@ -207,8 +211,7 @@ export function createServer(port) {
         refresh_token: `rt-${b64(email)}`,
         expires_in: state.control.expiresIn,
         token_type: "Bearer",
-        scope:
-          "openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.readonly",
+        scope: `openid email profile ${grantedByCode.get(String(body.code)) ?? ""}`.trim(),
         id_token: "stub.id.token",
       });
     }

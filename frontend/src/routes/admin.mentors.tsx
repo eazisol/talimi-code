@@ -20,13 +20,11 @@ export const Route = createFileRoute("/admin/mentors")({
 function MentorsAdmin() {
   const { t } = useAppT();
   return (
-    <>
-      <MentorVerificationQueue />
-      <PeopleAdminLive
-        title={t.adminPeople.mentorsTitle}
-        role="mentor"
-        addLabel={t.adminPeople.addMentor}
-      />
-    </>
+    <PeopleAdminLive
+      title={t.adminPeople.mentorsTitle}
+      role="mentor"
+      addLabel={t.adminPeople.addMentor}
+      above={<MentorVerificationQueue />}
+    />
   );
 }

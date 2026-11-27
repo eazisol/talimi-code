@@ -69,6 +69,13 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if ($user->status === 'deactivated') {
+            return response()->json([
+                'message' => 'Account deactivated',
+                'code' => 'ACCOUNT_DEACTIVATED'
+            ], 403);
+        }
+
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([

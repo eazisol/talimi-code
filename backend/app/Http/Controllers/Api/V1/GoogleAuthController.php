@@ -242,6 +242,10 @@ class GoogleAuthController extends Controller
             return redirect()->away($callback.'?signup='.$signup);
         }
 
+        if ($user->status === 'deactivated') {
+            return redirect()->away($callback.'?error='.urlencode('This account has been deactivated.'));
+        }
+
         if ($user->status === 'suspended') {
             return redirect()->away($callback.'?error='.urlencode('Account suspended.'));
         }

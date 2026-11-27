@@ -20,13 +20,11 @@ export const Route = createFileRoute("/admin/users")({
 function UsersAdmin() {
   const { t } = useAppT();
   return (
-    <div>
-      <StudentVerificationQueue />
-      <PeopleAdminLive
-        title={t.adminPeople.usersTitle}
-        role="student"
-        addLabel={t.adminPeople.addUser}
-      />
-    </div>
+    <PeopleAdminLive
+      title={t.adminPeople.usersTitle}
+      role="student"
+      addLabel={t.adminPeople.addUser}
+      above={<StudentVerificationQueue />}
+    />
   );
 }

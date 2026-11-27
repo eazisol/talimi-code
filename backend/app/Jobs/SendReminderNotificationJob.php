@@ -42,15 +42,29 @@ class SendReminderNotificationJob implements ShouldQueue
                 return;
             }
 
+            // Notification body: show description if set, otherwise a generic prompt.
+            $body = $locked->description
+                ? trim($locked->description)
+                : 'Reminder from your Talimi planner.';
+
+            // Expose the friendly relation kind (not the full class name) in notification data.
+            $relatedKind = match ($locked->related_type) {
+                \App\Models\StudentAssignment::class => 'assignment',
+                \App\Models\StudentGoal::class => 'goal',
+                \App\Models\StudentExam::class => 'exam',
+                \App\Models\StudentMilestone::class => 'milestone',
+                default => null,
+            };
+
             $notifications->create(
                 $locked->user_id,
                 'reminder.due',
                 $locked->title,
-                'Reminder from your Talimi planner.',
+                $body,
                 '/planner',
                 [
                     'reminder_id' => $locked->id,
-                    'related_type' => $locked->related_type,
+                    'related_type' => $relatedKind,
                     'related_id' => $locked->related_id,
                 ],
                 null,

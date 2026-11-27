@@ -244,8 +244,9 @@ for (const lang of ["en", "ar", "he"] as const) {
           (await api(page, other, "post", `/study/cards/${cardId}/review`, { grade: 4 })).status(),
         ).toBe(404);
 
-        await gotoApp(page, "/study");
-        await page.getByRole("tab").nth(1).click();
+        // Navigate to /study?tab=review directly — more robust than a positional nth()
+        // selector because the unified workspace has more tabs than the old StudyLive.
+        await gotoApp(page, "/study?tab=review");
         await expect(page.getByText("Front one")).toBeVisible();
         await page.getByText("Front one").click();
         await expect(page.getByText("Back one")).toBeVisible();

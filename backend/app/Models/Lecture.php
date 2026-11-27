@@ -23,9 +23,11 @@ class Lecture extends Model
 
     protected $fillable = [
         'user_id', 'course_id', 'book_id', 'title', 'lecture_no', 'language',
-        'use_course_context', 'audio_path', 'audio_mime', 'audio_size',
+        'use_course_context', 'audio_path', 'audio_mime', 'audio_size', 'audio_sha256', 'drive_file_id',
         'duration_seconds', 'status', 'failure_reason',
         'progress', 'progress_stage', 'processing_started_at', 'heartbeat_at',
+        // CM-B5: document-based summary sources
+        'source_type', 'document_path',
     ];
 
     protected function casts(): array

@@ -85,11 +85,15 @@ function Login() {
     if (isMobileAppEntry) rememberTalimiMobileApp();
   }, [isMobileAppEntry]);
 
+  // CM-B6-04: Redirect already-authenticated users to their dashboard.
+  // Skip if a Google OAuth callback code/error is being processed — those effects
+  // navigate on their own once the exchange completes.
   useEffect(() => {
-    if (isMobileAppEntry && !auth.loading && auth.isAuthenticated) {
+    if (googleCode || googleError) return;
+    if (!auth.loading && auth.isAuthenticated) {
       navigate({ to: postLoginRoute(auth.user), replace: true });
     }
-  }, [auth.isAuthenticated, auth.loading, auth.user, isMobileAppEntry, navigate]);
+  }, [auth.isAuthenticated, auth.loading, auth.user, googleCode, googleError, navigate]);
 
   useEffect(() => {
     if (googleError) setError(tx(googleError));

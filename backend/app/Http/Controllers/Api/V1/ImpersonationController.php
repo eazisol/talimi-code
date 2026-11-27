@@ -42,6 +42,7 @@ class ImpersonationController extends Controller
         // other admin's account, so the whole role is off limits.
         abort_if($target->role === 'admin', 403, 'Administrators cannot be impersonated.');
         abort_if($target->status === 'suspended', 422, 'This account is suspended.');
+        abort_if($target->status === 'deactivated', 422, 'This account is deactivated.');
 
         $log = ImpersonationLog::create([
             'admin_id' => $admin->id,

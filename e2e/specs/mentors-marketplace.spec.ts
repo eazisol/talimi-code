@@ -180,7 +180,7 @@ test.describe("mentors - apply, review, directory", () => {
     const student = await registerStudent(request);
     const run = uniqueSuffix();
     for (let i = 0; i < 13; i++) {
-      const m = await applyAsMentor(request, `pg-${run}-${i}`, { field: `Pg${run}` }, false);
+      const m = await applyAsMentor(request, `pg-${run}-${i}`, { field: `Pg${run}` });
       const r = await request.post(`${API_URL}/admin/mentors/${m.profileId}/approve`, {
         headers: authHeaders(admin.token),
       });

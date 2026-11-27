@@ -6,7 +6,6 @@ use App\Enums\LectureStatus;
 use App\Http\Resources\LectureResource;
 use App\Jobs\ProcessLectureJob;
 use App\Models\Lecture;
-use App\Models\UsageCounter;
 use App\Models\User;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
@@ -25,6 +24,7 @@ class LectureIntake
         private readonly FileService $fileService,
         private readonly NotificationService $notifications,
         private readonly AudioDurationProbe $durationProbe,
+        private readonly UploadQuota $quota,
     ) {
     }
 
@@ -79,63 +79,13 @@ class LectureIntake
     }
 
     /**
-     * Monthly minutes allowance. OFF unless `services.lectures.monthly_minutes_enabled`
-     * is set: the sheet asks for 120 minutes per month on the free plan while the
-     * approved rule is a per-lecture cap plus uploads per month, so this stays a
-     * client decision. Sums the durations of the month's lectures, archived ones
-     * included (archiving must not hand the allowance back).
+     * Early, non-binding refusal when the student has no upload allowance left (so a big file is not transferred for nothing).
+     * The binding reservation happens inside the creating transaction: UploadQuota::reserve().
      */
-    public function assertMonthlyMinutesAllowed(User $user, ?int $durationSeconds): void
-    {
-        if (! config('services.lectures.monthly_minutes_enabled')) {
-            return;
-        }
-
-        $plan = $user->currentPlan();
-        $allowance = $plan?->features['monthly_minutes'] ?? null;
-
-        if (! is_numeric($allowance)) {
-            $allowance = ($plan?->code ?? 'free') === 'free'
-                ? (int) config('services.lectures.monthly_minutes_free', 120)
-                : -1;
-        }
-
-        $allowance = (int) $allowance;
-
-        if ($allowance < 0) {
-            return;
-        }
-
-        $usedSeconds = (int) Lecture::withTrashed()
-            ->where('user_id', $user->id)
-            ->where('created_at', '>=', now()->startOfMonth())
-            ->sum('duration_seconds');
-
-        if ($usedSeconds + (int) $durationSeconds <= $allowance * 60) {
-            return;
-        }
-
-        throw new HttpResponseException(response()->json([
-            'message' => sprintf(
-                'This recording would exceed your monthly allowance of %d minutes (%d used). Upgrade your plan or wait until next month.',
-                $allowance,
-                (int) ceil($usedSeconds / 60),
-            ),
-            'code' => 'MONTHLY_MINUTES_EXCEEDED',
-            'allowance_minutes' => $allowance,
-            'used_minutes' => (int) ceil($usedSeconds / 60),
-        ], 422));
-    }
-
-    /** Rejects the request when the student has no upload quota left this period. */
     public function assertHasQuota(User $user): void
     {
-        if (! $user->canUpload()) {
-            throw new HttpResponseException(response()->json([
-                'message' => 'Upload limit exceeded',
-                'code' => 'QUOTA_EXCEEDED',
-                'usage' => $user->getCurrentUsage(),
-            ], 403));
+        if (! $this->quota->canUpload($user)) {
+            throw $this->quota->exceeded($user);
         }
     }
 
@@ -212,57 +162,92 @@ class LectureIntake
      */
     public function create(User $user, UploadedFile $file, array $attributes): Lecture
     {
-        $this->assertHasQuota($user);
         $this->assertValidAudio($file);
+
+        // The same file submitted twice within a couple of minutes (double click, retry after a timeout) is one lecture.
+        $hash = $this->hashOf($file);
+        if ($hash !== null) {
+            $existing = Lecture::where('user_id', $user->id)->where('audio_sha256', $hash)
+                ->where('created_at', '>=', now()->subMinutes(2))->latest('id')->first();
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $this->assertHasQuota($user);
 
         // Measure the file itself; only fall back to what the client reported when
         // the container carries no timing (some browser-recorded WebM files).
         $declared = is_numeric($attributes['duration_seconds'] ?? null) ? (int) $attributes['duration_seconds'] : null;
         $durationSeconds = $this->durationProbe->seconds($file) ?? ($declared > 0 ? $declared : null);
         $this->assertDurationAllowed($user, $durationSeconds);
-        $this->assertMonthlyMinutesAllowed($user, $durationSeconds);
 
-        return DB::transaction(function () use ($user, $file, $attributes, $durationSeconds) {
-            $courseId = $attributes['course_id'] ?? null;
-            $courseName = $attributes['course_name'] ?? null;
+        $stored = null;
 
-            if (! $courseId && $courseName) {
-                $courseId = $user->courses()->firstOrCreate(
-                    ['name' => $courseName],
-                    ['color' => '#6366f1']
-                )->id;
+        try {
+            return DB::transaction(function () use ($user, $file, $attributes, $durationSeconds, $hash, &$stored) {
+                // A retry after a MySQL deadlock runs this closure again: remove the file the rolled-back attempt stored.
+                if ($stored) {
+                    $this->fileService->deleteFile($stored);
+                    $stored = null;
+                }
+
+                $courseId = $attributes['course_id'] ?? null;
+                $courseName = $attributes['course_name'] ?? null;
+
+                if (! $courseId && $courseName) {
+                    $courseId = $user->courses()->firstOrCreate(
+                        ['name' => $courseName],
+                        ['color' => '#6366f1']
+                    )->id;
+                }
+
+                $fileData = $this->fileService->storeAudioFile($file);
+                $stored = $fileData['path'] ?? null;
+                $lectureNo = (int) ($attributes['lecture_no'] ?? 1);
+
+                $lecture = Lecture::create([
+                    'user_id' => $user->id,
+                    'course_id' => $courseId,
+                    'book_id' => $attributes['book_id'] ?? null,
+                    'title' => $attributes['title'] ?? "Lecture {$lectureNo}",
+                    'lecture_no' => $lectureNo,
+                    'language' => self::normalizeLanguage($attributes['language'] ?? null),
+                    'use_course_context' => $attributes['use_course_context'] ?? true,
+                    'duration_seconds' => $durationSeconds,
+                    'audio_path' => $fileData['path'],
+                    'audio_mime' => $fileData['mime'],
+                    'audio_size' => $fileData['size'],
+                    'audio_sha256' => $hash,
+                    'drive_file_id' => $attributes['drive_file_id'] ?? null,
+                    'status' => LectureStatus::Queued,
+                ]);
+
+                // Binding, atomic reservation of one allowance (weekly slot on Free, monthly counter on the other plans).
+                $this->quota->reserve($user, $lecture);
+
+                // Dispatch after commit so workers never pick up a lecture row before
+                // the upload transaction is visible.
+                ProcessLectureJob::dispatch($lecture)->afterCommit();
+                DB::afterCommit(fn () => $this->notifications->lectureUploaded($lecture->withoutRelations()));
+
+                return $lecture;
+            }, 3); // MySQL picks one of two simultaneous reservations as a deadlock victim: retry, so the loser gets the clean "allowance used" answer
+        } catch (\Throwable $e) {
+            // The allowance was refused (or anything else failed): the transaction rolled back, so remove the stored file too.
+            if ($stored) {
+                $this->fileService->deleteFile($stored);
             }
 
-            $fileData = $this->fileService->storeAudioFile($file);
-            $lectureNo = (int) ($attributes['lecture_no'] ?? 1);
+            throw $e;
+        }
+    }
 
-            $lecture = Lecture::create([
-                'user_id' => $user->id,
-                'course_id' => $courseId,
-                'book_id' => $attributes['book_id'] ?? null,
-                'title' => $attributes['title'] ?? "Lecture {$lectureNo}",
-                'lecture_no' => $lectureNo,
-                'language' => self::normalizeLanguage($attributes['language'] ?? null),
-                'use_course_context' => $attributes['use_course_context'] ?? true,
-                'duration_seconds' => $durationSeconds,
-                'audio_path' => $fileData['path'],
-                'audio_mime' => $fileData['mime'],
-                'audio_size' => $fileData['size'],
-                'status' => LectureStatus::Queued,
-            ]);
+    private function hashOf(UploadedFile $file): ?string
+    {
+        $path = $file->getRealPath();
 
-            UsageCounter::firstOrCreate(
-                ['user_id' => $user->id, 'period' => now()->format('Y-m')],
-                ['uploads_used' => 0]
-            )->incrementUsage();
-
-            // Dispatch after commit so workers never pick up a lecture row before
-            // the upload transaction is visible.
-            ProcessLectureJob::dispatch($lecture)->afterCommit();
-            DB::afterCommit(fn () => $this->notifications->lectureUploaded($lecture->withoutRelations()));
-
-            return $lecture;
-        });
+        return $path && is_file($path) ? (hash_file('sha256', $path) ?: null) : null;
     }
 
     /**

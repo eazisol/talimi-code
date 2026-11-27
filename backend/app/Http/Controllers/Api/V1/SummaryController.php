@@ -11,6 +11,8 @@ use App\Models\FolderItem;
 use App\Models\Summary;
 use App\Models\SummaryShare;
 use App\Services\PdfService;
+use App\Support\SummaryHtmlGuard;
+use App\Support\SummaryImageUrls;
 use Illuminate\Http\JsonResponse;
 use App\Support\ListCap;
 use Illuminate\Http\Request;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Support\Facades\Log;
 
 class SummaryController extends Controller
 {
@@ -84,6 +87,9 @@ class SummaryController extends Controller
         FolderItem::where('summary_id', $summary->id)->delete();
 
         $summary->delete();
+        // Images inserted into this summary live in their own folder: remove them with it.
+        Storage::disk('local')->deleteDirectory(SummaryHtmlGuard::DIRECTORY."/{$summary->id}");
+        Storage::disk('public')->deleteDirectory(SummaryHtmlGuard::DIRECTORY."/{$summary->id}"); // legacy location
 
         return response()->json([
             'message' => 'Summary deleted',
@@ -211,6 +217,76 @@ class SummaryController extends Controller
 
         return response()->json([
             'pdf_url' => $url,
+        ]);
+    }
+
+    // -------------------------------------------------------------------------
+    // CM-B4: Secure image upload for the rich-text summary editor
+    // -------------------------------------------------------------------------
+
+    /**
+     * Upload an image to embed inside a summary body.
+     *
+     * POST /summaries/{id}/images
+     * Accepts: image/jpeg, image/png, image/gif, image/webp (max 5 MB)
+     * Returns: { url: string }  — a public URL the editor can insert as <img src="...">
+     *
+     * The file is stored under the public disk so dompdf can reach it when
+     * generating a PDF export.  The owning summary is verified before storage.
+     */
+    public function storeImage(Request $request, int $id): JsonResponse
+    {
+        // Verify the summary belongs to this user before accepting the upload.
+        Summary::whereHas('lecture', function ($q) use ($request) {
+            $q->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
+        $request->validate([
+            'image' => [
+                'required',
+                'file',
+                'image',               // mime: jpeg, png, gif, bmp, webp, svg
+                'mimes:jpeg,jpg,png,gif,webp',
+                'max:5120',            // 5 MB
+            ],
+        ]);
+
+        $file = $request->file('image');
+        $extension = strtolower((string) $file->extension());
+        $filename = Str::uuid().'.'.$extension;
+        // PRIVATE disk: the file is never reachable by URL; `image()` serves it behind a signed, expiring link.
+        $path = $file->storeAs(SummaryHtmlGuard::DIRECTORY."/{$id}", $filename, 'local');
+
+        if ($path === false) {
+            Log::error('Summary image upload failed', ['summary_id' => $id, 'user_id' => $request->user()->id]);
+            abort(500, 'Image could not be stored.');
+        }
+
+        $signed = SummaryImageUrls::sign('<img src="'.SummaryHtmlGuard::canonicalSrc("{$id}/{$filename}").'">', $id);
+        preg_match('/src="([^"]*)"/', (string) $signed, $matches);
+
+        return response()->json([
+            'url' => html_entity_decode($matches[1] ?? '', ENT_QUOTES),
+        ], 201);
+    }
+
+    /**
+     * GET /summary-images/{summary}/{file}: serves a stored summary image. Reachable only through a signed,
+     * expiring URL that the API issued together with the summary HTML (route middleware `signed`).
+     */
+    public function image(int $summary, string $file)
+    {
+        $path = SummaryHtmlGuard::pathForKey($summary.'/'.$file);
+        abort_if($path === null, 404);
+
+        $types = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
+        $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+
+        return response()->file($path, [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cache-Control' => 'private, max-age=300',
         ]);
     }
 

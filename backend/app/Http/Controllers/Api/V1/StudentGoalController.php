@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\StudentGoal;
+use App\Models\StudentMilestone;
 use App\Support\ListCap;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,33 @@ class StudentGoalController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $goal = $this->scoped($request, $id);
+        $wasCompleted = $goal->target > 0 && $goal->progress >= $goal->target;
+
         $goal->update($this->validated($request, partial: true));
+        $goal->refresh();
+
+        // Auto-generate a milestone the first time a goal reaches its target.
+        // "First time" = no existing auto-generated milestone for this goal.
+        // CM-B7-12: milestones from real progress only.
+        $nowCompleted = $goal->target > 0 && $goal->progress >= $goal->target;
+        if (! $wasCompleted && $nowCompleted) {
+            $alreadyExists = StudentMilestone::where('user_id', $goal->user_id)
+                ->where('source_type', StudentGoal::class)
+                ->where('source_id', $goal->id)
+                ->where('auto_generated', true)
+                ->exists();
+
+            if (! $alreadyExists) {
+                StudentMilestone::create([
+                    'user_id' => $goal->user_id,
+                    'title' => "Goal reached: {$goal->title}",
+                    'achieved_at' => now(),
+                    'source_type' => StudentGoal::class,
+                    'source_id' => $goal->id,
+                    'auto_generated' => true,
+                ]);
+            }
+        }
 
         return response()->json(['goal' => $this->row($goal->fresh())]);
     }

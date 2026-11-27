@@ -69,9 +69,15 @@ export function seedLecture(
   return Number(match[1]);
 }
 
+/**
+ * Uses up `used` uploads of the CURRENT allowance period. Paid plans count monthly (usage counter); the Free plan counts
+ * weekly (client decision 2026-11-27), so each upload is a real lecture that reserves a weekly slot through the same
+ * UploadQuota service the API uses. Intended for Free-plan users (the only caller): on a paid plan the reservation would
+ * also bump the monthly counter a second time.
+ */
 export function setUploadsUsed(userId: number, used: number) {
   tinker(
-    `App\\Models\\UsageCounter::updateOrCreate(['user_id'=>${userId},'period'=>now()->format('Y-m')],['uploads_used'=>${used}]); echo 'OK';`,
+    `App\\Models\\UsageCounter::updateOrCreate(['user_id'=>${userId},'period'=>now()->format('Y-m')],['uploads_used'=>${used}]); $u = App\\Models\\User::find(${userId}); $c = App\\Models\\Course::firstOrCreate(['user_id'=>${userId},'name'=>'Quota fill course']); for ($i = 1; $i <= ${used}; $i++) { $l = App\\Models\\Lecture::create(['user_id'=>${userId},'course_id'=>$c->id,'title'=>'Quota fill '.$i,'lecture_no'=>$i,'language'=>'en','audio_path'=>'lectures/e2e-fill.wav','audio_mime'=>'audio/wav','audio_size'=>10,'status'=>'ready']); app(App\\Services\\UploadQuota::class)->reserve($u, $l); } echo 'OK';`,
   );
 }
 

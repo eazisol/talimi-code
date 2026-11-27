@@ -153,6 +153,41 @@ class NotificationService
         );
     }
 
+    /** A provider sent the student a booking offer or a payment request inside the conversation. */
+    public function chatOfferReceived(\App\Models\ChatOffer $offer): void
+    {
+        $booking = $offer->kind === \App\Models\ChatOffer::KIND_BOOKING;
+        $this->create(
+            $offer->recipient_id,
+            $booking ? 'offer.booking' : 'offer.payment',
+            $booking ? 'New booking offer' : 'New payment request',
+            ($offer->creator?->name ?? 'A provider').($booking ? ' sent you a booking offer.' : ' sent you a payment request.'),
+            '/messages?c='.$offer->conversation_id,
+            ['offer_id' => $offer->id, 'conversation_id' => $offer->conversation_id, 'kind' => $offer->kind],
+            $offer->creator,
+        );
+    }
+
+    /** The student answered an offer (to the provider), or the provider withdrew it (to the student). */
+    public function chatOfferResponded(\App\Models\ChatOffer $offer, string $action): void
+    {
+        $toStudent = $action === 'cancelled';
+        $recipientId = $toStudent ? $offer->recipient_id : $offer->created_by;
+        $actor = $toStudent ? $offer->creator : $offer->recipient;
+        $kind = $offer->kind === \App\Models\ChatOffer::KIND_BOOKING ? 'booking offer' : 'payment request';
+        $url = $toStudent ? '/messages?c='.$offer->conversation_id : '/mentor/messages?c='.$offer->conversation_id;
+
+        $this->create(
+            $recipientId,
+            'offer.'.$action,
+            'Offer '.$action,
+            ($actor?->name ?? 'Someone').' '.$action.' your '.$kind.'.',
+            $url,
+            ['offer_id' => $offer->id, 'conversation_id' => $offer->conversation_id, 'action' => $action],
+            $actor,
+        );
+    }
+
     public function bookingRequested(MentorSession $session): void
     {
         $session->loadMissing(['student', 'mentor']);

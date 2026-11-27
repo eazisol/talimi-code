@@ -125,6 +125,7 @@ const en = {
     reject: "Reject",
     approvedToast: "{name} approved for student pricing",
     rejectedToast: "{name} rejected",
+    defaultRejectReason: "Proof could not be verified.",
     actionFailed: "Action failed",
   },
   adminActions: {
@@ -382,6 +383,7 @@ const ar: Sections = {
     reject: "رفض",
     approvedToast: "تم اعتماد {name} لأسعار الطلاب",
     rejectedToast: "تم رفض {name}",
+    defaultRejectReason: "تعذّر التحقق من إثبات القيد.",
     actionFailed: "فشل الإجراء",
   },
   adminActions: {
@@ -636,6 +638,7 @@ const he: Sections = {
     reject: "דחייה",
     approvedToast: "{name} אושר/ה למחיר סטודנט",
     rejectedToast: "{name} נדחה/תה",
+    defaultRejectReason: "לא ניתן היה לאמת את אישור הלימודים.",
     actionFailed: "הפעולה נכשלה",
   },
   adminActions: {

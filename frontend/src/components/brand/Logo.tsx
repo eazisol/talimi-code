@@ -1,57 +1,87 @@
-import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import logo from "@/assets/talimi-new.png.asset.json";
 import { cn } from "@/lib/utils";
 import { useAppT } from "@/lib/i18n-app";
 
+/** The real Talimi artwork supplied by the client, served from this site (`public/brand/`). */
+export const BRAND = {
+  logo: "/brand/talimi-logo.png", // full logo, dark wordmark: for light backgrounds
+  icon: "/brand/talimi-icon.png", // standalone icon: works on any background
+} as const;
+
 /**
- * Talimi wordmark.
+ * Talimi logo.
  *
- * The brand PNG is referenced through a `/__l5e/assets-v1/...` pointer that only the original
- * design host serves; on any other host (Vercel staging/production) it 404s. When the image
- * fails to load we fall back to the in-repo favicon plus a text wordmark so the logo is never
- * a broken-image icon. Drop a real logo file into `public/` and point `src` at it to remove
- * the dependency entirely.
+ *  - default: the full logo on light backgrounds (its wordmark is dark purple). In dark mode, where that wordmark would not be
+ *    readable, the icon with a themed text wordmark is shown instead.
+ *  - `onDark`: the icon with a light text wordmark, for the gradient brand panel. A dark-background version of the full logo was
+ *    not part of the supplied artwork, so the wordmark is plain text there.
+ *
+ * The artwork is never stretched: only the height is set and the width follows.
  */
 export function Logo({
   className,
   to = "/",
+  onDark = false,
 }: {
   className?: string;
   showTagline?: boolean;
   to?: string;
+  onDark?: boolean;
 }) {
   const { t } = useAppT();
-  const [failed, setFailed] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
 
-  // The <img> is server-rendered, so it can fail before hydration and React never sees onError.
-  useEffect(() => {
-    const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth === 0) setFailed(true);
-  }, []);
+  const iconWithText = (extra: string, textClass: string) => (
+    <span className={cn("items-center gap-2", extra)}>
+      <img src={BRAND.icon} alt="" width={40} height={40} className="h-9 w-auto sm:h-10" />
+      <span className={cn("text-xl font-extrabold tracking-tight sm:text-2xl", textClass)}>
+        Talimi
+      </span>
+    </span>
+  );
+
   return (
     <Link
       to={to}
       className={cn("inline-flex items-center", className)}
       aria-label={t.a11y.homeLink}
+      data-testid="brand-logo"
     >
-      {failed ? (
-        <span className="inline-flex items-center gap-2">
-          <img src="/favicon.png" alt="" width={32} height={32} className="h-8 w-8 sm:h-9 sm:w-9" />
-          <span className="text-xl font-extrabold tracking-tight sm:text-2xl">Talimi</span>
-        </span>
+      {onDark ? (
+        iconWithText("inline-flex", "text-primary-foreground")
       ) : (
-        <img
-          ref={imgRef}
-          src={logo.url}
-          alt="Talimi"
-          width={146}
-          height={42}
-          className="h-9 w-auto object-contain sm:h-10"
-          onError={() => setFailed(true)}
-        />
+        <>
+          <img
+            src={BRAND.logo}
+            alt="Talimi"
+            width={146}
+            height={81}
+            className="h-9 w-auto object-contain sm:h-10 dark:hidden"
+          />
+          {iconWithText("hidden dark:inline-flex", "text-foreground")}
+        </>
       )}
+    </Link>
+  );
+}
+
+/** Standalone icon, e.g. for the collapsed sidebar. */
+export function LogoIcon({ className, to = "/" }: { className?: string; to?: string }) {
+  const { t } = useAppT();
+
+  return (
+    <Link
+      to={to}
+      aria-label={t.a11y.homeLink}
+      className={cn("inline-flex", className)}
+      data-testid="brand-icon"
+    >
+      <img
+        src={BRAND.icon}
+        alt="Talimi"
+        width={32}
+        height={32}
+        className="h-8 w-8 object-contain"
+      />
     </Link>
   );
 }

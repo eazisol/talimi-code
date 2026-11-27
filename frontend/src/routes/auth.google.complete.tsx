@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { ApiError, getAuthToken } from "@/lib/api";
 import { confirmGoogleLink } from "@/lib/google-api";
@@ -13,8 +13,13 @@ export const Route = createFileRoute("/auth/google/complete")({
 function GoogleLinkComplete() {
   const [message, setMessage] = useState("Finishing Google link…");
   const [busy, setBusy] = useState(true);
+  // The one-time code can be confirmed exactly once. React re-runs effects in development (StrictMode),
+  // and a second confirmation would be answered "invalid code" and overwrite the success.
+  const started = useRef(false);
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     const params = new URLSearchParams(window.location.search);
     const error = params.get("error");
     const code = params.get("code");
@@ -47,10 +52,8 @@ function GoogleLinkComplete() {
       return;
     }
 
-    let cancelled = false;
     void confirmGoogleLink(code)
       .then((result) => {
-        if (cancelled) return;
         const payload = { type: "talimi:google-oauth", connected: result.connected };
         if (window.opener) {
           window.opener.postMessage(payload, window.location.origin);
@@ -63,7 +66,6 @@ function GoogleLinkComplete() {
         window.location.replace(dest);
       })
       .catch((cause) => {
-        if (cancelled) return;
         const text =
           cause instanceof ApiError
             ? tx(cause.message)
@@ -72,10 +74,6 @@ function GoogleLinkComplete() {
               : "Google sign-in failed. Please try again.";
         finishWithError(text);
       });
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   return (

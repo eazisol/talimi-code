@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AdminChatbotController;
+use App\Http\Controllers\Api\V1\AdminIntegrationController;
+use App\Http\Controllers\Api\V1\AdminWhatsAppController;
+use App\Http\Controllers\Api\V1\StudentWhatsAppController;
+use App\Http\Controllers\Api\V1\WhatsAppWebhookController;
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AdminEducationController;
 use App\Http\Controllers\Api\V1\AdminForumController;
@@ -14,7 +18,10 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BlogController;
 use App\Http\Controllers\Api\V1\BookController;
 use App\Http\Controllers\Api\V1\CalendarEventController;
+use App\Http\Controllers\Api\V1\DocumentUploadController;
 use App\Http\Controllers\Api\V1\ChatbotController;
+use App\Http\Controllers\Api\V1\ChatOfferController;
+use App\Http\Controllers\Api\V1\WhatsAppMatchingController;
 use App\Http\Controllers\Api\V1\CheckoutController;
 use App\Http\Controllers\Api\V1\CollegeController;
 use App\Http\Controllers\Api\V1\CourseController;
@@ -44,7 +51,10 @@ use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SessionReviewController;
 use App\Http\Controllers\Api\V1\StudentAssignmentController;
 use App\Http\Controllers\Api\V1\StudentDirectoryController;
+use App\Http\Controllers\Api\V1\StudentExamController;
 use App\Http\Controllers\Api\V1\StudentGoalController;
+use App\Http\Controllers\Api\V1\StudentMilestoneController;
+use App\Http\Controllers\Api\V1\StudentProgressController;
 use App\Http\Controllers\Api\V1\StudentReminderController;
 use App\Http\Controllers\Api\V1\StudentVerificationController;
 use App\Http\Controllers\Api\V1\StudyController;
@@ -100,6 +110,12 @@ Route::get('/books/{id}/file', [BookController::class, 'file'])
     ->name('books.file')
     ->middleware('signed');
 
+// Stored summary images: private disk, served only through the signed, expiring URLs the API issues with the HTML
+Route::get('/summary-images/{summary}/{file}', [SummaryController::class, 'image'])
+    ->name('summary-images.show')
+    ->where(['summary' => '[0-9]+', 'file' => '[A-Za-z0-9\-]+\.(png|jpe?g|gif|webp)'])
+    ->middleware(['signed', 'throttle:240,1']);
+
 // Public webhook (no auth)
 Route::post('/public/webhooks/payments', [WebhookController::class, 'payments']);
 
@@ -108,13 +124,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/broadcasting/auth', fn (Request $request) => Broadcast::auth($request));
 
     // Google Drive (+ Batch9 drive import; confirm-link CSRF flow unchanged)
-    Route::post('/auth/google/drive-url', [GoogleAuthController::class, 'driveUrl']);
+    Route::post('/auth/google/drive-url', [GoogleAuthController::class, 'driveUrl'])->middleware('student');
     Route::post('/auth/google/confirm-link', [GoogleAuthController::class, 'confirmLink']);
-    Route::get('/drive/status', [GoogleDriveController::class, 'status']);
-    Route::get('/drive/files', [GoogleDriveController::class, 'files']);
+    Route::get('/drive/status', [GoogleDriveController::class, 'status'])->middleware('student');
+    Route::get('/drive/files', [GoogleDriveController::class, 'files'])->middleware('student');
     // Batch9 drive
-    Route::post('/drive/import', [GoogleDriveController::class, 'import']);
-    Route::delete('/drive/disconnect', [GoogleDriveController::class, 'disconnect']);
+    Route::post('/drive/import', [GoogleDriveController::class, 'import'])->middleware('student');
+    Route::delete('/drive/disconnect', [GoogleDriveController::class, 'disconnect'])->middleware('student');
 
     // Google Calendar (two-way sync)
     Route::post('/auth/google/calendar-url', [GoogleAuthController::class, 'calendarUrl']);
@@ -134,8 +150,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/auth/onboarding', [AuthController::class, 'onboarding']);
 
     // Student verification (proof of enrolment → student pricing)
-    Route::get('/student/verification', [StudentVerificationController::class, 'show']);
-    Route::post('/student/verification', [StudentVerificationController::class, 'store'])->middleware('throttle:student-verification');
+    Route::get('/student/verification', [StudentVerificationController::class, 'show'])->middleware('student');
+    Route::post('/student/verification', [StudentVerificationController::class, 'store'])->middleware('throttle:student-verification')->middleware('student');
 
     // Profile
     Route::put('/profile', [ProfileController::class, 'update']);
@@ -143,7 +159,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/profile/export', [ProfileController::class, 'export'])->middleware('throttle:data-export');
     // Never reachable while an admin is impersonating — see BlockDuringImpersonation.
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware(['not-impersonating', 'throttle:password-change']);
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->middleware('not-impersonating');
+    Route::post('/profile/deactivate', [ProfileController::class, 'deactivate'])->middleware(['not-impersonating', 'throttle:password-change']);
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index']);
@@ -152,8 +168,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead']);
 
     // Dashboard
-    Route::get('/dashboard', [DashboardController::class, 'index']);
-    Route::put('/me/weekly-goal', [WeeklyGoalController::class, 'update']);
+    Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('student');
+    Route::put('/me/weekly-goal', [WeeklyGoalController::class, 'update'])->middleware('student');
 
     // Global search across the user's own content
     Route::get('/search', [SearchController::class, 'index']);
@@ -162,94 +178,102 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/support/reports', [SupportReportController::class, 'store'])->middleware('throttle:support-reports');
 
     // Courses
-    Route::get('/courses', [CourseController::class, 'index']);
-    Route::post('/courses', [CourseController::class, 'store']);
-    Route::get('/courses/{id}', [CourseController::class, 'show']);
-    Route::put('/courses/{id}', [CourseController::class, 'update']);
-    Route::delete('/courses/{id}', [CourseController::class, 'destroy']);
+    Route::get('/courses', [CourseController::class, 'index'])->middleware('student');
+    Route::post('/courses', [CourseController::class, 'store'])->middleware('student');
+    Route::get('/courses/{id}', [CourseController::class, 'show'])->middleware('student');
+    Route::put('/courses/{id}', [CourseController::class, 'update'])->middleware('student');
+    Route::delete('/courses/{id}', [CourseController::class, 'destroy'])->middleware('student');
 
     // Books
-    Route::get('/books', [BookController::class, 'index']);
-    Route::post('/books', [BookController::class, 'store']);
-    Route::get('/books/{id}', [BookController::class, 'show']);
-    Route::patch('/books/{id}', [BookController::class, 'update']);
-    Route::get('/books/{id}/summaries', [BookController::class, 'summaries']);
-    Route::get('/books/{id}/download', [BookController::class, 'download']);
-    Route::delete('/books/{id}', [BookController::class, 'destroy']);
+    Route::get('/books', [BookController::class, 'index'])->middleware('student');
+    Route::post('/books', [BookController::class, 'store'])->middleware('student');
+    Route::get('/books/{id}', [BookController::class, 'show'])->middleware('student');
+    Route::patch('/books/{id}', [BookController::class, 'update'])->middleware('student');
+    Route::get('/books/{id}/summaries', [BookController::class, 'summaries'])->middleware('student');
+    Route::get('/books/{id}/download', [BookController::class, 'download'])->middleware('student');
+    Route::delete('/books/{id}', [BookController::class, 'destroy'])->middleware('student');
 
     // Lectures - with stricter rate limit for uploads
     Route::middleware('throttle:lecture-uploads')->group(function () {
-        Route::post('/lectures', [LectureController::class, 'store']);
-        Route::post('/lectures/uploads', [LectureUploadController::class, 'store']);
-        Route::post('/lectures/uploads/{uploadId}/complete', [LectureUploadController::class, 'complete']);
+        Route::post('/lectures', [LectureController::class, 'store'])->middleware('student');
+        Route::post('/lectures/uploads', [LectureUploadController::class, 'store'])->middleware('student');
+        Route::post('/lectures/uploads/{uploadId}/complete', [LectureUploadController::class, 'complete'])->middleware('student');
     });
 
     // One large lecture is dozens of chunk requests. They get their own budget and are
     // kept out of the general API allowance, which a single upload would otherwise use up.
-    Route::post('/lectures/uploads/{uploadId}/chunks', [LectureUploadController::class, 'storeChunk'])
+    Route::post('/lectures/uploads/{uploadId}/chunks', [LectureUploadController::class, 'storeChunk'])->middleware('student')
         ->middleware('throttle:lecture-chunks')
         ->withoutMiddleware('throttle:60,1');
-    Route::get('/lectures/uploads/{uploadId}', [LectureUploadController::class, 'show']);
-    Route::delete('/lectures/uploads/{uploadId}', [LectureUploadController::class, 'destroy']);
-    Route::get('/lectures', [LectureController::class, 'index']);
-    Route::get('/lectures/{id}', [LectureController::class, 'show']);
-    Route::delete('/lectures/{id}', [LectureController::class, 'destroy']);
+    Route::get('/lectures/uploads/{uploadId}', [LectureUploadController::class, 'show'])->middleware('student');
+    Route::delete('/lectures/uploads/{uploadId}', [LectureUploadController::class, 'destroy'])->middleware('student');
+    Route::get('/lectures', [LectureController::class, 'index'])->middleware('student');
+    Route::get('/lectures/{id}', [LectureController::class, 'show'])->middleware('student');
+    Route::delete('/lectures/{id}', [LectureController::class, 'destroy'])->middleware('student');
     // Continue processing a lecture that never produced a summary.
     Route::post('/lectures/{id}/retry', [LectureController::class, 'retry']);
 
     // Summaries
-    Route::get('/summaries', [SummaryController::class, 'index']);
-    Route::get('/summaries/{id}', [SummaryController::class, 'show']);
-    Route::put('/summaries/{id}', [SummaryController::class, 'update']);
-    Route::delete('/summaries/{id}', [SummaryController::class, 'destroy']);
-    Route::post('/summaries/{id}/move', [SummaryController::class, 'move']);
-    Route::post('/summaries/{id}/share', [SummaryController::class, 'share']);
+    Route::get('/summaries', [SummaryController::class, 'index'])->middleware('student');
+    Route::get('/summaries/{id}', [SummaryController::class, 'show'])->middleware('student');
+    Route::put('/summaries/{id}', [SummaryController::class, 'update'])->middleware('student');
+    Route::delete('/summaries/{id}', [SummaryController::class, 'destroy'])->middleware('student');
+    Route::post('/summaries/{id}/move', [SummaryController::class, 'move'])->middleware('student');
+    Route::post('/summaries/{id}/share', [SummaryController::class, 'share'])->middleware('student');
     // --- batch4 h begin ---
-    Route::delete('/summaries/{id}/share', [SummaryController::class, 'revokeShare']);
+    Route::delete('/summaries/{id}/share', [SummaryController::class, 'revokeShare'])->middleware('student');
     // --- batch4 h end ---
-    Route::get('/summaries/{id}/pdf', [SummaryController::class, 'pdf']);
+    Route::get('/summaries/{id}/pdf', [SummaryController::class, 'pdf'])->middleware('student');
     // Saved "Ask AI" exchanges on a summary
-    Route::get('/summaries/{id}/ai-history', [AskAiController::class, 'history']);
-    Route::delete('/summaries/{id}/ai-history/{questionId}', [AskAiController::class, 'forget']);
+    Route::get('/summaries/{id}/ai-history', [AskAiController::class, 'history'])->middleware('student');
+    Route::delete('/summaries/{id}/ai-history/{questionId}', [AskAiController::class, 'forget'])->middleware('student');
+    // --- CM-B4: Secure image upload for the rich-text summary editor ---
+    Route::post('/summaries/{id}/images', [SummaryController::class, 'storeImage'])->middleware('student')
+        ->middleware('throttle:30,1');
+
+    // --- CM-B5: Document-based summary generation (PDF, text, manual notes) ---
+    Route::post('/documents', [DocumentUploadController::class, 'store'])->middleware('student')
+        ->middleware('throttle:lecture-uploads');
+    Route::get('/documents/{id}', [DocumentUploadController::class, 'show'])->middleware('student');
 
     // Folders
-    Route::get('/folders', [FolderController::class, 'index']);
-    Route::post('/folders', [FolderController::class, 'store']);
-    Route::get('/folders/{id}', [FolderController::class, 'show']);
-    Route::put('/folders/{id}', [FolderController::class, 'update']);
-    Route::delete('/folders/{id}', [FolderController::class, 'destroy']);
+    Route::get('/folders', [FolderController::class, 'index'])->middleware('student');
+    Route::post('/folders', [FolderController::class, 'store'])->middleware('student');
+    Route::get('/folders/{id}', [FolderController::class, 'show'])->middleware('student');
+    Route::put('/folders/{id}', [FolderController::class, 'update'])->middleware('student');
+    Route::delete('/folders/{id}', [FolderController::class, 'destroy'])->middleware('student');
 
     // Folder items
-    Route::get('/folders/{id}/items', [FolderItemController::class, 'index']);
-    Route::post('/folders/{id}/items', [FolderItemController::class, 'store']);
-    Route::delete('/folder-items/{id}', [FolderItemController::class, 'destroy']);
+    Route::get('/folders/{id}/items', [FolderItemController::class, 'index'])->middleware('student');
+    Route::post('/folders/{id}/items', [FolderItemController::class, 'store'])->middleware('student');
+    Route::delete('/folder-items/{id}', [FolderItemController::class, 'destroy'])->middleware('student');
 
     // Flashcard Decks
-    Route::get('/decks', [FlashcardDeckController::class, 'index']);
-    Route::post('/decks', [FlashcardDeckController::class, 'store']);
-    Route::get('/decks/{id}', [FlashcardDeckController::class, 'show']);
-    Route::put('/decks/{id}', [FlashcardDeckController::class, 'update']);
-    Route::delete('/decks/{id}', [FlashcardDeckController::class, 'destroy']);
-    Route::post('/decks/{id}/cards', [FlashcardController::class, 'store']);
-    Route::put('/cards/{id}', [FlashcardController::class, 'update']);
-    Route::delete('/cards/{id}', [FlashcardController::class, 'destroy']);
+    Route::get('/decks', [FlashcardDeckController::class, 'index'])->middleware('student');
+    Route::post('/decks', [FlashcardDeckController::class, 'store'])->middleware('student');
+    Route::get('/decks/{id}', [FlashcardDeckController::class, 'show'])->middleware('student');
+    Route::put('/decks/{id}', [FlashcardDeckController::class, 'update'])->middleware('student');
+    Route::delete('/decks/{id}', [FlashcardDeckController::class, 'destroy'])->middleware('student');
+    Route::post('/decks/{id}/cards', [FlashcardController::class, 'store'])->middleware('student');
+    Route::put('/cards/{id}', [FlashcardController::class, 'update'])->middleware('student');
+    Route::delete('/cards/{id}', [FlashcardController::class, 'destroy'])->middleware('student');
 
     // Quizzes - generation is an AI call, so it gets the stricter upload limit
     Route::middleware('throttle:ai-interactive')->group(function () {
-        Route::post('/quizzes', [QuizController::class, 'store']);
+        Route::post('/quizzes', [QuizController::class, 'store'])->middleware('student');
     });
-    Route::get('/quizzes', [QuizController::class, 'index']);
-    Route::get('/quizzes/{id}', [QuizController::class, 'show']);
-    Route::post('/quizzes/{id}/attempts', [QuizController::class, 'attempt']);
+    Route::get('/quizzes', [QuizController::class, 'index'])->middleware('student');
+    Route::get('/quizzes/{id}', [QuizController::class, 'show'])->middleware('student');
+    Route::post('/quizzes/{id}/attempts', [QuizController::class, 'attempt'])->middleware('student');
 
     // Glossary
-    Route::get('/glossary', [GlossaryController::class, 'index']);
-    Route::post('/glossary', [GlossaryController::class, 'store']);
-    Route::put('/glossary/{id}', [GlossaryController::class, 'update']);
-    Route::delete('/glossary/{id}', [GlossaryController::class, 'destroy']);
+    Route::get('/glossary', [GlossaryController::class, 'index'])->middleware('student');
+    Route::post('/glossary', [GlossaryController::class, 'store'])->middleware('student');
+    Route::put('/glossary/{id}', [GlossaryController::class, 'update'])->middleware('student');
+    Route::delete('/glossary/{id}', [GlossaryController::class, 'destroy'])->middleware('student');
     Route::middleware('throttle:ai-interactive')->group(function () {
-        Route::post('/glossary/generate', [GlossaryController::class, 'generate']);
-        Route::post('/ask', [AskAiController::class, 'ask']);
+        Route::post('/glossary/generate', [GlossaryController::class, 'generate'])->middleware('student');
+        Route::post('/ask', [AskAiController::class, 'ask'])->middleware('student');
         Route::post('/assistant/chat', [AssistantController::class, 'chat']);
     });
 
@@ -259,27 +283,40 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::delete('/assistant/conversations/{id}', [AssistantController::class, 'destroy']);
 
     // Batch9 assistant — G5 planner CRUD + G6 consent scaffold (owner-scoped)
-    Route::get('/assistant/assignments', [StudentAssignmentController::class, 'index']);
-    Route::post('/assistant/assignments', [StudentAssignmentController::class, 'store']);
-    Route::get('/assistant/assignments/{id}', [StudentAssignmentController::class, 'show']);
-    Route::put('/assistant/assignments/{id}', [StudentAssignmentController::class, 'update']);
-    Route::delete('/assistant/assignments/{id}', [StudentAssignmentController::class, 'destroy']);
+    Route::get('/assistant/assignments', [StudentAssignmentController::class, 'index'])->middleware('student');
+    Route::post('/assistant/assignments', [StudentAssignmentController::class, 'store'])->middleware('student');
+    Route::get('/assistant/assignments/{id}', [StudentAssignmentController::class, 'show'])->middleware('student');
+    Route::put('/assistant/assignments/{id}', [StudentAssignmentController::class, 'update'])->middleware('student');
+    Route::delete('/assistant/assignments/{id}', [StudentAssignmentController::class, 'destroy'])->middleware('student');
 
-    Route::get('/assistant/goals', [StudentGoalController::class, 'index']);
-    Route::post('/assistant/goals', [StudentGoalController::class, 'store']);
-    Route::get('/assistant/goals/{id}', [StudentGoalController::class, 'show']);
-    Route::put('/assistant/goals/{id}', [StudentGoalController::class, 'update']);
-    Route::delete('/assistant/goals/{id}', [StudentGoalController::class, 'destroy']);
+    Route::get('/assistant/goals', [StudentGoalController::class, 'index'])->middleware('student');
+    Route::post('/assistant/goals', [StudentGoalController::class, 'store'])->middleware('student');
+    Route::get('/assistant/goals/{id}', [StudentGoalController::class, 'show'])->middleware('student');
+    Route::put('/assistant/goals/{id}', [StudentGoalController::class, 'update'])->middleware('student');
+    Route::delete('/assistant/goals/{id}', [StudentGoalController::class, 'destroy'])->middleware('student');
 
-    Route::get('/assistant/reminders', [StudentReminderController::class, 'index']);
-    Route::post('/assistant/reminders', [StudentReminderController::class, 'store']);
-    Route::get('/assistant/reminders/{id}', [StudentReminderController::class, 'show']);
-    Route::put('/assistant/reminders/{id}', [StudentReminderController::class, 'update']);
-    Route::delete('/assistant/reminders/{id}', [StudentReminderController::class, 'destroy']);
+    Route::get('/assistant/reminders', [StudentReminderController::class, 'index'])->middleware('student');
+    Route::post('/assistant/reminders', [StudentReminderController::class, 'store'])->middleware('student');
+    Route::get('/assistant/reminders/{id}', [StudentReminderController::class, 'show'])->middleware('student');
+    Route::put('/assistant/reminders/{id}', [StudentReminderController::class, 'update'])->middleware('student');
+    Route::delete('/assistant/reminders/{id}', [StudentReminderController::class, 'destroy'])->middleware('student');
 
-    Route::get('/assistant/preferences', [AssistantPreferenceController::class, 'show']);
-    Route::put('/assistant/preferences', [AssistantPreferenceController::class, 'update']);
-    Route::post('/assistant/preferences/wellbeing-consent', [AssistantPreferenceController::class, 'consentWellbeing']);
+    // Batch 7 — Exams, Milestones, Progress panel (CM-B7-10, CM-B7-11, CM-B7-12)
+    Route::get('/assistant/exams', [StudentExamController::class, 'index'])->middleware('student');
+    Route::post('/assistant/exams', [StudentExamController::class, 'store'])->middleware('student');
+    Route::get('/assistant/exams/{id}', [StudentExamController::class, 'show'])->middleware('student');
+    Route::put('/assistant/exams/{id}', [StudentExamController::class, 'update'])->middleware('student');
+    Route::delete('/assistant/exams/{id}', [StudentExamController::class, 'destroy'])->middleware('student');
+
+    Route::get('/assistant/milestones', [StudentMilestoneController::class, 'index'])->middleware('student');
+    Route::post('/assistant/milestones', [StudentMilestoneController::class, 'store'])->middleware('student');
+    Route::delete('/assistant/milestones/{id}', [StudentMilestoneController::class, 'destroy'])->middleware('student');
+
+    Route::get('/assistant/progress', [StudentProgressController::class, 'show'])->middleware('student');
+
+    Route::get('/assistant/preferences', [AssistantPreferenceController::class, 'show'])->middleware('student');
+    Route::put('/assistant/preferences', [AssistantPreferenceController::class, 'update'])->middleware('student');
+    Route::post('/assistant/preferences/wellbeing-consent', [AssistantPreferenceController::class, 'consentWellbeing'])->middleware('student');
 
     // Forum
     Route::get('/forum/threads', [ForumController::class, 'index']);
@@ -294,6 +331,25 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/forum/reports', [ForumController::class, 'report'])->middleware('throttle:10,1,forum_reports');
     // --- batch4 e end ---
 
+    // Admin — Integration Management (authorization is enforced again inside the controller)
+    Route::middleware('admin')->prefix('admin/integrations')->group(function () {
+        Route::get('/', [AdminIntegrationController::class, 'index']);
+        Route::get('/overview', [AdminIntegrationController::class, 'overview']);
+        Route::get('/audit', [AdminIntegrationController::class, 'audit']);
+        Route::post('/reauth', [AdminIntegrationController::class, 'reauth']);
+        Route::get('/{key}', [AdminIntegrationController::class, 'show']);
+        Route::get('/{key}/versions', [AdminIntegrationController::class, 'versions']);
+        Route::get('/{key}/errors', [AdminIntegrationController::class, 'errors']);
+        Route::get('/{key}/tests', [AdminIntegrationController::class, 'tests']);
+        Route::put('/{key}/pending', [AdminIntegrationController::class, 'savePending']);
+        Route::post('/{key}/test', [AdminIntegrationController::class, 'test']);
+        Route::post('/{key}/activate', [AdminIntegrationController::class, 'activate']);
+        Route::post('/{key}/enable', [AdminIntegrationController::class, 'enable']);
+        Route::post('/{key}/disable', [AdminIntegrationController::class, 'disable']);
+        Route::post('/{key}/rollback', [AdminIntegrationController::class, 'rollback']);
+        Route::post('/{key}/revoke', [AdminIntegrationController::class, 'revoke']);
+    });
+
     // Admin — forum moderation
     Route::middleware('admin')->group(function () {
         Route::get('/admin/forum/stats', [AdminForumController::class, 'stats']);
@@ -306,13 +362,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     // Mentor's own profile & availability
-    Route::get('/mentor/profile', [MentorProfileController::class, 'show']);
-    Route::put('/mentor/profile', [MentorProfileController::class, 'update']);
-    Route::post('/mentor/profile/certificate', [MentorProfileController::class, 'uploadCertificate']);
-    Route::get('/mentor/availability', [MentorProfileController::class, 'availability']);
-    Route::put('/mentor/availability', [MentorProfileController::class, 'saveAvailability']);
-    Route::post('/mentor/availability/exceptions', [MentorProfileController::class, 'storeException']);
-    Route::delete('/mentor/availability/exceptions/{id}', [MentorProfileController::class, 'destroyException']);
+    Route::get('/mentor/profile', [MentorProfileController::class, 'show'])->middleware('mentor');
+    Route::put('/mentor/profile', [MentorProfileController::class, 'update'])->middleware('mentor');
+    Route::post('/mentor/profile/certificate', [MentorProfileController::class, 'uploadCertificate'])->middleware('mentor');
+    Route::get('/mentor/availability', [MentorProfileController::class, 'availability'])->middleware('mentor');
+    Route::put('/mentor/availability', [MentorProfileController::class, 'saveAvailability'])->middleware('mentor');
+    Route::post('/mentor/availability/exceptions', [MentorProfileController::class, 'storeException'])->middleware('mentor');
+    Route::delete('/mentor/availability/exceptions/{id}', [MentorProfileController::class, 'destroyException'])->middleware('mentor');
 
     // Admin — mentor verification
     Route::middleware('admin')->group(function () {
@@ -395,8 +451,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     // Mentor earnings
-    Route::get('/mentor/earnings', [MentorEarningsController::class, 'index']);
-    Route::get('/mentor/earnings/summary', [MentorEarningsController::class, 'summary']);
+    Route::get('/mentor/earnings', [MentorEarningsController::class, 'index'])->middleware('mentor');
+    Route::get('/mentor/earnings/summary', [MentorEarningsController::class, 'summary'])->middleware('mentor');
 
     // Student directory (community)
     Route::get('/students', [StudentDirectoryController::class, 'index']);
@@ -407,7 +463,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/sessions/{id}', [SessionController::class, 'show']);
     Route::post('/sessions/{id}', [SessionController::class, 'update']);
     Route::post('/sessions/{id}/share-link', [SessionController::class, 'shareLink']);
-    Route::get('/mentor/students', [SessionController::class, 'students']);
+    Route::get('/mentor/students', [SessionController::class, 'students'])->middleware('mentor');
 
     // Reviews
     Route::get('/reviews', [SessionReviewController::class, 'index']);
@@ -420,13 +476,79 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/conversations/{id}', [MessageController::class, 'show']);
     Route::get('/conversations/{id}/poll', [MessageController::class, 'poll']);
     Route::post('/conversations/{id}/messages', [MessageController::class, 'send'])->middleware('throttle:messages-send');
+    // Provider booking offers and payment requests inside a conversation (no payment is ever processed)
+    Route::get('/conversations/{id}/offers', [ChatOfferController::class, 'index']);
+    Route::get('/conversations/{id}/offer-slots', [ChatOfferController::class, 'slots']);
+    Route::post('/conversations/{id}/offers', [ChatOfferController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('/offers/{id}/accept', [ChatOfferController::class, 'accept'])->middleware('throttle:30,1');
+    Route::post('/offers/{id}/decline', [ChatOfferController::class, 'decline'])->middleware('throttle:30,1');
+    Route::post('/offers/{id}/cancel', [ChatOfferController::class, 'cancel'])->middleware('throttle:30,1');
+    Route::get('/offers/{id}/history', [ChatOfferController::class, 'history']);
 
     // Study depth (spaced repetition)
-    Route::get('/study/due', [StudyController::class, 'due']);
-    Route::get('/study/stats', [StudyController::class, 'stats']);
-    Route::post('/study/cards/{id}/review', [StudyController::class, 'review']);
+    Route::get('/study/due', [StudyController::class, 'due'])->middleware('student');
+    Route::get('/study/stats', [StudyController::class, 'stats'])->middleware('student');
+    Route::post('/study/cards/{id}/review', [StudyController::class, 'review'])->middleware('student');
 
     // Checkout
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('not-impersonating');
     Route::post('/checkout/{id}/confirm', [CheckoutController::class, 'confirm'])->middleware('not-impersonating');
+
+    // ── WhatsApp: student endpoints (an admin-granted membership is the only access) ──
+    Route::middleware('student')->prefix('student/whatsapp')->group(function () {
+        Route::get('/groups', [StudentWhatsAppController::class, 'groups']);
+        Route::get('/summaries', [StudentWhatsAppController::class, 'history']);
+        Route::post('/summaries', [StudentWhatsAppController::class, 'requestSummary'])->middleware('throttle:ai-interactive');
+        Route::get('/summaries/{id}', [StudentWhatsAppController::class, 'show']);
+        Route::post('/summaries/{id}/retry', [StudentWhatsAppController::class, 'retry'])->middleware('throttle:ai-interactive');
+        Route::get('/groups/{id}/attachments', [StudentWhatsAppController::class, 'attachments']);
+        Route::post('/attachments/{id}/link', [StudentWhatsAppController::class, 'attachmentLink']);
+        // Verify the profile phone (a code sent to it on WhatsApp): the only basis for automatic group matching
+        Route::get('/phone', [WhatsAppMatchingController::class, 'phoneStatus']);
+        Route::post('/phone/verify', [WhatsAppMatchingController::class, 'startVerification'])->middleware('throttle:phone-code');
+        Route::post('/phone/confirm', [WhatsAppMatchingController::class, 'confirmVerification'])->middleware('throttle:phone-confirm');
+    });
+
+    // ── WhatsApp: admin endpoints ────────────────────────────────────────────
+    Route::middleware('admin')->prefix('admin/whatsapp')->group(function () {
+        Route::get('/status', [AdminWhatsAppController::class, 'status']);
+        Route::get('/groups', [AdminWhatsAppController::class, 'listGroups']);
+        Route::post('/groups/sync', [AdminWhatsAppController::class, 'syncGroups']);
+        Route::put('/groups/{id}/approve', [AdminWhatsAppController::class, 'approveGroup']);
+        Route::put('/groups/{id}/reject', [AdminWhatsAppController::class, 'rejectGroup']);
+        Route::post('/groups/{id}/sync-messages', [AdminWhatsAppController::class, 'syncMessages']);
+        // Automatic phone matching: participants, review queue and overrides
+        Route::post('/groups/{id}/sync-participants', [WhatsAppMatchingController::class, 'syncParticipants'])->middleware('throttle:10,1');
+        Route::get('/groups/{id}/participants', [WhatsAppMatchingController::class, 'participants']);
+        Route::get('/match-reviews', [WhatsAppMatchingController::class, 'reviews']);
+        Route::post('/match-reviews/{id}/assign', [WhatsAppMatchingController::class, 'assign']);
+        Route::post('/match-reviews/{id}/dismiss', [WhatsAppMatchingController::class, 'dismiss']);
+        Route::post('/students/{id}/phone', [WhatsAppMatchingController::class, 'setPhoneVerified']);
+        Route::get('/groups/{id}/members', [AdminWhatsAppController::class, 'members']);
+        Route::post('/groups/{id}/members', [AdminWhatsAppController::class, 'addMember']);
+        Route::delete('/members/{id}', [AdminWhatsAppController::class, 'removeMember']);
+        Route::get('/groups/{id}/attachments', [AdminWhatsAppController::class, 'attachments']);
+        Route::post('/attachments/{id}/retry', [AdminWhatsAppController::class, 'retryAttachment']);
+        Route::get('/students', [AdminWhatsAppController::class, 'students']);
+        Route::get('/students/{userId}/courses', [AdminWhatsAppController::class, 'studentCourses']);
+        Route::post('/approvals', [AdminWhatsAppController::class, 'createApproval']);
+        Route::delete('/approvals/{id}', [AdminWhatsAppController::class, 'revokeApproval']);
+        Route::get('/runs', [AdminWhatsAppController::class, 'runs']);
+        Route::post('/runs/{id}/retry', [AdminWhatsAppController::class, 'retryRun']);
+        Route::get('/audit', [AdminWhatsAppController::class, 'auditLog']);
+    });
 });
+
+// ── Batch 9 / CM-B9 — WhatsApp webhook (public — no Sanctum auth) ────────────
+// Authentication: Green API's own `webhookUrlToken`, sent as `Authorization: Bearer <token>` (see the controller).
+// This route is intentionally outside the auth:sanctum middleware group.
+// Note: apiPrefix 'api/v1' is set in bootstrap/app.php, so no extra prefix needed.
+Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])
+    ->middleware('throttle:60,1')
+    ->name('webhooks.whatsapp');
+
+// Signed, short-lived attachment download (the link is minted for an authorized member; the controller re-checks
+// the membership when the file is requested).
+Route::get('/student/whatsapp/attachments/{id}/file', [StudentWhatsAppController::class, 'attachmentFile'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('whatsapp.attachment.file');

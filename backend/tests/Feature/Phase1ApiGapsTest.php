@@ -450,7 +450,8 @@ class Phase1ApiGapsTest extends TestCase
             ->assertJsonPath('user.notification_preferences.email_sessions', true)
             ->assertJsonPath('user.notification_preferences.product_updates', true);
 
-        $this->assertSame([
+        // assertEquals: a MySQL JSON column returns the keys in its own order, which is not part of the contract
+        $this->assertEquals([
             'email_summaries' => false,
             'email_sessions' => true,
             'product_updates' => true,
@@ -506,13 +507,15 @@ class Phase1ApiGapsTest extends TestCase
             'name' => 'Free',
             'price_cents' => 0,
             'interval' => 'monthly',
-            'features' => ['uploads_per_month' => 5],
+            'features' => ['uploads_per_week' => 5],
         ]);
-        UsageCounter::create([
-            'user_id' => $user->id,
-            'period' => now()->format('Y-m'),
-            'uploads_used' => 2,
-        ]);
+        foreach ([1, 2] as $slot) {
+            \App\Models\LectureQuotaSlot::create([
+                'user_id' => $user->id,
+                'week_start' => app(\App\Services\UploadQuota::class)->weekStart()->toDateString(),
+                'slot' => $slot,
+            ]);
+        }
 
         $this->actingAs($user)
             ->getJson('/api/v1/auth/me')

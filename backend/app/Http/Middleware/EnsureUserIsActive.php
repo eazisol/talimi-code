@@ -21,16 +21,15 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user && $user->status === 'suspended') {
+        if ($user && in_array($user->status, ['suspended', 'deactivated'], true)) {
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
             }
 
-            return response()->json([
-                'message' => 'Account suspended',
-                'code' => 'ACCOUNT_SUSPENDED',
-            ], 403);
+            return $user->status === 'deactivated'
+                ? response()->json(['message' => 'Account deactivated', 'code' => 'ACCOUNT_DEACTIVATED'], 403)
+                : response()->json(['message' => 'Account suspended', 'code' => 'ACCOUNT_SUSPENDED'], 403);
         }
 
         return $next($request);

@@ -1,3 +1,4 @@
+import { useUploadAllowance } from "@/lib/upload-allowance";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
@@ -43,6 +44,7 @@ import {
   Film,
   Loader2,
   PenLine,
+  FileText,
 } from "lucide-react";
 import { studentApi, type BookDto, type CourseDto } from "@/lib/student-api";
 import { ApiError, toList } from "@/lib/api";
@@ -58,6 +60,7 @@ import {
   useUploadJobs,
 } from "@/lib/upload-manager";
 import { toast } from "sonner";
+import { DocumentSummaryCard } from "@/components/app/DocumentSummaryCard";
 import { fill, useAppT, type AppDict, tx } from "@/lib/i18n-app";
 import { lectureFailureMessage } from "@/lib/i18n/lecture-errors-b5";
 import { announceStudentDataChange, useStudentDataRefresh } from "@/lib/student-refresh";
@@ -174,6 +177,7 @@ function RecordPage() {
   const navigate = useNavigate();
   const { t } = useAppT();
   const auth = useAuth();
+  const allowance = useUploadAllowance(auth.me?.usage);
   const uploads = useUploadJobs();
   const [recording, setRecording] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -727,11 +731,12 @@ function RecordPage() {
 
   const quotaUsed = auth.me?.usage?.uploads_used ?? 0;
   const quotaTotal = auth.me?.usage?.uploads_limit;
-  const quotaLeft =
-    quotaTotal === null || quotaTotal === undefined
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, quotaTotal - quotaUsed);
-  const quotaPct = quotaTotal ? Math.min(100, (quotaUsed / quotaTotal) * 100) : 0;
+  // A negative limit means unlimited (the API sends -1 for such plans).
+  const quotaLimited = quotaTotal !== null && quotaTotal !== undefined && quotaTotal >= 0;
+  const quotaLeft = quotaLimited
+    ? Math.max(0, (quotaTotal as number) - quotaUsed)
+    : Number.POSITIVE_INFINITY;
+  const quotaPct = quotaLimited && quotaTotal ? Math.min(100, (quotaUsed / quotaTotal) * 100) : 0;
 
   return (
     <AppShell title={t.record.pageTitle} activeLabel="Recordings">
@@ -743,34 +748,48 @@ function RecordPage() {
           </div>
           <Card className="min-w-[220px] border-border/70 p-3 shadow-soft">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <Zap className="h-3.5 w-3.5 text-primary" /> {t.record.freePlanMonth}
+              <Zap className="h-3.5 w-3.5 text-primary" />{" "}
+              {allowance.available && allowance.weekly ? allowance.heading : t.record.freePlanMonth}
             </div>
             <div className="mt-1 flex items-baseline gap-1.5">
               <span className="font-display text-lg font-bold">{quotaUsed}</span>
               <span className="text-xs text-muted-foreground">
-                {fill(t.record.uploadsOf, { limit: quotaTotal ?? t.record.unlimited })}
+                {fill(t.record.uploadsOf, {
+                  limit: quotaLimited ? quotaTotal : t.record.unlimited,
+                })}
               </span>
             </div>
             <Progress value={quotaPct} className="mt-2 h-1.5" />
             <p className="mt-1.5 text-xs text-muted-foreground">
               {Number.isFinite(quotaLeft)
                 ? quotaLeft > 0
-                  ? fill(t.record.leftResets, { count: quotaLeft })
-                  : t.record.limitReached
+                  ? allowance.available && allowance.weekly
+                    ? `${allowance.remainingText ?? ""}${allowance.renewsText ? ` · ${allowance.renewsText}` : ""}`
+                    : fill(t.record.leftResets, { count: quotaLeft })
+                  : allowance.available && allowance.exhaustedText
+                    ? allowance.exhaustedText
+                    : t.record.limitReached
                 : t.record.unlimitedUploads}
             </p>
           </Card>
         </div>
 
         <Tabs defaultValue="upload">
-          <TabsList className="grid w-full max-w-sm grid-cols-2">
+          <TabsList className="grid w-full max-w-lg grid-cols-3">
             <TabsTrigger value="record">
               <Mic className="h-4 w-4" /> {t.record.tabRecord}
             </TabsTrigger>
             <TabsTrigger value="upload">
               <Upload className="h-4 w-4" /> {t.record.tabUpload}
             </TabsTrigger>
+            <TabsTrigger value="document" data-testid="tab-document">
+              <FileText className="h-4 w-4" /> {t.documentSummary.tab}
+            </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="document" className="mt-6">
+            <DocumentSummaryCard courseId={courseId} />
+          </TabsContent>
 
           <TabsContent value="record" className="mt-6">
             <Card className="border-border/70 p-8 text-center shadow-card">

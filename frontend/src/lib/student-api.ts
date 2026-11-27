@@ -74,6 +74,8 @@ export type LectureDto = {
   processing_state?: "running" | "waiting" | "stalled" | "failed" | "ready";
   started_at?: string | null;
   heartbeat_at?: string | null;
+  /** CM-B5: 'audio' | 'pdf' | 'text' | 'manual' */
+  source_type?: string;
 };
 export type WeeklyGoalDto = { completed_minutes: number; target_minutes: number };
 export type DashboardDto = {
@@ -148,11 +150,21 @@ export type SearchResultsDto = {
     field?: string | null;
   }[];
 };
+export type RewriteProposal = { original: string; proposed: string };
+export type GraphProposal = {
+  type: "bar" | "line" | "pie";
+  title: string;
+  labels: string[];
+  data: number[];
+};
 export type AiHistoryEntryDto = {
   id: number;
   question: string;
   selection: string | null;
   answer: string;
+  action: "ask" | "rewrite" | "graph";
+  proposal: RewriteProposal | GraphProposal | null;
+  thread_id: number | null;
   created_at: string | null;
 };
 export type AssistantTurn = { role: "user" | "assistant"; text: string; at?: string | null };
@@ -182,6 +194,9 @@ export type QuizDto = {
   id: string | number;
   title: string;
   summary_id?: string | number | null;
+  /** The list endpoint sends only the count; the full questions come with a single quiz. */
+  questions_count?: number;
+  attempts_count?: number;
   questions?: {
     id: string | number;
     question: string;
@@ -229,13 +244,64 @@ export type StudentGoalDto = {
 export type StudentReminderDto = {
   id: number;
   title: string;
+  description: string | null;
   remind_at: string | null;
   channel: string;
-  related_type: string | null;
+  related_type: "assignment" | "goal" | "exam" | "milestone" | null;
   related_id: number | null;
   sent_at: string | null;
+  calendar_event_id: number | null;
   created_at?: string | null;
   updated_at?: string | null;
+};
+export type StudentExamDto = {
+  id: number;
+  title: string;
+  description: string | null;
+  exam_at: string | null;
+  course_id: number | null;
+  course_name: string | null;
+  status: "upcoming" | "completed" | "cancelled";
+  notes: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+export type StudentMilestoneDto = {
+  id: number;
+  title: string;
+  achieved_at: string | null;
+  source_type: "goal" | "assignment" | null;
+  source_id: number | null;
+  notes: string | null;
+  auto_generated: boolean;
+  created_at?: string | null;
+};
+export type StudentProgressDto = {
+  upcoming_exams: {
+    id: number;
+    title: string;
+    exam_at: string;
+    course_id: number | null;
+    days_until: number;
+    prep_assignments_done: number;
+    prep_assignments_total: number;
+  }[];
+  goal_summary: { total: number; completed: number; in_progress: number };
+  goals: {
+    id: number;
+    title: string;
+    progress: number;
+    target: number;
+    period: string;
+    pct: number;
+    completed: boolean;
+  }[];
+  recent_milestones: {
+    id: number;
+    title: string;
+    achieved_at: string | null;
+    auto_generated: boolean;
+  }[];
 };
 export type AssistantPreferencesDto = {
   personal_context_enabled: boolean;
@@ -292,9 +358,7 @@ export const studentApi = {
 
   // Batch 9 / G5 planner
   assignments: async () =>
-    toList<StudentAssignmentDto>(
-      (await apiRequest<unknown>("/assistant/assignments")) as never,
-    ),
+    toList<StudentAssignmentDto>((await apiRequest<unknown>("/assistant/assignments")) as never),
   createAssignment: async (body: {
     title: string;
     due_at?: string | null;
@@ -354,9 +418,11 @@ export const studentApi = {
     ),
   createReminder: async (body: {
     title: string;
+    description?: string | null;
     remind_at: string;
-    related_type?: string | null;
+    related_type?: "assignment" | "goal" | "exam" | "milestone" | null;
     related_id?: number | null;
+    add_to_calendar?: boolean;
   }) =>
     toItem<StudentReminderDto>(
       await apiRequest<unknown>("/assistant/reminders", { method: "POST", body }),
@@ -366,9 +432,11 @@ export const studentApi = {
     id: number,
     body: Partial<{
       title: string;
+      description: string | null;
       remind_at: string;
-      related_type: string | null;
+      related_type: "assignment" | "goal" | "exam" | "milestone" | null;
       related_id: number | null;
+      add_to_calendar: boolean;
     }>,
   ) =>
     toItem<StudentReminderDto>(
@@ -377,6 +445,59 @@ export const studentApi = {
     ),
   deleteReminder: (id: number) =>
     apiRequest<{ message: string }>(`/assistant/reminders/${id}`, { method: "DELETE" }),
+
+  exams: async (upcomingOnly = false) =>
+    toList<StudentExamDto>(
+      (await apiRequest<unknown>(
+        `/assistant/exams${upcomingOnly ? "?upcoming_only=1" : ""}`,
+      )) as never,
+    ),
+  createExam: async (body: {
+    title: string;
+    description?: string | null;
+    exam_at: string;
+    course_id?: number | null;
+    status?: string;
+    notes?: string | null;
+  }) =>
+    toItem<StudentExamDto>(
+      await apiRequest<unknown>("/assistant/exams", { method: "POST", body }),
+      "exam",
+    ),
+  updateExam: async (
+    id: number,
+    body: Partial<{
+      title: string;
+      description: string | null;
+      exam_at: string;
+      course_id: number | null;
+      status: string;
+      notes: string | null;
+    }>,
+  ) =>
+    toItem<StudentExamDto>(
+      await apiRequest<unknown>(`/assistant/exams/${id}`, { method: "PUT", body }),
+      "exam",
+    ),
+  deleteExam: (id: number) =>
+    apiRequest<{ message: string }>(`/assistant/exams/${id}`, { method: "DELETE" }),
+
+  milestones: async () =>
+    toList<StudentMilestoneDto>((await apiRequest<unknown>("/assistant/milestones")) as never),
+  createMilestone: async (body: {
+    title: string;
+    achieved_at?: string | null;
+    notes?: string | null;
+  }) =>
+    toItem<StudentMilestoneDto>(
+      await apiRequest<unknown>("/assistant/milestones", { method: "POST", body }),
+      "milestone",
+    ),
+  deleteMilestone: (id: number) =>
+    apiRequest<{ message: string }>(`/assistant/milestones/${id}`, { method: "DELETE" }),
+
+  progress: async () =>
+    (await apiRequest<StudentProgressDto>("/assistant/progress")) as StudentProgressDto,
 
   assistantPreferences: async () =>
     toItem<AssistantPreferencesDto>(
@@ -568,8 +689,22 @@ export const studentApi = {
         body: { summary_id: summaryId, ...(count ? { count } : {}) },
       })) as never,
     ),
-  askAi: (body: { question: string; summary_id?: string | number; selection?: string }) =>
-    apiRequest<{ answer: string; history_id?: number | null }>("/ask", { method: "POST", body }),
+  askAi: (body: {
+    question?: string;
+    summary_id?: string | number;
+    selection?: string;
+    thread_id?: number | null;
+    action?: "ask" | "rewrite" | "graph";
+    instruction?: string;
+  }) =>
+    apiRequest<{
+      answer?: string;
+      action?: string;
+      proposal?: RewriteProposal | GraphProposal | null;
+      summary_id?: number | null;
+      history_id?: number | null;
+      thread_id?: number | null;
+    }>("/ask", { method: "POST", body }),
   /** Past "Ask AI" exchanges on one summary, newest first. */
   aiHistory: async (summaryId: string | number) =>
     toList<AiHistoryEntryDto>(
@@ -587,4 +722,56 @@ export const studentApi = {
     }),
   confirmCheckout: (orderId: string | number) =>
     apiRequest(`/checkout/${orderId}/confirm`, { method: "POST" }),
+
+  // ---------------------------------------------------------------------------
+  // CM-B4: Secure image upload for the rich-text summary editor
+  // ---------------------------------------------------------------------------
+  /**
+   * Upload an image file and receive a public URL for embedding in the editor.
+   * Returns `{ url: string }`.
+   */
+  uploadSummaryImage: async (summaryId: string | number, file: File): Promise<{ url: string }> => {
+    const formData = new FormData();
+    formData.append("image", file);
+    const result = await apiRequest<{ url: string }>(`/summaries/${summaryId}/images`, {
+      method: "POST",
+      body: formData,
+    });
+    return result as { url: string };
+  },
+
+  // ---------------------------------------------------------------------------
+  // CM-B5: Document-based summary generation (PDF, text, manual notes)
+  // ---------------------------------------------------------------------------
+  /**
+   * Submit a PDF, text file, or manual rich-text body for AI summarisation.
+   * Returns the same lecture DTO as the audio upload path.
+   */
+  uploadDocument: async (params: {
+    sourceType: "pdf" | "text" | "manual";
+    file?: File;
+    body?: string;
+    title?: string;
+    language?: string;
+    courseId?: string | number | null;
+    courseName?: string;
+    bookId?: string | number | null;
+  }): Promise<LectureDto> => {
+    const form = new FormData();
+    form.append("source_type", params.sourceType);
+    if (params.file) form.append("file", params.file);
+    if (params.body !== undefined) form.append("body", params.body);
+    if (params.title) form.append("title", params.title);
+    if (params.language) form.append("language", params.language);
+    if (params.courseId !== undefined && params.courseId !== null)
+      form.append("course_id", String(params.courseId));
+    if (params.courseName) form.append("course_name", params.courseName);
+    if (params.bookId !== undefined && params.bookId !== null)
+      form.append("book_id", String(params.bookId));
+    const raw = await apiRequest<unknown>("/documents", { method: "POST", body: form });
+    // Backend returns { lecture: LectureDto } matching the audio upload shape.
+    if (raw && typeof raw === "object" && "lecture" in (raw as object))
+      return (raw as { lecture: LectureDto }).lecture;
+    return raw as LectureDto;
+  },
 };

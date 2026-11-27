@@ -53,18 +53,24 @@ return [
         // styles (alignment / direction) are allowed through. div and span are
         // kept because contentEditable emits a <div> per line and the editor
         // sets per-block RTL/LTR direction. Contract: backend/SPEC.md (summaries).
+        //
+        // CM-B4: img is allowed (src, alt, width, height) for inserted images.
+        //        mark gains the style attribute so the editor can persist colour-highlights.
+        //        background-color added to CSS allowlist to cover highlight colours
+        //        (the editor only emits the named colours from the fixed palette).
         'summary' => [
             'Core.Encoding' => 'utf-8',
             'HTML.Doctype' => 'HTML 4.01 Transitional',
-            'HTML.Allowed' => 'p[style|dir],br,h1[style|dir],h2[style|dir],h3[style|dir],h4[style|dir],strong,b,em,i,u,mark,ul[style|dir],ol[style|dir],li[style|dir],blockquote[style|dir],code,pre[style|dir],a[href],div[style|dir],span[style|dir],sub,sup,hr,del,table,thead,tbody,tfoot,tr,th[style|dir|colspan|rowspan],td[style|dir|colspan|rowspan]',
+            'HTML.Allowed' => 'p[style|dir],br,h1[style|dir],h2[style|dir],h3[style|dir],h4[style|dir],strong,b,em,i,u,mark[style],ul[style|dir],ol[style|dir],li[style|dir],blockquote[style|dir],code,pre[style|dir],a[href],div[style|dir],span[style|dir],sub,sup,hr,del,table,thead,tbody,tfoot,tr,th[style|dir|colspan|rowspan],td[style|dir|colspan|rowspan],img[src|alt|width|height|style]',
             'HTML.ForbiddenElements' => '',
-            'CSS.AllowedProperties' => 'text-align,direction',
+            'CSS.AllowedProperties' => 'text-align,direction,background-color,max-width,height,width',
             'AutoFormat.AutoParagraph' => false,
             'AutoFormat.RemoveEmpty' => false,
             'URI.AllowedSchemes' => [
                 'http' => true,
                 'https' => true,
                 'mailto' => true,
+                'data' => true,
             ],
         ],
 

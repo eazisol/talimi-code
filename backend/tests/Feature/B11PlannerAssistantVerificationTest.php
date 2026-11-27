@@ -91,8 +91,10 @@ class B11PlannerAssistantVerificationTest extends TestCase
         (new DispatchDueRemindersJob)->handle();
         $this->assertNull(StudentReminder::find($id)->sent_at);
 
-        // Sent reminders are not re-delivered by moving the time (no resend behaviour exists).
-        $this->putJson("/api/v1/assistant/reminders/{$sent->id}", ['remind_at' => now()->subMinute()->toIso8601String()])->assertOk();
+        // Moving the time of a reminder that already fired re-arms it (snooze): it fires again only
+        // once the new time has arrived, and not before.
+        $this->putJson("/api/v1/assistant/reminders/{$sent->id}", ['remind_at' => now()->addHour()->toIso8601String()])->assertOk();
+        $this->assertNull(StudentReminder::find($sent->id)->sent_at);
         (new DispatchDueRemindersJob)->handle();
         $this->assertSame(0, AppNotification::where('user_id', $me->id)->count());
 

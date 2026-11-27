@@ -78,72 +78,16 @@ class SessionController extends Controller
             ->where('slug', $data['mentor'])
             ->firstOrFail();
 
-        // Unverified, unlisted or plan-inactive providers cannot take bookings.
-        if (! $profile->isPubliclyVisible()) {
-            throw new HttpResponseException(response()->json([
-                'message' => 'This provider is not accepting bookings right now.',
-                'code' => 'PROVIDER_UNAVAILABLE',
-            ], 422));
-        }
-
-        $user = $request->user();
-        if ($profile->user_id === $user->id) {
-            throw ValidationException::withMessages(['mentor' => 'You cannot book yourself.']);
-        }
-
-        $tz = $this->slots->zoneFor($profile);
-        $scheduled = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$data['date']} {$data['time']}", $tz);
-
-        if ($scheduled->isPast()) {
-            throw ValidationException::withMessages(['time' => 'That slot is in the past.']);
-        }
-
-        $price = $data['type'] === 'chat' ? $profile->chat_price_cents : $profile->zoom_price_cents;
-        $durationMinutes = (int) ($data['duration_minutes'] ?? 30);
-
-        // The availability check and the insert run in one transaction, and the
-        // unique (mentor_profile_id, slot_lock) index is the final guard: when two
-        // students race for the same slot the loser gets a clean 422, never a 500.
-        try {
-            $session = DB::transaction(function () use ($profile, $scheduled, $data, $user, $tz, $price, $durationMinutes) {
-                MentorProfile::query()->whereKey($profile->id)->lockForUpdate()->first();
-
-                // Duration-aware overlap (slot_lock alone only covers identical starts).
-                if ($this->slots->overlapsBookedSessions($profile, $scheduled, $durationMinutes)) {
-                    throw ValidationException::withMessages([
-                        'time' => 'That time overlaps an existing booking for this mentor.',
-                    ]);
-                }
-
-                if (! $this->slots->isBookable($profile, $scheduled, $durationMinutes)) {
-                    throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
-                }
-
-                return MentorSession::create([
-                    'mentor_profile_id' => $profile->id,
-                    'mentor_id' => $profile->user_id,
-                    'student_id' => $user->id,
-                    'type' => $data['type'],
-                    'status' => 'pending',
-                    'scheduled_at' => $scheduled->utc(),
-                    'duration_minutes' => $durationMinutes,
-                    'timezone' => $tz,
-                    'topic' => $data['topic'] ?? null,
-                    'note' => $data['note'] ?? null,
-                    'price_cents' => (int) $price,
-                ]);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
-        }
-        // Make sure a conversation exists so both sides can chat about the booking.
-        Conversation::firstOrCreate(
-            ['student_id' => $user->id, 'mentor_id' => $profile->user_id],
-            ['mentor_profile_id' => $profile->id, 'subject' => $data['topic'] ?? null]
+        $session = app(\App\Services\SessionBooking::class)->book(
+            $request->user(),
+            $profile,
+            $data['date'],
+            $data['time'],
+            $data['type'],
+            isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : null,
+            $data['topic'] ?? null,
+            $data['note'] ?? null,
         );
-
-        $this->notifications->bookingRequested($session);
-        SyncSessionToCalendarJob::dispatch($session);
 
         return response()->json([
             'data' => new MentorSessionResource($session->load(['mentor', 'student', 'mentorProfile'])),
@@ -175,6 +119,14 @@ class SessionController extends Controller
         }
 
         $this->assertTransition($session, $data['action']);
+
+        // A session can only be completed once its start time has come. Otherwise a future
+        // booking could be closed (and reviewed, and counted as earnings) before it happens.
+        if ($data['action'] === 'complete' && $session->scheduled_at && $session->scheduled_at->isFuture()) {
+            throw ValidationException::withMessages([
+                'action' => 'This session has not started yet. You can mark it complete once it begins.',
+            ]);
+        }
 
         match ($data['action']) {
             'accept' => $this->guard($isMentor) && $session->update([

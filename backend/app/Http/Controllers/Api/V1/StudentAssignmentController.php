@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\StudentAssignment;
 use App\Support\ListCap;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -80,6 +81,11 @@ class StudentAssignmentController extends Controller
 
         if (! isset($data['status']) && ! $partial) {
             $data['status'] = 'pending';
+        }
+
+        // Store the instant, not the wall-clock text: "…T12:00:00+02:00" is 10:00 UTC.
+        if (! empty($data['due_at'])) {
+            $data['due_at'] = CarbonImmutable::parse($data['due_at'])->utc();
         }
 
         if (array_key_exists('course_id', $data) && $data['course_id'] !== null) {

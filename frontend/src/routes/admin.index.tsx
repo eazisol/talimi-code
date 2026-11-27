@@ -18,6 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorState } from "@/components/app/StateViews";
 import { errorMessage } from "@/lib/api";
 import { fetchAdminStats, fetchPeople } from "@/lib/admin-api";
+import { timeAgo } from "@/lib/forum-api";
 import { fill, monthLabel, planLabel, useAppT } from "@/lib/i18n-app";
 import {
   Users,
@@ -116,21 +117,55 @@ function AdminDashboard() {
   const reports = stats?.reports ?? [];
   const goToMentors = () => navigate({ to: "/admin/mentors" });
   const system = stats?.system;
-  const services: { name: string; ok: boolean | null; okLabel?: string; badLabel?: string }[] = [
+  const registry = system?.integrations ?? null;
+  const services: {
+    name: string;
+    ok: boolean | null;
+    okLabel?: string;
+    badLabel?: string;
+    to?: string;
+    key?: string;
+  }[] = [
     { name: t.adminB5.healthApi, ok: !statsQuery.isError },
+    { name: t.integrationsAdmin.health.database, ok: system ? (system.database_ok ?? null) : null },
     { name: t.adminB5.healthQueue, ok: system?.queue_healthy ?? null },
-    {
-      name: t.adminB5.healthGemini,
-      ok: system ? system.gemini_configured : null,
-      okLabel: t.adminB5.configured,
-      badLabel: t.adminB5.notConfigured,
-    },
-    {
-      name: t.adminB5.healthOpenai,
-      ok: system ? system.openai_configured : null,
-      okLabel: t.adminB5.configured,
-      badLabel: t.adminB5.notConfigured,
-    },
+    // Nothing records scheduler runs, so it is shown as unknown rather than guessed.
+    { name: t.integrationsAdmin.health.scheduler, ok: null },
+    // Registered integrations: health comes from the integration registry and each row opens its tab.
+    ...(registry
+      ? registry.items
+          .filter((i) => i.criticality === "critical" || i.status !== "not_configured")
+          .filter((i) => i.status !== "disabled" || i.criticality === "critical")
+          .map((i) => ({
+            key: i.key,
+            name: t.integrationsAdmin.providers[i.key]?.name ?? i.name,
+            // Optional integrations that are simply unconfigured or disabled are neutral, never "degraded".
+            ok:
+              i.status === "connected"
+                ? true
+                : ["not_tested", "not_configured", "disabled", "unsupported", "stale"].includes(
+                      i.status,
+                    ) && i.criticality !== "critical"
+                  ? null
+                  : false,
+            okLabel: t.integrationsAdmin.status[i.status] ?? i.status,
+            badLabel: t.integrationsAdmin.status[i.status] ?? i.status,
+            to: `/admin/integrations?tab=${i.key}`,
+          }))
+      : [
+          {
+            name: t.adminB5.healthGemini,
+            ok: system ? system.gemini_configured : null,
+            okLabel: t.adminB5.configured,
+            badLabel: t.adminB5.notConfigured,
+          },
+          {
+            name: t.adminB5.healthOpenai,
+            ok: system ? system.openai_configured : null,
+            okLabel: t.adminB5.configured,
+            badLabel: t.adminB5.notConfigured,
+          },
+        ]),
   ];
 
   if (statsQuery.isError && !stats) {
@@ -309,15 +344,29 @@ function AdminDashboard() {
                     <Flag className="h-3.5 w-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{r.type}</p>
+                    <p className="truncate text-sm font-semibold">
+                      {r.target_type === "thread"
+                        ? t.adminCommunity.thread
+                        : r.target_type === "reply"
+                          ? t.adminCommunity.reply
+                          : r.type}
+                    </p>
                     <p className="truncate text-xs text-muted-foreground">{r.detail}</p>
-                    <p className="text-xs text-muted-foreground">{r.when}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {r.created_at ? timeAgo(r.created_at, t.communityB4.time, lang) : r.when}
+                    </p>
                   </div>
                   <Badge
                     variant={r.status === "open" ? "destructive" : "secondary"}
                     className="shrink-0"
                   >
-                    {r.status}
+                    {r.status === "open"
+                      ? t.adminCommunity.open
+                      : r.status === "reviewed"
+                        ? t.adminCommunity.reviewed
+                        : r.status === "dismissed"
+                          ? t.adminCommunity.dismissed
+                          : r.status}
                   </Badge>
                 </div>
               ))}
@@ -335,8 +384,21 @@ function AdminDashboard() {
             </h3>
             <div className="mt-4 space-y-3">
               {services.map((s) => (
-                <div key={s.name} className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{s.name}</span>
+                <div
+                  key={s.name}
+                  className="flex items-center justify-between"
+                  data-testid={s.key ? `system-health-${s.key}` : undefined}
+                >
+                  {s.to ? (
+                    <a
+                      href={s.to}
+                      className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      {s.name}
+                    </a>
+                  ) : (
+                    <span className="text-sm font-medium">{s.name}</span>
+                  )}
                   <span
                     className={`flex items-center gap-1 text-xs font-medium ${s.ok === null ? "text-muted-foreground" : s.ok ? "text-success" : "text-destructive"}`}
                   >
@@ -354,6 +416,16 @@ function AdminDashboard() {
                 </div>
               ))}
             </div>
+            {registry ? (
+              <p className="mt-3 text-xs text-muted-foreground" data-testid="system-health-summary">
+                {registry.critical_failures.length > 0
+                  ? `${t.integrationsAdmin.labels.criticalFailures}: ${registry.critical_failures.length}`
+                  : t.integrationsAdmin.labels.allHealthy}
+                {registry.pending_changes > 0
+                  ? ` · ${t.integrationsAdmin.labels.pendingChanges}: ${registry.pending_changes}`
+                  : ""}
+              </p>
+            ) : null}
           </Card>
 
           <Card className="border-border/70 p-5 shadow-soft">

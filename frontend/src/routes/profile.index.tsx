@@ -1,5 +1,7 @@
+import { useUploadAllowance } from "@/lib/upload-allowance";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
+import { ProfileTabsNav } from "@/components/app/ProfileTabsNav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +36,7 @@ export const Route = createFileRoute("/profile/")({
 
 function ProfilePage() {
   const auth = useAuth();
+  const allowance = useUploadAllowance(auth.me?.usage);
   const avatarSrc = useAvatarObjectUrl(auth.user?.avatar_url);
   const { t } = useAppT();
   const [dashboard, setDashboard] = useState<DashboardDto | null>(null);
@@ -84,6 +87,7 @@ function ProfilePage() {
   return (
     <AppShell title={t.profile.pageTitle} activeLabel="Profile">
       <div className="mx-auto max-w-4xl space-y-6">
+        <ProfileTabsNav />
         {/* Header */}
         <Card className="overflow-hidden border-border/70 shadow-soft">
           <div className="h-24 bg-gradient-hero" />
@@ -245,11 +249,8 @@ function ProfilePage() {
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {auth.me?.usage
-                    ? fill(t.profile.usage, {
-                        used: auth.me.usage.uploads_used,
-                        limit: auth.me.usage.uploads_limit ?? t.profile.unlimited,
-                      })
+                  {allowance.available
+                    ? `${allowance.text}${allowance.renewsText ? ` · ${allowance.renewsText}` : ""}`
                     : t.profile.usageUnavailable}
                 </p>
               </div>

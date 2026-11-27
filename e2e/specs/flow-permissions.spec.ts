@@ -71,10 +71,10 @@ const isAuth = (r: RouteInfo) => r.middleware.some((m) => /Authenticate/.test(m)
 const isAdmin = (r: RouteInfo) => r.middleware.some((m) => /EnsureUserIsAdmin|admin$/.test(m));
 const isMentorArea = (r: RouteInfo) => /^api\/v1\/mentor\//.test(r.uri);
 
-/** Routes that would end the session / delete the account the sweep is using. */
+/** Routes that would end the session / deactivate the account the sweep is using. */
 const SKIP = [
   /^POST api\/v1\/auth\/logout$/,
-  /^DELETE api\/v1\/profile$/,
+  /^POST api\/v1\/profile\/deactivate$/,
   /^PUT api\/v1\/profile\/password$/,
   /^POST api\/v1\/auth\/stop-impersonating$/,
   /^POST api\/v1\/broadcasting\/auth$/,
@@ -118,8 +118,8 @@ async function sweep(
   request: APIRequestContext,
   makeUser: (() => Promise<RoleUser>) | null,
   routes: RouteInfo[],
-): Promise<Array<{ route: string; status: number }>> {
-  const out: Array<{ route: string; status: number }> = [];
+): Promise<Array<{ route: string; status: number; notConfigured?: boolean }>> {
+  const out: Array<{ route: string; status: number; notConfigured?: boolean }> = [];
   let token: string | null = null;
   let used = 8;
   for (const r of routes) {
@@ -129,7 +129,14 @@ async function sweep(
     }
     const response = await send(request, token, r);
     used += 1;
-    out.push({ route: `${r.method} ${r.uri}`, status: response.status() });
+    // A 503 with a stable *_NOT_CONFIGURED / *_DISABLED code is the documented "integration not set up"
+    // answer (Google, WhatsApp, checkout), not a crash.
+    let notConfigured = false;
+    if (response.status() === 503) {
+      const body = (await response.json().catch(() => ({}))) as { code?: string };
+      notConfigured = /NOT_CONFIGURED|DISABLED/.test(String(body.code ?? ""));
+    }
+    out.push({ route: `${r.method} ${r.uri}`, status: response.status(), notConfigured });
   }
   return out;
 }
@@ -169,7 +176,7 @@ test.describe("permission matrix: route sweep", () => {
   test("guest: public routes never answer 5xx", async ({ request }) => {
     const routes = sweepable(ROUTES.filter((r) => !isAuth(r) && r.method === "GET"));
     const results = await sweep(request, null, routes);
-    const bad = results.filter((r) => r.status >= 500);
+    const bad = results.filter((r) => r.status >= 500 && !r.notConfigured);
     expect(bad, `5xx on public routes: ${JSON.stringify(bad)}`).toEqual([]);
   });
 
@@ -178,9 +185,9 @@ test.describe("permission matrix: route sweep", () => {
     const results = await sweep(request, () => createStudent(request, "PermStudent"), routes);
     const byRoute = new Map(routes.map((r) => [`${r.method} ${r.uri}`, r]));
     const problems: string[] = [];
-    for (const { route, status } of results) {
+    for (const { route, status, notConfigured } of results) {
       const r = byRoute.get(route)!;
-      if (status >= 500) problems.push(`${route} -> ${status} (5xx)`);
+      if (status >= 500 && !notConfigured) problems.push(`${route} -> ${status} (5xx)`);
       if (status === 401) problems.push(`${route} -> 401 with a valid token`);
       if (isAdmin(r) && status !== 403)
         problems.push(`${route} -> ${status}, student must get 403`);
@@ -204,9 +211,9 @@ test.describe("permission matrix: route sweep", () => {
     );
     const byRoute = new Map(routes.map((r) => [`${r.method} ${r.uri}`, r]));
     const problems: string[] = [];
-    for (const { route, status } of results) {
+    for (const { route, status, notConfigured } of results) {
       const r = byRoute.get(route)!;
-      if (status >= 500) problems.push(`${route} -> ${status} (5xx)`);
+      if (status >= 500 && !notConfigured) problems.push(`${route} -> ${status} (5xx)`);
       if (status === 401) problems.push(`${route} -> 401 with a valid token`);
       if (isAdmin(r) && status !== 403) problems.push(`${route} -> ${status}, mentor must get 403`);
     }
@@ -216,12 +223,21 @@ test.describe("permission matrix: route sweep", () => {
   test("admin: admin routes are reachable (never 401/403) and nothing answers 5xx", async ({
     request,
   }) => {
-    const routes = sweepable(ROUTES.filter((r) => isAuth(r) && isAdmin(r)));
+    // Integration Management needs an explicit server-side grant: a plain admin gets 403 there (asserted
+    // below), so it is swept separately from the routes every admin may use.
+    const isIntegration = (r: RouteInfo) => /^api\/v1\/admin\/integrations/.test(r.uri);
+    const routes = sweepable(ROUTES.filter((r) => isAuth(r) && isAdmin(r) && !isIntegration(r)));
     const results = await sweep(request, () => createAdmin(request, "PermAdmin"), routes);
     const problems = results
-      .filter(({ status }) => status === 401 || status === 403 || status >= 500)
+      .filter(({ status, notConfigured }) => status === 401 || status === 403 || (status >= 500 && !notConfigured))
       .map(({ route, status }) => `${route} -> ${status}`);
     expect(problems, problems.join("\n")).toEqual([]);
+
+    const integrationRoutes = sweepable(ROUTES.filter((r) => isAuth(r) && isAdmin(r) && isIntegration(r)));
+    expect(integrationRoutes.length).toBeGreaterThan(5);
+    const gated = await sweep(request, () => createAdmin(request, "PermAdminNoGrant"), integrationRoutes);
+    const open = gated.filter(({ status }) => status !== 403).map(({ route, status }) => `${route} -> ${status}`);
+    expect(open, `integration routes must be 403 without a grant:\n${open.join("\n")}`).toEqual([]);
   });
 });
 
@@ -428,7 +444,7 @@ test.describe("permission matrix: cross-user access to foreign ids", () => {
     const a = apiAs(request, author.token);
     const thread = unwrap<Json>(
       await expectJson(
-        await a.post("/forum/threads", { title: "Perm thread", category: "qa", body: "perm body" }),
+        await a.post("/forum/threads", { title: "E2E perm thread", category: "qa", body: "E2E perm body" }),
         [200, 201],
       ),
       "thread",

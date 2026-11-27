@@ -270,12 +270,12 @@ class RecordingUploadHardeningTest extends TestCase
         $this->mock(AudioDurationProbe::class, fn ($m) => $m->shouldReceive('seconds')->andReturn($seconds));
     }
 
-    private function simple(User $user, array $extra = [])
+    private function simple(User $user, array $extra = [], int $seconds = 1)
     {
         $course = Course::firstOrCreate(['user_id' => $user->id, 'name' => 'C']);
 
         return $this->actingAs($user)->post('/api/v1/lectures', array_merge([
-            'audio' => UploadedFile::fake()->createWithContent('l.wav', $this->wav(1)),
+            'audio' => UploadedFile::fake()->createWithContent('l.wav', $this->wav($seconds)),
             'course_id' => $course->id, 'lecture_no' => 1,
         ], $extra), ['Accept' => 'application/json']);
     }
@@ -288,53 +288,13 @@ class RecordingUploadHardeningTest extends TestCase
         $this->simple($user)->assertCreated();
 
         config()->set('services.lectures.reject_unknown_duration', true);
-        $this->simple($user)->assertStatus(422)->assertJsonPath('code', 'LECTURE_DURATION_UNKNOWN');
+        $this->simple($user, [], 2)->assertStatus(422)->assertJsonPath('code', 'LECTURE_DURATION_UNKNOWN');
         // A client-reported length is still honoured (browser-recorded WebM case).
-        $this->simple($user, ['duration_seconds' => 60])->assertCreated();
+        $this->simple($user, ['duration_seconds' => 60], 3)->assertCreated();
 
         // Uncapped plans are never affected.
         $paid = $this->user('p@example.com');
         $this->subscribe($paid, 'student');
-        $this->simple($paid)->assertCreated();
-    }
-
-    public function test_monthly_minutes_are_not_enforced_unless_enabled(): void
-    {
-        $this->fakeProbe(100 * 60);
-        $user = $this->user();
-        config()->set('services.lectures.monthly_minutes_free', 120);
-        // Free plan allows 3 uploads/month; two 100-minute lectures pass with the flag off.
-        $this->simple($user)->assertCreated();
-        $this->simple($user)->assertCreated();
-    }
-
-    public function test_monthly_minutes_ledger_when_enabled(): void
-    {
-        config()->set('services.lectures.monthly_minutes_enabled', true);
-        config()->set('services.lectures.monthly_minutes_free', 120);
-        $user = $this->user();
-        $other = $this->user('o@example.com');
-
-        $this->fakeProbe(100 * 60);
-        $this->simple($user)->assertCreated();
-        // 100 + 30 > 120
-        $this->fakeProbe(30 * 60);
-        $this->simple($user)->assertStatus(422)->assertJsonPath('code', 'MONTHLY_MINUTES_EXCEEDED')
-            ->assertJsonPath('used_minutes', 100);
-        // 100 + 20 = 120 is allowed.
-        $this->fakeProbe(20 * 60);
-        $this->simple($user)->assertCreated();
-
-        // Archiving does not hand minutes back.
-        Lecture::where('user_id', $user->id)->get()->each->delete();
-        $this->fakeProbe(5 * 60);
-        $this->simple($user)->assertStatus(422)->assertJsonPath('code', 'MONTHLY_MINUTES_EXCEEDED');
-
-        // Other users and paid plans are independent.
-        $this->simple($other)->assertCreated();
-        $paid = $this->user('p@example.com');
-        $this->subscribe($paid, 'student');
-        $this->fakeProbe(500 * 60);
         $this->simple($paid)->assertCreated();
     }
 }

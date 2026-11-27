@@ -842,7 +842,9 @@ function AssistantChat({ page }: { page: string }) {
                                 });
                               }}
                             >
-                              {suggestion.book_href ? t.planner.viewProviderToBook : suggestion.label || t.planner.browseProviders}
+                              {suggestion.book_href
+                                ? t.planner.viewProviderToBook
+                                : suggestion.label || t.planner.browseProviders}
                             </button>
                             {suggestion.note ? (
                               <p className="mt-1 text-[11px] text-muted-foreground">

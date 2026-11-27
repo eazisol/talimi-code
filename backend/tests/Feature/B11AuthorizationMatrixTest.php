@@ -67,6 +67,9 @@ class B11AuthorizationMatrixTest extends TestCase
             $uri = '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri());
             $method = collect($route->methods())->first(fn ($m) => ! in_array($m, ['HEAD'], true));
 
+            // The default API throttle (60 requests a minute per user) would otherwise trip once the admin
+            // surface has more than ~60 routes; this test is about authorization, not rate limiting.
+            \Illuminate\Support\Facades\Cache::flush();
             $this->app["auth"]->forgetGuards();
             $this->json($method, $uri)->assertStatus(401);
             $this->actingAs($student)->json($method, $uri)->assertStatus(403);

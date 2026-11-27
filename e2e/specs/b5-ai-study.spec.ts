@@ -152,17 +152,23 @@ for (const lang of LANGS) {
         ).trim();
         expect(selected.length).toBeGreaterThan(3);
         await page.getByRole("button", { name: t.askAi, exact: true }).last().click();
-        const ask = page.getByRole("dialog");
-        await expect(ask.locator("blockquote")).toContainText(selected.slice(0, 12));
-        await ask
-          .getByRole("textbox")
-          .fill(lang === "en" ? "Explain" : lang === "ar" ? "اشرح" : "הסבר");
-        await ask.getByRole("button", { name: t.ask, exact: true }).click();
+        // Ask AI is a persistent side panel (CM-B3-01); the selection travels with the question
+        const ask = page.getByTestId(viewport === "mobile" ? "ask-ai-panel-mobile" : "ask-ai-panel");
+        await expect(ask).toBeVisible();
+        // opened from a selection, the panel starts in rewrite mode with the selection in its context field
+        expect(await ask.getByRole("textbox").first().inputValue()).toContain(selected.slice(0, 12));
+        await ask.getByRole("button", { name: t.askAi, exact: true }).click(); // switch to plain Ask AI
+        const askInput = ask.getByRole("textbox").last();
+        await askInput.fill(lang === "en" ? "Explain" : lang === "ar" ? "اشرح" : "הסבר");
+        await askInput.press("Enter");
         await expect(
           ask.getByText("Mitochondria produce ATP, the cell's energy currency."),
         ).toBeVisible();
         await shot(page, `b5-ai-ask-selection-${lang}-${viewport}`);
-        await ask.getByRole("button", { name: t.close, exact: true }).first().click();
+        await ask
+          .getByRole("button", { name: dict[lang].aiPanel.closePanel, exact: true })
+          .first()
+          .click();
 
         // Edit text + save (PUT) and confirm persistence over the API.
         await page.getByRole("button", { name: t.editText }).click();

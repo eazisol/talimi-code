@@ -217,14 +217,14 @@ class ImpersonationTest extends TestCase
         );
     }
 
-    public function test_an_impersonator_cannot_delete_the_account(): void
+    public function test_an_impersonator_cannot_deactivate_the_account(): void
     {
         $admin = $this->makeUser('admin');
         $target = $this->makeUser();
         $token = $this->startImpersonating($admin, $target);
 
         $this->api($token)
-            ->deleteJson('/api/v1/profile')
+            ->postJson('/api/v1/profile/deactivate', ['confirm' => true, 'password' => 'password'])
             ->assertForbidden();
 
         $this->assertSame('active', $target->fresh()->status);

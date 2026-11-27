@@ -47,6 +47,20 @@ async function seed(request: Parameters<typeof apiAs>[0], token: string) {
   return { upcomingId: upcoming.reminder.id as number, missedId: missed.reminder.id as number };
 }
 
+/**
+ * GET as the signed-in student, waiting out the API's 60-requests-a-minute per-user limit: this journey
+ * (UI polling plus its own checks) legitimately uses a large share of one user's minute.
+ */
+async function getJson(api: ReturnType<typeof apiAs>, path: string) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await api.get(path);
+    if (response.status() !== 429) return expectJson(response, 200);
+    const wait = Math.min(30, Math.max(1, Number(response.headers()["retry-after"] ?? 5)));
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+  }
+  return expectJson(await api.get(path), 200);
+}
+
 test.describe("b11 planner (desktop)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -94,14 +108,27 @@ test.describe("b11 planner (desktop)", () => {
     const goals = await expectJson(await api.get("/assistant/goals"), 200);
     expect(goals.data[0].progress).toBe(2);
 
-    // reminders: snooze only on pending; sent has Delete only
+    // reminders: a delivered reminder can be snoozed (re-armed) or deleted, but not dismissed twice
     await page.getByRole("tab", { name: "Reminders" }).click();
     const up = page.locator("div.p-4", { hasText: "Upcoming call" });
     const sentCard = page.locator("div.p-4", { hasText: "Delivered reminder" });
-    await expect(page.getByText("Missed", { exact: true })).toBeVisible();
-    await expect(sentCard.getByRole("button", { name: "In 1 hour" })).toHaveCount(0);
+    // opening the planner delivers anything already due (no scheduler needed), so a lapsed reminder
+    // shows as Sent instead of Missed
+    await expect(page.locator("div.p-4", { hasText: "Lapsed item" }).getByText("Sent", { exact: true })).toBeVisible();
+    await expect(sentCard.getByRole("button", { name: "In 1 hour" })).toHaveCount(1);
     await expect(sentCard.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
     await expect(sentCard.getByRole("button", { name: "Delete" })).toBeVisible();
+    // snoozing the delivered reminder re-arms it for the new time
+    await sentCard.getByRole("button", { name: "In 1 hour" }).click();
+    await expect
+      .poll(async () => {
+        const rows = (await expectJson(await api.get("/assistant/reminders"), 200)).data as Array<{
+          title: string;
+          sent_at: string | null;
+        }>;
+        return rows.find((r) => r.title === "Delivered reminder")?.sent_at ?? "rearmed";
+      }, { intervals: [1_000] })
+      .toBe("rearmed");
 
     const before = (await expectJson(await api.get(`/assistant/reminders/${ids.upcomingId}`), 200)).reminder.remind_at;
     await up.getByRole("button", { name: "In 1 hour" }).click();
@@ -132,13 +159,20 @@ test.describe("b11 planner (desktop)", () => {
     await sw.click();
     await expect(sw).not.toBeChecked();
     await expect
-      .poll(async () => (await expectJson(await api.get("/assistant/preferences"), 200)).preferences.reminders_enabled)
+      // one request a second: this test already makes ~60 calls as one user and the API allows 60/min per user
+      .poll(async () => (await getJson(api, "/assistant/preferences")).preferences.reminders_enabled, {
+        intervals: [1_000],
+      })
       .toBe(false);
     await page.reload();
-    await page.getByRole("tab", { name: "Preferences" }).click();
+    // the click can land on server-rendered markup before hydration; retry until the panel is really open
+    await expect(async () => {
+      await page.getByRole("tab", { name: "Preferences" }).click();
+      await expect(page.getByRole("switch").nth(1)).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(page.getByRole("switch").nth(1)).not.toBeChecked();
     // wellbeing stays off
-    const prefs = await expectJson(await api.get("/assistant/preferences"), 200);
+    const prefs = await getJson(api, "/assistant/preferences");
     expect(prefs.preferences.wellbeing_suggestions_enabled).toBe(false);
   });
 });
@@ -204,7 +238,7 @@ for (const [lang, snoozeHour, snoozeDay, dismiss, markDone, overdue] of [
       const bodyAssign = await page.locator("main").innerText();
       for (const s of g5English) expect(bodyAssign, `assignments tab leaks "${s}"`).not.toContain(s);
 
-      await page.getByRole("tab").nth(2).click(); // reminders
+      await page.getByRole("tab").nth(3).click(); // reminders (tabs: assignments, goals, exams, reminders, progress, preferences)
       await expect(page.getByRole("button", { name: snoozeHour }).first()).toBeVisible();
       await expect(page.getByRole("button", { name: snoozeDay }).first()).toBeVisible();
       await expect(page.getByRole("button", { name: dismiss }).first()).toBeVisible();
@@ -216,7 +250,7 @@ for (const [lang, snoozeHour, snoozeDay, dismiss, markDone, overdue] of [
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       const bodyGoals = await page.locator("main").innerText();
       for (const s of g5English) expect(bodyGoals, `goals tab leaks "${s}"`).not.toContain(s);
-      await page.getByRole("tab").nth(3).click(); // preferences
+      await page.getByRole("tab").nth(5).click(); // preferences
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
   });

@@ -53,7 +53,16 @@ export type AuthMe = {
   student_verification?: StudentVerification | null;
   plan?: { id: number | string; code: string; name: string } | null;
   subscription?: { status: string; ends_at?: string | null } | null;
-  usage?: { uploads_used: number; uploads_limit: number | null; remaining?: number | null } | null;
+  usage?: {
+    mode?: "weekly" | "monthly";
+    uploads_used: number;
+    uploads_limit: number | null;
+    remaining?: number | null;
+    period_start?: string;
+    renews_at?: string | null;
+    timezone?: string;
+    max_lecture_minutes?: number | null;
+  } | null;
 };
 
 type AuthMePayload = Omit<AuthMe, "usage"> & {

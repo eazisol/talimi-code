@@ -38,7 +38,14 @@ export function ImageWithFallback({ src, alt, width, height, className, ...rest 
           className,
         )}
       >
-        <img src="/favicon.png" alt="" aria-hidden="true" width={64} height={64} className="h-16 w-16 opacity-40" />
+        <img
+          src="/favicon.png"
+          alt=""
+          aria-hidden="true"
+          width={64}
+          height={64}
+          className="h-16 w-16 opacity-40"
+        />
       </div>
     );
   }

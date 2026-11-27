@@ -152,7 +152,12 @@ const base = {
       {
         name: "Free",
         desc: "For getting started.",
-        features: ["3 recordings / month", "Basic AI summaries", "Community access"],
+        features: [
+          "3 lectures / week",
+          "Up to 120 minutes per lecture",
+          "Basic AI summaries",
+          "Community access",
+        ],
         cta: "Start free",
       },
       {
@@ -605,6 +610,9 @@ const he: Dict = {
 };
 
 const dictionaries: Record<Lang, Dict> = { en, ar, he };
+
+/** Exposed so tooling and tests can check that every language has every string translated. */
+export const marketingDictionaries = dictionaries;
 
 type I18nContextValue = {
   lang: Lang;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app/AppShell";
@@ -75,6 +75,7 @@ export function PeopleAdmin({
   onDelete,
   onResetUsage,
   onImpersonate,
+  above,
 }: {
   title: string;
   data: AdminPerson[];
@@ -86,6 +87,8 @@ export function PeopleAdmin({
   onDelete?: (person: AdminPerson) => void;
   onResetUsage?: (person: AdminPerson) => void;
   onImpersonate?: (person: AdminPerson, reason: string) => void;
+  /** Rendered inside the admin shell, above the filters (for example a verification queue). */
+  above?: ReactNode;
 }) {
   const { t } = useAppT();
   const tp = t.adminPeople;
@@ -175,6 +178,7 @@ export function PeopleAdmin({
         </Button>
       }
     >
+      {above}
       {/* Filters */}
       <Card className="mb-6 border-border/70 p-4 shadow-soft">
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">

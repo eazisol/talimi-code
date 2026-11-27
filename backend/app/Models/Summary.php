@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Stevebauman\Purify\Casts\PurifyHtmlOnSet;
+use App\Casts\SummaryHtml;
 
 class Summary extends Model
 {
@@ -14,12 +14,16 @@ class Summary extends Model
 
     protected $fillable = [
         'lecture_id', 'title', 'content_markdown', 'content_html', 'transcript', 'language', 'tokens_used', 'model',
+        // Batch 9 / CM-B9 — source tracking (nullable; existing rows unaffected)
+        'source', 'source_ref',
+        // WhatsApp user_id FK (summaries created from WhatsApp are user-scoped)
+        'user_id',
     ];
 
     protected $casts = [
         'tokens_used' => 'integer',
         // Sanitized on write so no caller can persist unsafe markup.
-        'content_html' => PurifyHtmlOnSet::class.':summary',
+        'content_html' => SummaryHtml::class,
     ];
 
     /**

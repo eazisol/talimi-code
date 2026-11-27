@@ -1,0 +1,135 @@
+# Talimi — project memory
+
+Durable facts a new session needs. Facts only; no credentials. Status of work lives in
+`TALIMI_PROJECT_PROGRESS.md`, the 70-feature tracker in `docs/CLIENT_MEETING_PREPARATION/04-COMPLETE-70-FEATURE-STATUS.md`
+and `docs/Talimi_Project_Status.xlsx`.
+
+## Rules in force (from the owner)
+- Never mark locally fixed behaviour as live verified. Local pass = "fixed locally"; live = observed on staging after deploy.
+- Do not commit, push or deploy without explicit approval. Do not touch CPA, production or server configuration.
+- Scheduler stays OFF (no approval to enable). No real payments. Keep credentials out of logs, reports and Git.
+- Status rules: #8 AI Summary Generation is Complete only if every acceptance criterion passes; #9 Summary Display,
+  #32 Booking & Live Sessions and #33 Reviews stay Partial until their fixes are verified live.
+- Staging QA accounts are approved (dedicated Student and Mentor). Proofs/documents must be synthetic and marked QA.
+
+## Architecture in one screen
+- `backend/` Laravel 11 API (Sanctum tokens, DB queue/cache, Purify, Reverb broadcasting). `frontend/` React 19 + TanStack Start.
+  `e2e/` Playwright (`node e2e/run-all.mjs`, disposable DB copy; `--db-source`, `--only`, `--keep`).
+- Role isolation is enforced twice: frontend `lib/role-access.ts` + `RoleGate` (route level) and backend middleware
+  `student` / `mentor` / `admin` (routes/api.php). `/community` = student+mentor, `/notifications` = every role.
+  A null role is treated as student on the API.
+- Reminders: delivered by the scheduler job when it runs AND lazily per user (`ReminderDelivery`) from
+  `/notifications`, `/notifications/unread-count` and `/assistant/reminders`, so they arrive with the Scheduler off.
+  Dedupe is a row lock in `SendReminderNotificationJob`; snooze re-arms (`sent_at = null`); offset datetimes are stored as UTC.
+- A session can only be completed once it has started (422 before). Booking/session times are labelled with a time zone.
+- Forgot-password mail never sends inside the request (SMTP timeout + account-enumeration timing): it runs after the response,
+  or on the queue when `TALIMI_EMAIL_QUEUE=true`.
+- Summary rendering: Purify `summary` profile allows tables/sub/sup; Markdown math is parked before escaping
+  (`MarkdownService`) and simplified client-side (`lib/math-text.ts`). PDF footer links use `FRONTEND_URL`.
+
+## Gotchas
+- `datetime` + `timeZoneName` in one `Intl` call throws; use explicit fields (planner crash, fixed).
+- Playwright e2e: API limit is 60/min per user; specs that make many calls must wait out 429. A fresh migrated sqlite
+  also needs `PlanSeeder` and `CollegeSeeder` (plans, colleges) or checkout / sign-up wizard specs fail.
+- Delete the shared Vite cache (`%TEMP%/talimi-e2e-vite-cache-runall`) if the dev server logs "file does not exist in optimize deps".
+- Specs that complete a session must call `startSessionNow(id)` first (support/sessions-b4-helpers.ts).
+- Files in this repo use CRLF; Python/sed rewrites can change line endings — prefer the Edit tool.
+
+## Client meeting 2026-11-25
+- Tracker: `docs/requirements/CLIENT_MEETING_2026-11-25.md` (114 IDs, separate from the 70-feature baseline).
+- Client flow docs: `docs/requirements/client-flows/B10-*.md` (also under CLIENT_MEETING_PREPARATION, which is gitignored).
+- Green API setup: `docs/requirements/GREEN_API_SETUP.md`. Live WhatsApp stays BLOCKED without credentials.
+- New migrations dated `2026_11_26_*` (reminders description/calendar, exams, milestones, lecture source_type, Ask AI thread/action, WhatsApp tables) — created only; do not run on the real `database.sqlite`.
+- Study UX: student sidebar collapses Summaries/Books/WhatsApp/Study Tools into one `/study` workspace; Ask AI is a persistent panel; profile has Subscription tab; AppShell sidebar collapses to icons.
+- Contact Sync and Proposal Missing = Clarification Pending (not invented). Noah/CPA items stay out of Talimi.
+
+## External dependencies still unmet (cannot be closed from the repo)
+| Dependency | What is missing |
+| --- | --- |
+| Reverb (realtime) | Reverb process on 127.0.0.1:8081, IIS ARR/URL Rewrite/WebSocket rules for `/app` + `/apps`, env, Vercel `VITE_REVERB_*` (see `docs/release/REVERB-STAGING-FIX.md`) |
+| Google (sign-in, Calendar, Drive) | A Google test account + OAuth consent; stubs are used in e2e only |
+| SMTP | Real credentials and a real mailbox to prove delivery; e2e uses the log mailer |
+| Payments | Sandbox keys; checkout answers 503 while payments are disabled |
+| Scheduler | Owner approval to enable it; lazy reminder delivery covers the in-app case until then |
+| Staging terminal / DB | Needed to deploy, run migrations and read server logs |
+| Green API | Instance id/token, webhook secret, authorized test group (`GREEN_API_SETUP.md`) |
+| Student/Mentor onboarding field lists | Client must supply exact fields before CM-B6-08/09 |
+
+## Known test drift (specs older than the committed app)
+- Google stub specs expect the old `connected=calendar` redirect; the app now uses `/auth/google/complete?code=` + `confirm-link`.
+- `flow-recording-ai` "summarisation failure → retry": `ProcessLectureJob` has `$tries=3`, `$backoff=60`, so `queue:work --tries=1`
+  leaves the lecture `queued` instead of `failed`.
+- `flow-permissions` route sweep flags Google routes that answer 503 when Google is not configured.
+
+## Status snapshot (2026-11-26)
+- Original 70-feature baseline (audit/remediation/feature-status-2026-11-11.csv): 44 Complete / 9 Partial / 14 Needs Live Test / 1 Missing / 2 Excluded. Never edit it.
+- Re-assessed (audit/remediation/feature-status-2026-11-26.csv, sheet "Status 2026-11-26" in Talimi_Project_Status.xlsx, 04-COMPLETE-70-FEATURE-STATUS.md):
+  47 Complete / 11 Partial / 2 Needs Live Test / 7 Blocked / 1 Missing / 2 Out of scope. 47/70 = 67.1% (47/68 in scope = 69.1%).
+  Moved to Complete: #8 #12 #13 #25 #49 #59. Moved out of Complete: #9 #32 #33 (Partial until local fixes are live-verified). Blocked: #4 #39 #41 #60 #61 #65 #66.
+- Fully live-verified AND deployed: 0. Every fix after commit a768e2d is local, uncommitted and undeployed.
+- 25 Nov meeting requirements are tracked separately in docs/requirements/CLIENT_MEETING_2026-11-25.md (114 IDs; never merged into the 70 baseline).
+- No clean full e2e result exists for the final tree (the last run was killed part-way). Targeted re-runs and backend 1067/1067 + tsc are the evidence.
+
+## Integration Management (2026-11-26, local only: not committed, not deployed, not live-verified)
+
+- Single source of truth for third-party credentials/settings: Admin > Integrations (`/admin/integrations`),
+  registry-driven (`backend/app/Integrations`, registration list `IntegrationServiceProvider::PROVIDERS`).
+  Docs: `docs/requirements/ADMIN_INTEGRATION_MANAGEMENT.md`, `docs/integrations/*`. Tracker:
+  `audit/remediation/integration-management-tracker-2026-11-26.csv` (separate enhancement; not part of the 70 or
+  the 114; overlaps are mapped, not counted twice).
+- **Permanent rule** (also in AGENTS.md): every new third-party integration registers in the registry and is managed
+  there; no separate credential stores, no hard-coded keys, no integration-specific settings pages.
+- Design facts: business code still reads `config('services.*')`; `IntegrationSettingsService` fills it from the
+  ACTIVE encrypted version (boot, every queue job, worker loop). Disabled/cleared credentials never fall back to
+  `.env`. Secrets: AES-256-GCM, dedicated `INTEGRATIONS_ENCRYPTION_KEYS` (server env only), masked, write-only.
+  Permissions `integrations.*` are granted only by `php artisan integrations:grant-permission`; the owner is
+  `ADMIN_SEED_EMAIL`. Credential changes need a password re-confirmation (no MFA in the app).
+- Facts found while building it: `apiRequest` unwraps a top-level `data` key (the integrations client uses its own
+  transport); the framework's default `throttleApi('60,1')` is shared by all routes of a user (the admin authorization
+  matrix test now flushes the cache per route); `Route` caches controller instances per route inside one test process.
+- Needs before it is live: deploy + migrations `2026_11_27_000001/2`, `INTEGRATIONS_ENCRYPTION_KEYS/CURRENT` on the
+  server, `integrations:import-env --apply`, then per-provider live tests (see the deployment guide). Scheduler stays off.
+- Honest limits: AWS S3 is access-check only (no storage code path, SDK not installed); payments disabled; WebXceed key
+  is only proven by a test email; Google Calendar/Drive need an authorized account; MySQL was not available locally.
+
+## WhatsApp module (2026-11-27, local only: not committed, not deployed, not live-verified)
+
+- Built: admin page `/admin/whatsapp` (overview, groups approve/reject/sync, authorized members, course mapping, files with
+  retry, summary runs with retry, audit) and the student view (`/whatsapp-summaries` and the Study workspace tab: approved
+  groups, date range up to 30 days, summary history with polling, error/retry, signed attachment downloads). All sample/mock
+  cards and `whatsapp-sample.ts` were removed. Credentials and the on/off switch live only in Admin > Integrations
+  (`whatsapp_green_api`).
+- Facts: Green API does NOT sign webhooks; `webhookUrlToken` arrives as `Authorization: Bearer <token>` (the old HMAC code was
+  wrong). History is capped at 1000 messages per chat. Access is explicit admin-granted membership only (no phone matching;
+  CM-B9-07 awaits a client decision). The AI sees an anonymised "Member N" transcript; message text is never shown to admins.
+  Summaries go through the normal lecture pipeline (`source=whatsapp`).
+- Migration `2026_11_27_000003` adds members, summary runs and sync-state columns. Full inventory: `docs/release/FINAL-RELEASE-READINESS-2026-11-27.md`.
+- Still needs: Green API credentials, QR-authorised number, an authorised test group, public HTTPS webhook URL + token, then live checks.
+- Trackers: one authoritative 114-ID list in `docs/requirements/CLIENT_MEETING_2026-11-25.md` (+ CSV
+  `audit/remediation/meeting-114-tracker-2026-11-27.csv`); `docs/CLIENT_MEETING_2026-11-25.md` and the B10-04 report are
+  superseded snapshots. 70-feature reassessment: `audit/remediation/feature-status-2026-11-27.csv` (historical baseline unchanged).
+
+## Final regression and release readiness (2026-11-27, local only)
+
+- Verified locally: backend 1213/1213, tsc clean, eslint 0 errors, vite build OK, 77 migrations (63 tracked + 14 new) fresh and upgrade on SQLite.
+  Full Playwright first run 609 pass / 77 fail / 9 skip; all 77 classified in `audit/remediation/e2e-regression-triage-2026-11-27.md`
+  (7 app bug, 18 Google link flow, 39 outdated test, 10 test-data/harness, 3 environment); affected specs re-run green (57/0 last). MySQL not run.
+- Facts learned: Ask AI is a side panel (not a dialog); the sidebar has one "Study" entry; signed-in users are redirected from /login;
+  the app reads Google scopes from the TOKEN response, so stubs must return them; React StrictMode runs effects twice in dev (confirm one-time codes once);
+  a provider 5xx keeps a lecture queued (transient outage), only deterministic errors end Failed; two e2e runs must never share the artifacts folder.
+- Trackers: authoritative 114-ID list is `docs/requirements/CLIENT_MEETING_2026-11-25.md` (102 / 5 / 0 / 7); 70-feature reassessment `feature-status-2026-11-27.csv`
+  (47 / 12 / 2 / 7 / 0 / 2); release plan `docs/release/FINAL-RELEASE-READINESS-2026-11-27.md`. Nothing is committed, deployed or live verified.
+- Known test drift section above is now resolved except: Google stub drift fixed, flow-permissions fixed, flow-recording-ai retry fixed.
+
+## Client-approved decisions 2026-11-27 (implemented locally, not deployed)
+- Deactivation only (no erasure); client-side beautify; free plan 3 lectures/week + 120 min (weekly slots in `lecture_quota_slots`, atomic reservation); students may message any eligible provider; provider booking/payment offers in chat (`chat_offers`, never real payments); Drive import on by default; WhatsApp phone matching (verified phones, approved groups, manual review); domain via `FRONTEND_URL` (prod www.talimi.co, staging staging.talimi.co); real brand assets in `frontend/public/brand`.
+- Uploading the same audio file within 2 minutes returns the existing lecture (double-click guard): tests that upload twice must use different audio.
+- E2E source DB must have all migrations applied (use a disposable copy + `migrate`); `run-all` does not migrate.
+- 70-feature status after decisions: `audit/remediation/feature-status-2026-11-27-decisions.csv` (51/8/7/2/2). Messaging offers tracker: `docs/release/MESSAGING-OFFERS-TRACKER-2026-11-27.csv`. Email runbook: `docs/release/EMAIL-VERIFICATION-RUNBOOK.md`.
+- Final QA 2026-11-27: backend 1276/1276; Playwright one uninterrupted run 741 pass / 7 fail / 1 skip (fixed + re-run green); tsc, eslint (0 errors), vite build OK; migrations 82 (63 tracked + 19 new) verified fresh/upgrade/rollback on SQLite, MySQL not run.
+- E2E gotchas learned: seed plans/colleges/chatbot options into the disposable source DB (run-all does not seed or migrate); `php artisan serve` is single-threaded so concurrency is proven in PHPUnit; Free plan counts weekly via `lecture_quota_slots` (use `setUploadsUsed` helper, it fills real slots); forum posts of other specs pollute the community i18n scan (the spec resets them); new plan strings need entries in `lib/i18n/app-extra.ts`.
+- Drive import is serialised per (student, file) with a cache lock (`DRIVE_IMPORT_IN_PROGRESS` 409); a non-date offer slot is a 422.
+- Final counts: 70 features = 51 Complete (local) / 8 Partial / 7 Blocked / 2 Needs Live Test / 2 Out of scope; 114 meeting IDs = 103 / 5 / 3 Blocked / 3 Clarification Pending. List of the 17 incomplete features: FINAL-70-FEATURE-REPORT-2026-11-27.md.
+- Release prep 2026-11-27: see docs/release/STAGING-RELEASE-PLAN-2026-11-27.md. Key facts: frontend/vercel.json has staging auto-deploy ON (commit 95d6c23 is on origin/staging) - merge a vercel.json-only commit first; never run migrate:rollback --step=19 (use the L0-L3 ladder; `--step=N` counts migrations); run summaries:privatize-images last; deactivated users must be mapped to suspended before an old-code rollback; do not use Install-BackgroundServices -Enable (starts the Scheduler); MySQL verification scripts: deploy/scripts/mysql-verify.sh and mysql-concurrency.mjs (not yet run).
+- MySQL 8.4.13 verification DONE 2026-11-27 (Docker, disposable): mysql-verify.sh 21/21, mysql-concurrency.mjs 4/4 (8 processes), full backend suite 1276/1276 on MySQL. Fixes: migration 2026_11_27_100001 down() (FK index, idempotent), LectureIntake transaction retries deadlocks (3 attempts), test-side JSON order + integration baseline reset. Scripts accept MYSQL_DOCKER=<container>. Report: audit/remediation/mysql-verification-2026-11-27.md.
+- Security gate re-check 2026-11-27 (read-only): the GitHub repo is PUBLIC (gate assumed private); no ruleset/branch protection; env `staging` has no reviewers; Vercel secrets are repo-level; a real WebXceed key is in the first commit (rotate); Vercel Git integration for staging is LIVE and makes `Dependency audit` fail (security-regression.mjs) - C0 (`frontend/vercel.json` staging:false) is prepared in the working tree, uncommitted, local gate 111/111. Plan: docs/release/SECURITY-GATE-RESOLUTION-2026-11-27.md (batches A-F). Verdict still NO-GO.

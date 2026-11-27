@@ -19,6 +19,7 @@ import { AuthProvider } from "@/lib/auth";
 import { NotificationsProvider } from "@/lib/notifications-store";
 import { MobileAppControls } from "@/components/app/MobileAppControls";
 import { LocaleSync } from "@/components/app/LocaleSync";
+import { RoleGate } from "@/components/app/RoleGate";
 
 function NotFoundComponent() {
   const { t } = useAppT();
@@ -118,6 +119,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "apple-touch-icon", href: "/brand/apple-touch-icon.png" },
+      { rel: "manifest", href: "/site.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -157,7 +161,9 @@ function RootComponent() {
             <LocaleSync />
             <MobileAppControls />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
+            <RoleGate>
+              <Outlet />
+            </RoleGate>
             <Toaster />
           </I18nProvider>
         </NotificationsProvider>

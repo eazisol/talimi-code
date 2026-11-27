@@ -1,0 +1,11 @@
+ID,Requirement,Source,Status,Evidence,Open
+MSG-01,Students may message any eligible provider (active + approved + publicly available),Client decision 2026-11-27 (#34),Complete (local),DirectMessagingPolicyTest 4 tests; SessionB4Test,Live acceptance pending
+MSG-02,No unrestricted cross-role messaging; provider-initiated messaging not broadened,Client decision 2026-11-27,Complete (local),DirectMessagingPolicyTest,-
+MSG-03,Provider Request Booking offer card in chat with real slots and existing pricing,Client brief,Complete (local),ChatOffersTest 11 tests; cd-messaging-offers.spec.ts 10,Live acceptance pending
+MSG-04,Booking offer states: pending/accepted/declined/expired/cancelled; double-booking protection,Client brief,Complete (local),ChatOffersTest,-
+MSG-05,Booking offer notifications and append-only audit (chat_offer_events),Client brief,Complete (local),ChatOffersTest,-
+MSG-06,Provider Request Payment offer (accept/decline/cancel/expiry; idempotent),Client brief,Complete (local) - NO real payment,ChatOffersTest,Payment gateway and business rules pending with client
+MSG-07,Payment offer never marks anything Paid; checkout stays disabled; conversation not blocked,Client brief,Complete (local),ChatOffersTest,-
+MSG-08,Future payment provider must register via Integration Management,Client brief,Documented (PaymentsProvider),docs/integrations/ADD_NEW_INTEGRATION.md,Gateway not chosen
+MSG-09,Mobile and RTL layouts for offer cards (EN/AR/HE),Client brief,Complete (local),i18n chat-offers.ts; ChatOfferCard.tsx; cd-messaging-offers.spec.ts 3 UI tests (en/ar/he desktop+phone: no overflow, accept/decline visible),Native AR/HE review pending
+MSG-10,Tracked separately from the 70-feature baseline,Client brief,This file,-,-
