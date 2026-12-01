@@ -55,6 +55,12 @@ function EarningsPage() {
       tint: "bg-chart-1",
     },
     {
+      label: t.mentorEarnings.expected,
+      value: money(summary?.expected),
+      icon: Clock,
+      tint: "bg-chart-2",
+    },
+    {
       label: t.mentorEarnings.thisMonth,
       value: money(summary?.this_month),
       icon: TrendingUp,
@@ -176,14 +182,18 @@ function EarningsPage() {
                     className={
                       e.status === "Paid"
                         ? "bg-success text-primary-foreground"
-                        : "bg-chart-4 text-primary-foreground"
+                        : e.status === "Scheduled"
+                          ? "bg-secondary text-foreground"
+                          : "bg-amber-500 text-white"
                     }
                   >
                     {e.status === "Paid"
                       ? t.mentorEarnings.statusPaid
                       : e.status === "Pending"
                         ? t.mentorEarnings.statusPending
-                        : e.status}
+                        : e.status === "Scheduled"
+                          ? t.mentorEarnings.statusScheduled
+                          : e.status}
                   </Badge>
                 </TableCell>
               </TableRow>

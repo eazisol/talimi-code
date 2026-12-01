@@ -151,3 +151,7 @@ Values are never stored in git. Infrastructure-only variables are not editable f
 
 Verdict: **ready for owner review of the commit groups and for a controlled staging deployment; not ready to be called
 complete or live.** WhatsApp stays disabled until Green API credentials, an authorised group and the webhook token exist.
+
+## 8. Live staging verification (2026-11-30)
+
+Backend `e3a071c` is deployed and verified live. Live acceptance (116 recorded tests: 97 PASS, 12 PARTIAL, 3 FAIL, 4 BLOCKED): original 70 -> 24 PASS / 27 PARTIAL / 0 FAIL / 14 BLOCKED / 3 NOT TESTED / 2 OUT OF SCOPE; meeting 114 -> 38 PASS / 36 PARTIAL / 2 FAIL / 25 BLOCKED / 13 NOT TESTED. Open items before this release can be called accepted: LB-02 (Ask AI timeout fix is local only: deploy `GeminiService.php`, `config/services.php`, optional env `GEMINI_INTERACTIVE_TIMEOUT`), LB-04 (rebuild the frontend with `VITE_REVERB_*`), LB-01 (Free plan highlights data update), all admin/provider/Google/e-mail/WhatsApp scenarios (blocked on credentials, see the final live report section 11), Scheduler approval. The infrastructure security gate is **not** cleared by the deployment; the owner re-enabled Vercel Git deployments (97601e2), which fails `security-regression.mjs` again.

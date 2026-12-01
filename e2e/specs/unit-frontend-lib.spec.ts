@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -386,5 +387,31 @@ test.describe("shared utilities", () => {
     expect(html).toContain("This page didn't load");
     expect(html).toContain('href="/"');
     expect(html).not.toMatch(/<script/i);
+  });
+});
+
+// ---- regressions found on 2026-11-30 -------------------------------------------------------------
+test.describe("regressions: realtime transports and the data envelope", () => {
+  test("LB-04: realtime.ts never restricts pusher-js to wss only (that made the connection fail before any socket opened)", async () => {
+    const src = readFileSync(path.join(frontendDir, "src", "lib", "realtime.ts"), "utf8");
+    const m = src.match(/enabledTransports:\s*(\[[^\]]*\]|[^,\n]+)/);
+    expect(m, "enabledTransports option missing").not.toBeNull();
+    expect(m![1]).toContain('"ws"');
+    expect(m![1]).toContain('"wss"');
+    expect(m![1]).not.toMatch(/forceTLS\s*\?/);
+  });
+
+  test("new API clients return the unwrapped payload (apiRequest already strips { data }; reading .data again returned undefined)", async () => {
+    const s = await load("lib/sessions-api.ts");
+    reply = { body: { data: { id: 3, session_id: 9, rating: 4, comment: "ok", status: "published" } } };
+    expect((await s.studentRatingsApi.get(9)).rating).toBe(4);
+    reply = { body: { data: null } };
+    expect(await s.studentRatingsApi.get(9)).toBeNull();
+    reply = { body: { data: { consent_required: true, workload: null, study_plan: [], suggestions: [], providers: [] } } };
+    expect((await s.insightsApi.get()).consent_required).toBe(true);
+    reply = { body: { data: { enabled: true, expertise: "anxiety", saved: true } } };
+    expect((await s.recommendationPrefsApi.get()).expertise).toBe("anxiety");
+    reply = { body: { data: { id: 5 } } };
+    expect((await s.feedbackApi.send({ message: "hello there", anonymous: true })).id).toBe(5);
   });
 });

@@ -443,6 +443,21 @@ class NotificationService
         );
     }
 
+    /** QA B-38: the person is told when an administrator signs in as them (support access), so it never happens silently. */
+    public function supportAccessStarted(User $user, ?string $reason = null): void
+    {
+        $this->create(
+            $user,
+            'account.support_access',
+            'Talimi support accessed your account',
+            $reason ? 'Reason given: '.$reason : 'A Talimi administrator signed in to your account to help with a request. You can see these events in your security log.',
+            '/profile/settings',
+            [],
+            null,
+            false,
+        );
+    }
+
     /** An admin switched on the mentor's provider plan: they can now be booked. */
     public function providerPlanActivated(User $user, ?User $actor = null): void
     {

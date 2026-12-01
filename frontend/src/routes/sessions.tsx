@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
+import { ConfirmDialog } from "@/components/app/StateViews";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -35,7 +37,7 @@ export const Route = createFileRoute("/sessions")({
 });
 
 const statusClass: Record<string, string> = {
-  pending: "bg-chart-4 text-primary-foreground",
+  pending: "bg-amber-500 text-white",
   upcoming: "bg-chart-1 text-primary-foreground",
   completed: "bg-success text-primary-foreground",
   cancelled: "bg-secondary text-foreground",
@@ -76,8 +78,9 @@ export function MySessions() {
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
 
+  const [toCancel, setToCancel] = useState<SessionDto | null>(null);
+
   async function cancel(session: SessionDto) {
-    if (!window.confirm(t.sessions.confirmCancel)) return;
     try {
       const updated = await sessionsApi.act(session.id, "cancel");
       setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, ...updated } : s)));
@@ -172,7 +175,12 @@ export function MySessions() {
                       </>
                     ))}
                   {(s.status === "upcoming" || s.status === "pending") && (
-                    <Button size="sm" variant="outline" className="gap-1" onClick={() => cancel(s)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1"
+                      onClick={() => setToCancel(s)}
+                    >
                       <X className="h-4 w-4" /> {t.sessions.cancel}
                     </Button>
                   )}
@@ -183,6 +191,7 @@ export function MySessions() {
                       </Link>
                     </Button>
                   )}
+                  {s.status === "completed" && <PrivateFeedbackDialog aboutUserId={s.mentor.id} />}
                   {s.status === "completed" && s.review && (
                     <Badge variant="secondary" className="gap-1">
                       <Star className="h-3 w-3 fill-current" /> {t.sessions.reviewed}
@@ -210,6 +219,17 @@ export function MySessions() {
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={!!toCancel}
+        onOpenChange={(open) => !open && setToCancel(null)}
+        title={t.sessions.cancel}
+        description={t.sessions.confirmCancel}
+        destructive
+        onConfirm={() => {
+          if (toCancel) void cancel(toCancel);
+          setToCancel(null);
+        }}
+      />
     </AppShell>
   );
 }

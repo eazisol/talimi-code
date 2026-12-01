@@ -1,0 +1,22 @@
+id,requirement,source,status,existing_code_or_note
+OOS-01,Voice secretary and voice-to-task,client message / Academic Intelligence,HOLD,none built
+OOS-02,Same-account Student/Provider mode switching,spec 15 pages,HOLD,existing role isolation kept
+OOS-03,"Advanced dynamic permissions, staff types",spec 15 pages,HOLD,existing admin permissions (integrations.*) kept
+OOS-04,Outstanding student levels and benefits (#70),original 70,EXCLUDED,none
+OOS-05,Payments / checkout / webhooks (#64),original 70,EXCLUDED,payments disabled; commission calculation only
+OOS-06,"Moodle, university email, Gmail",spec / Academic Intelligence,HOLD,none
+OOS-07,Combined lecture sources,spec,HOLD,none
+OOS-08,Course-book based AI verification,spec,HOLD,none
+OOS-09,Lecturer-style practice exams,spec,HOLD,none
+OOS-10,"Handwriting, drawing and PDF annotations",spec,HOLD,none
+OOS-11,Additional summary AI-edit version history,spec,HOLD,existing editor preserved
+OOS-12,Full Google Drive management beyond approved import,spec,HOLD,import preserved
+OOS-13,"Legal/privacy modules outside scope (consent records, retention jobs, Annex C beyond existing)",Terms/Privacy draft,HOLD,"existing consent flags, export, deactivation kept; draft not published"
+OOS-14,"Meeting-114 rows classified historical (study workspace restructure, advanced editor, profile/subscription merge)",114 tracker,HISTORICAL,preserved; not counted; see meeting-114-scope-classification.csv
+OOS-16,"Landing page redesign (15 sections, design system, fonts, demo video, SEO/hreflang, analytics) from the 2026-12-01 landing document",client landing PDF,OWNER APPROVAL NEEDED,not started; content is also missing (Ready copy has headings only)
+OOS-17,Guest (logged-out) provider browsing and public profiles,QA B-43 / G-05,OWNER APPROVAL NEEDED,not started
+OOS-18,E-mail verification flow before booking/posting,QA B-09,OWNER APPROVAL NEEDED,not started
+OOS-19,"Detection/blocking of phone numbers, e-mails, links in provider chat",QA L-07,OWNER APPROVAL NEEDED,not started
+OOS-20,"Onboarding restructure (4-field free sign-up, learning preferences screen, billing fields, profession tables)",QA onboarding tab / G-01,OWNER APPROVAL NEEDED,only the in-scope fixes C-03/C-04 were made
+OOS-21,"General admin settings page (trial length, quotas, prices, tags)",QA G-15,OWNER APPROVAL NEEDED,commission setting exists
+OOS-15,Wellbeing professional categories needing credentials policy (e.g. psychologists),client message,OWNER NOTIFICATION,assistant recommends only existing approved visible providers; no category policy invented

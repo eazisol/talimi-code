@@ -4,8 +4,9 @@ import { IntegrationsPage } from "@/components/admin/integrations/IntegrationsPa
 import { useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/admin/integrations")({
-  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: string; diag?: string } => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
+    diag: typeof search.diag === "string" ? search.diag : undefined,
   }),
   head: () => ({
     meta: [

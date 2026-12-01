@@ -366,7 +366,7 @@ export function AssistantBot() {
         aria-label={open ? t.assistant.closeAssistant : t.assistant.openAssistant}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "fixed bottom-20 end-4 z-[60] grid h-14 w-14 place-items-center rounded-2xl",
+          "fixed bottom-20 end-3 z-[60] grid h-12 w-12 place-items-center rounded-2xl sm:h-14 sm:w-14",
           "bg-gradient-brand text-primary-foreground shadow-glow transition-transform",
           "hover:scale-105 active:scale-95 lg:bottom-6 lg:end-6",
         )}

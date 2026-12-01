@@ -95,6 +95,7 @@ return [
         'Origin',
         'X-Requested-With',
         'X-Socket-ID',
+        'X-Talimi-Lang',
         'X-XSRF-TOKEN',
     ],
 

@@ -35,6 +35,17 @@ const PNG_1PX = Buffer.from(
   "base64",
 );
 
+
+/** Country is a searchable list (QA B-08): open it and choose the entry whose label matches in any of the three languages. */
+async function pickCountry(page: Page, which: "Israel" | "Jordan") {
+  const names = which === "Israel" ? /Israel|إسرائيل|ישראל/ : /Jordan|الأردن|ירדן/;
+  await page.locator("#country").click();
+  const option = page.getByRole("option").filter({ hasText: names }).first();
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
 async function pickFirstOption(page: Page, id: string, expectedOptions?: number) {
   const trigger = page.locator(`#${id}`);
   await expect(trigger).toBeEnabled();
@@ -68,7 +79,7 @@ async function fillDetails(page: Page, degree?: string, waitForRealList = true) 
     headers: { Accept: "application/json" },
   });
   const realCount = ((await real.json()).data as unknown[]).length;
-  await page.locator("#country").fill("Israel");
+  await pickCountry(page, "Israel");
   await pickFirstOption(page, "college", waitForRealList ? realCount : undefined);
   await pickFirstOption(page, "major");
   if (degree) await page.locator("#year").fill(degree);
@@ -270,6 +281,8 @@ test.describe("guest journey: mentor sign-up wizard -> pending application -> ad
       await fillDetails(page, "BSc");
       // Step 4: expertise, prices and the degree certificate.
       await page.locator("#expertise").fill("Physics, Mathematics");
+      await page.locator("#profession").fill("Tutor");
+      await page.getByTestId("language-en").click();
       await page.locator("#chat-price").fill("8");
       await page.locator("#zoom-price").fill("30");
       await page.locator("#certificate").setInputFiles({

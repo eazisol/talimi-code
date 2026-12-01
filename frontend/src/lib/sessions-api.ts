@@ -158,6 +158,106 @@ export const reviewsApi = {
     apiRequest<ReviewDto>(`/reviews/${id}`, { method: "PUT", body: { status } }),
 };
 
+export type StudentRatingDto = {
+  id: number;
+  session_id: number;
+  rating: number;
+  comment: string | null;
+  status: string | null;
+};
+
+/** Provider -> student rating. Private by default (provider and admins only). */
+export const studentRatingsApi = {
+  get: (sessionId: number | string) =>
+    apiRequest<StudentRatingDto | null>(`/sessions/${sessionId}/student-rating`),
+  /** Ratings other providers gave this student; only providers who work with the student may read them. */
+  forStudent: (studentId: number | string) =>
+    apiRequest<{
+      count: number;
+      average: number | null;
+      ratings: { id: number; rating: number; comment: string | null; mine: boolean }[];
+    }>(`/mentor/students/${studentId}/ratings`),
+  save: (sessionId: number | string, body: { rating: number; comment?: string }) =>
+    apiRequest<StudentRatingDto>(`/sessions/${sessionId}/student-rating`, {
+      method: "POST",
+      body,
+    }),
+};
+
+export const feedbackApi = {
+  send: (body: {
+    message: string;
+    about_user_id?: number;
+    category?: "general" | "complaint" | "suggestion";
+  }) => apiRequest<{ id: number }>("/feedback", { method: "POST", body }),
+};
+
+export type InsightsDto = {
+  consent_required: boolean;
+  workload: {
+    exams_next_7_days: number;
+    items_due_next_7_days: number;
+    busy_period: boolean;
+  } | null;
+  study_plan: {
+    kind: string;
+    id: number;
+    title: string;
+    days_left: number;
+    suggested_minutes_per_day: number;
+  }[];
+  suggestions: { type: string }[];
+  time_management?: { key: string; data: Record<string, string | number> }[];
+  recommendations_opted_out?: boolean;
+  providers: {
+    slug: string;
+    name: string | null;
+    profession: string | null;
+    languages: string[];
+    rating_avg: number;
+    rating_count: number;
+    has_availability: boolean;
+    book_path: string;
+  }[];
+};
+
+export type RecommendationPrefsDto = {
+  enabled: boolean;
+  expertise: string | null;
+  language: string | null;
+  available_only: boolean;
+  max_price: number | null;
+  gender_preference: string | null;
+  reminder_frequency: string | null;
+  recommendation_frequency: string | null;
+  sensitive_filters_enabled: boolean;
+  saved: boolean;
+};
+
+export const recommendationPrefsApi = {
+  get: () => apiRequest<RecommendationPrefsDto>("/assistant/recommendation-preferences"),
+  save: (body: Partial<Omit<RecommendationPrefsDto, "sensitive_filters_enabled" | "saved">>) =>
+    apiRequest<RecommendationPrefsDto>("/assistant/recommendation-preferences", {
+      method: "PUT",
+      body,
+    }),
+  erase: () =>
+    apiRequest<RecommendationPrefsDto>("/assistant/recommendation-preferences", {
+      method: "DELETE",
+    }),
+};
+
+export const insightsApi = {
+  get: (params: { expertise?: string; language?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.expertise) q.set("expertise", params.expertise);
+    if (params.language) q.set("language", params.language);
+    return apiRequest<InsightsDto>(`/assistant/insights${q.size ? `?${q}` : ""}`);
+  },
+  feedback: (type: string, action: "accepted" | "dismissed") =>
+    apiRequest("/assistant/suggestions/feedback", { method: "POST", body: { type, action } }),
+};
+
 export const messagesApi = {
   conversations: async () =>
     toList<ConversationDto>((await apiRequest<unknown>("/conversations")) as never),

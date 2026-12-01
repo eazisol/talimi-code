@@ -25,7 +25,7 @@ const ar: typeof en = {
 const he: typeof en = {
   googleB5: {
     loadMore: "טעינת קבצים נוספים",
-    reconnectNeeded: "לתלימי אין עוד גישה ל-Google Drive שלך. יש לחבר אותו מחדש.",
+    reconnectNeeded: "לתלימי אין עוד גישה ל-Google Drive שלכם. יש לחבר אותו מחדש.",
     rateLimited: "Google עמוס כרגע. המתינו רגע ונסו שוב.",
     unavailable: "לא ניתן להגיע ל-Google Drive. נסו שוב בעוד רגע.",
     rejected: "Google Drive לא הצליח להציג את הקבצים האלה.",

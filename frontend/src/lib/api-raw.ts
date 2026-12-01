@@ -1,3 +1,4 @@
+import { currentLang } from "@/lib/i18n-lang";
 import { API_BASE_URL, ApiError, getAuthToken, setAuthToken } from "@/lib/api";
 
 /**
@@ -10,6 +11,8 @@ export async function rawApi<T>(
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
+  // The integration configuration center is translated server-side (setup guides, test messages, status text).
+  if (path.startsWith("/admin/integrations")) headers.set("X-Talimi-Lang", currentLang());
   const token = getAuthToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");

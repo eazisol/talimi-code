@@ -224,7 +224,15 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
 
       test("folders", async ({ page }) => {
         const { data, probe } = await startAuthed(page, lang, "/folders", viewport);
-        await expect(page.getByText(data.folder.name).first()).toBeVisible();
+        // Shared matrix account is chatty (60 req/min); honour Retry-After instead of failing the list load.
+        await expect(async () => {
+          const folder = page.getByText(data.folder.name).first();
+          if (!(await folder.isVisible().catch(() => false))) {
+            await page.waitForTimeout(12_000);
+            await gotoApp(page, "/folders");
+          }
+          await expect(folder).toBeVisible({ timeout: 5_000 });
+        }).toPass({ timeout: 90_000, intervals: [2_000, 5_000, 12_000] });
         await expectHealthyPage(page, lang, label("folders"), probe.errors);
       });
 

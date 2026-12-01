@@ -67,6 +67,35 @@ class WhatsAppSummaryService
         return $run;
     }
 
+    /**
+     * The anonymised transcript for a group and date range (members become "Member 1..n"), or null when there is nothing to summarise.
+     * Used by the real summary run and by the Admin > Integrations summary test, so both always see the same text.
+     *
+     * @return array{text: string, count: int}|null
+     */
+    public function buildTranscript(WhatsAppGroup $group, Carbon $from, Carbon $to): ?array
+    {
+        $messages = WhatsAppMessage::where('whatsapp_group_id', $group->id)->whereBetween('sent_at', [$from, $to])
+            ->whereNotNull('body')->orderBy('sent_at')->get(['body', 'sender_jid', 'sent_at']);
+        if ($messages->isEmpty()) {
+            return null;
+        }
+        $aliases = [];
+        $lines = [];
+        foreach ($messages as $m) {
+            $key = $m->sender_jid ?: 'unknown';
+            $aliases[$key] ??= 'Member '.(count($aliases) + 1);
+            $lines[] = '['.$m->sent_at->format('Y-m-d H:i').'] '.$aliases[$key].': '.trim($m->body);
+        }
+        $text = implode("\n", $lines);
+        if (mb_strlen($text) > self::MAX_CHARS) {
+            $text = "[Earlier messages were left out: the range was too long]\n".mb_substr($text, -self::MAX_CHARS);
+        }
+
+        return ['text' => "WhatsApp study group \"{$group->name}\", {$from->toDateString()} to {$to->toDateString()}.\n"
+            ."Summarise the discussion for a student catching up: key topics, decisions, deadlines, questions and shared resources.\n\n".$text, 'count' => $messages->count()];
+    }
+
     /** Builds the anonymised transcript and starts the shared summary pipeline. Runs inside the queue job. */
     public function process(WhatsAppSummaryRun $run): void
     {
@@ -83,27 +112,14 @@ class WhatsAppSummaryService
 
         $from = Carbon::parse($run->from_date)->startOfDay();
         $to = Carbon::parse($run->to_date)->endOfDay();
-        $messages = WhatsAppMessage::where('whatsapp_group_id', $group->id)->whereBetween('sent_at', [$from, $to])
-            ->whereNotNull('body')->orderBy('sent_at')->get(['body', 'sender_jid', 'sent_at']);
-        if ($messages->isEmpty()) {
+        $built = $this->buildTranscript($group, $from, $to);
+        if ($built === null) {
             $run->update(['status' => 'no_messages', 'message_count' => 0]);
 
             return;
         }
-
-        $aliases = [];
-        $lines = [];
-        foreach ($messages as $m) {
-            $key = $m->sender_jid ?: 'unknown';
-            $aliases[$key] ??= 'Member '.(count($aliases) + 1);
-            $lines[] = '['.$m->sent_at->format('Y-m-d H:i').'] '.$aliases[$key].': '.trim($m->body);
-        }
-        $text = implode("\n", $lines);
-        if (mb_strlen($text) > self::MAX_CHARS) {
-            $text = "[Earlier messages were left out: the range was too long]\n".mb_substr($text, -self::MAX_CHARS);
-        }
-        $text = "WhatsApp study group \"{$group->name}\", {$from->toDateString()} to {$to->toDateString()}.\n"
-            ."Summarise the discussion for a student catching up: key topics, decisions, deadlines, questions and shared resources.\n\n".$text;
+        $text = $built['text'];
+        $messages = collect(range(1, $built['count']));
 
         $dir = "documents/{$user->id}/whatsapp";
         $path = $dir.'/'.Str::uuid().'.txt';
@@ -118,8 +134,8 @@ class WhatsAppSummaryService
             'source_type' => 'manual', 'document_path' => $path,
             'status' => LectureStatus::Queued, 'progress' => Lecture::STAGE_PROGRESS['queued'], 'progress_stage' => 'queued',
         ]);
-        $run->update(['lecture_id' => $lecture->id, 'message_count' => $messages->count()]);
-        WhatsAppAuditLog::record('summary_started', $group->id, null, $user->id, "Run {$run->id}: {$messages->count()} messages");
+        $run->update(['lecture_id' => $lecture->id, 'message_count' => $built['count']]);
+        WhatsAppAuditLog::record('summary_started', $group->id, null, $user->id, "Run {$run->id}: {$built['count']} messages");
 
         ProcessLectureJob::dispatch($lecture);
     }

@@ -64,6 +64,13 @@ export function PeopleAdminLive({
         email: values.email,
         phone: values.phone,
         status: values.status,
+        plan_code: values.plan_code,
+        ...(values.status === "suspended"
+          ? {
+              suspension_reason: values.suspension_reason?.trim() || null,
+              suspended_until: values.suspended_until ? `${values.suspended_until}T23:59:59` : null,
+            }
+          : {}),
       }),
     onSuccess: () => {
       toast.success(tp.saved);

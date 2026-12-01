@@ -848,7 +848,7 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">
+          <main className="flex-1 p-4 pb-36 sm:p-6 sm:pb-28 lg:p-8 lg:pb-8">
             {/* The header slot above is sm+ only, so phones get the page action (New course,
                 Upload book, ...) at the top of the page instead of losing it. */}
             {phoneViewport && action ? <div className="mb-4 flex justify-end">{action}</div> : null}

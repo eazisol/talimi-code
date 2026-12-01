@@ -83,7 +83,11 @@ export type IntegrationHealth = {
   checks: { name: string; status: string; message: string }[];
 };
 
-export type IntegrationListItem = IntegrationMeta & { health: IntegrationHealth; enabled: boolean };
+export type IntegrationListItem = IntegrationMeta & {
+  health: IntegrationHealth;
+  enabled: boolean;
+  status_detail?: StatusDetail;
+};
 
 export type IntegrationList = {
   data: IntegrationListItem[];
@@ -114,8 +118,82 @@ export type VersionRow = {
   changed_fields?: string[];
 };
 
+export type GuideValue = {
+  name: string;
+  value: string | null;
+  note: string | null;
+  copy: boolean;
+  secret_field?: string;
+};
+export type GuideBlock = {
+  id: string;
+  title: string;
+  console_url: string;
+  docs_url: string;
+  navigation: string[];
+  permissions: string[];
+  steps: string[];
+  values: GuideValue[];
+  verify: string[];
+};
+export type IntegrationGuide = {
+  purpose: string;
+  credentials: {
+    field: string;
+    label: string;
+    env_var: string | null;
+    required: boolean;
+    sensitive: boolean;
+    type: string;
+    where: string | null;
+    activation: string;
+  }[];
+  scopes: string[];
+  internal_steps: string[];
+  external: GuideBlock[];
+  verification: string[];
+  generate: string[];
+  shared_secret: string[];
+  environment_urls: { api_url: string; frontend_url: string };
+};
+export type StatusDetail = { state: string; next_action: string; detail: string };
+
+export type FunctionalInput = {
+  name: string;
+  label: string;
+  type: "text" | "email" | "textarea" | "select" | "number";
+  required?: boolean;
+  max?: number;
+  default?: string | number | null;
+  options?: { value: string; label: string }[];
+};
+export type FunctionalTest = {
+  id: string;
+  title: string;
+  description: string;
+  kind: "server" | "browser" | "interactive" | "attestation";
+  writes: boolean;
+  proves_end_to_end: boolean;
+  inputs: FunctionalInput[];
+  targets: ("active" | "pending")[];
+  limit: { attempts: number; minutes: number };
+};
+export type FunctionalResult = {
+  test: string;
+  status: string;
+  checks: { name: string; status: string; message: string }[];
+  latency_ms: number | null;
+  message: string | null;
+  target: string;
+  tested_at: string;
+  evidence_recorded: boolean;
+};
+
 export type IntegrationDetail = {
   key: string;
+  functional?: FunctionalTest[];
+  guide?: IntegrationGuide;
+  status_detail?: StatusDetail;
   meta: IntegrationMeta;
   fields: IntegrationFieldDef[];
   health: IntegrationHealth;
@@ -214,6 +292,44 @@ export const integrationsApi = {
       method: "POST",
       body: { password },
     }),
+  functional: (
+    key: string,
+    test: string,
+    target: "active" | "pending",
+    input: Record<string, unknown>,
+  ) =>
+    apiRequest<{ data: FunctionalResult; health: IntegrationHealth; status_detail?: StatusDetail }>(
+      `${base}/${key}/functional/${test}`,
+      { method: "POST", body: { target, input } },
+    ),
+  reverbStart: () =>
+    apiRequest<{ published: boolean }>(`${base}/reverb/browser/start`, { method: "POST" }),
+  reverbReport: (body: { nonce?: string; transport?: string; error?: string }) =>
+    apiRequest<{ data: FunctionalResult }>(`${base}/reverb/browser/report`, {
+      method: "POST",
+      body,
+    }),
+  googleStart: () =>
+    apiRequest<{ authorization_url: string }>(`${base}/google_oauth/browser/start`, {
+      method: "POST",
+    }),
+  googleResult: () => apiRequest<{ data: FunctionalResult }>(`${base}/google_oauth/browser/result`),
+  tests: (key: string) =>
+    apiRequest<{
+      data: {
+        status: string;
+        trigger: string;
+        latency_ms: number | null;
+        created_at: string;
+        checks: { name: string; status: string; message: string }[];
+      }[];
+    }>(`${base}/${key}/tests`),
+  generateSecret: (key: string, field: string) =>
+    apiRequest<{ value: string; version: number }>(`${base}/${key}/secrets/${field}/generate`, {
+      method: "POST",
+    }),
+  revealSecret: (key: string, field: string) =>
+    apiRequest<{ value: string }>(`${base}/${key}/secrets/${field}/reveal`, { method: "POST" }),
   savePending: (
     key: string,
     body: {

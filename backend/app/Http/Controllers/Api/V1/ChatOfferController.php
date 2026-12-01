@@ -68,6 +68,7 @@ class ChatOfferController extends Controller
             'slots' => ['required_if:kind,booking', 'nullable', 'array', 'min:1', 'max:'.ChatOfferService::MAX_SLOTS],
             'slots.*' => ['string', 'max:20'],
             'amount_cents' => ['required_if:kind,payment', 'nullable', 'integer', 'min:1', 'max:'.ChatOfferService::MAX_AMOUNT_CENTS],
+            'message_quantity' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('chat_packages.max_messages', 1000)],
         ]);
         $key = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
 

@@ -38,11 +38,6 @@ export const Route = createFileRoute("/")({
 const featureIcons = [Mic, Upload, Sparkles, PenLine, Layers, ListChecks, FileDown, Users];
 const stepIcons = [Mic, Sparkles, PenLine, Layers, FileDown];
 const benefitIcons = [Clock, Zap, ShieldCheck];
-const testimonialMeta = [
-  { name: "Reem A.", initials: "RA" },
-  { name: "David L.", initials: "DL" },
-  { name: "Sara C.", initials: "SC" },
-];
 const planMeta = [
   { price: "$0", periodKey: "forever" as const, variant: "outline" as const, featured: false },
   { price: "$25", periodKey: "perMonth" as const, variant: "hero" as const, featured: true },
@@ -54,7 +49,6 @@ const planMeta = [
     extraPeriod: "perSession" as const,
   },
 ];
-const universities = ["MIT", "Stanford", "Oxford", "Tel Aviv University", "Harvard", "ETH Zürich"];
 
 function Home() {
   const { t } = useI18n();
@@ -101,22 +95,6 @@ function Home() {
               height={1104}
               className="relative w-full rounded-2xl border border-border/60 shadow-card"
             />
-          </div>
-        </div>
-      </section>
-
-      {/* Social proof */}
-      <section className="border-y border-border bg-background py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-center text-sm font-medium uppercase tracking-widest text-muted-foreground">
-            {t.social.title}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-lg font-semibold text-muted-foreground/60">
-            {universities.map((u) => (
-              <span key={u} className="font-display">
-                {u}
-              </span>
-            ))}
           </div>
         </div>
       </section>
@@ -218,42 +196,6 @@ function Home() {
                 className="w-full"
               />
             </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="bg-secondary/40 py-20 sm:py-28">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
-              {t.testimonials.tag}
-            </span>
-            <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.testimonials.title}</h2>
-          </div>
-          <div className="mt-14 grid gap-5 md:grid-cols-3">
-            {t.testimonials.items.map((item, i) => {
-              const meta = testimonialMeta[i];
-              return (
-                <Card key={meta.name} className="border-border/70 bg-background p-6 shadow-soft">
-                  <div className="flex gap-1 text-accent">
-                    {Array.from({ length: 5 }).map((_, j) => (
-                      <Star key={j} className="h-4 w-4 fill-current" />
-                    ))}
-                  </div>
-                  <p className="mt-4 text-sm leading-relaxed text-foreground">“{item.quote}”</p>
-                  <div className="mt-6 flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-brand text-sm font-semibold text-primary-foreground">
-                      {meta.initials}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold">{meta.name}</p>
-                      <p className="text-xs text-muted-foreground">{item.role}</p>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
           </div>
         </div>
       </section>

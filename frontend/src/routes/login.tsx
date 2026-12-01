@@ -187,7 +187,9 @@ function Login() {
             <Label htmlFor="email">{t.loginPage.emailLabel}</Label>
             <Input
               id="email"
+              name="email"
               type="email"
+              autoComplete="username"
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -207,7 +209,9 @@ function Login() {
             </div>
             <Input
               id="password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}

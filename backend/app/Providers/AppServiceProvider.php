@@ -126,6 +126,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('support-reports', function (Request $request) {
             return Limit::perMinute(10)->by('support-reports:'.($request->user()?->id ?: $request->ip()));
         });
+        RateLimiter::for('contact-form', function (Request $request) {
+            return Limit::perMinute(5)->by('contact-form:'.$request->ip());
+        });
         // Guessing the current password through an authenticated session.
         RateLimiter::for('password-change', function (Request $request) {
             return Limit::perMinute(5)->by('password-change:'.($request->user()?->id ?: $request->ip()));

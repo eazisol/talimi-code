@@ -73,3 +73,14 @@ frontend/public/version.json
 
 # Local Claude Code subagent definitions
 .claude/agents/
+
+# audit/: ONLY sanitized trackers and summary reports are committed (owner decision 2026-12-01).
+# Raw logs (*.log above), screenshots, terminal captures, raw result dumps and the historical live-acceptance evidence stay local.
+audit/**/screens/
+audit/**/*-terminal.txt
+audit/**/SUMMARY-PARTIAL.txt
+audit/**/results.json
+audit/**/*.sqlite
+audit/remediation/live-acceptance-2026-11-27/
+audit/remediation/feature-status-2026-11-30-live.csv
+audit/remediation/integration-management-live-2026-11-30.csv

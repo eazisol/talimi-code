@@ -259,3 +259,10 @@ Not complete / honest limits: AWS S3 is access-check only (no storage code path)
 credential check; Google Calendar/Drive cannot be verified without an authorized account; Reverb WebSocket
 handshake and web-build key can only be verified from a browser; no MFA exists to integrate; payments stay out
 of scope; AR/HE help text of future providers falls back to English until translations are added.
+
+## Configuration center (2026-12-01)
+
+Each integration page now has: Overview, Internal configuration (purpose, exact credential names and env variables, where to get them, scopes,
+steps), External configuration (console and documentation links, navigation, permissions, copyable values built from application configuration,
+verification), Required actions (nine-state status with the exact next action), Connection and end-to-end tests, Configuration history and
+Recent errors. See `docs/integrations/CONFIGURATION_GUIDE_STATUS.md` and the rule in `AGENTS.md`.

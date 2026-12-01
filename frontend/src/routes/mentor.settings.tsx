@@ -1,3 +1,4 @@
+import { LanguageSelect } from "@/components/ui/language-select";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -268,13 +269,15 @@ function MentorSettings() {
                   value={form.degree}
                   onChange={(v) => set("degree", v)}
                 />
-                <Field
-                  id="languages"
-                  label={t.mentorSettings.languages}
-                  hint={tm.languagesHint}
-                  value={form.languages}
-                  onChange={(v) => set("languages", v)}
-                />
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor="languages">{t.mentorSettings.languages}</Label>
+                  <LanguageSelect
+                    id="languages"
+                    value={form.languages}
+                    onChange={(v) => set("languages", v)}
+                  />
+                  <p className="text-xs text-muted-foreground">{tm.languagesHint}</p>
+                </div>
                 <Field
                   id="tags"
                   label={tm.tags}

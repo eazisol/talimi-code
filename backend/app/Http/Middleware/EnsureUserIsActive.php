@@ -20,6 +20,7 @@ class EnsureUserIsActive
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
+        $user?->liftExpiredSuspension();
 
         if ($user && in_array($user->status, ['suspended', 'deactivated'], true)) {
             $token = $user->currentAccessToken();

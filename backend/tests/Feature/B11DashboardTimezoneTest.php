@@ -37,9 +37,9 @@ class B11DashboardTimezoneTest extends TestCase
         $res = $this->actingAs($user)->getJson('/api/v1/dashboard')->assertOk();
         $res->assertJsonPath('streak', 1);
         $res->assertJsonPath('study_minutes', 10);
-        // The Monday-based strip now belongs to the week of 31 Aug..6 Sep, so 6 Sep is its last day.
+        // The Sunday-based strip belongs to the week of 6..12 Sep, so 6 Sep is its first day.
         $days = $res->json('week_days');
-        $this->assertSame('2026-09-06', $days[6]['date']);
-        $this->assertTrue($days[6]['done']);
+        $this->assertSame('2026-09-06', $days[0]['date']);
+        $this->assertTrue($days[0]['done']);
     }
 }

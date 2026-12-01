@@ -82,7 +82,7 @@ function ProfilePage() {
     ? new Date(user.created_at).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })
     : t.profile.notAvailable;
   const planName = auth.me?.plan?.name ? tx(auth.me.plan.name) : t.profile.free;
-  const subscriptionStatus = auth.me?.subscription?.status ?? "inactive";
+  const subscriptionStatus = auth.me?.subscription?.status ?? "active";
 
   return (
     <AppShell title={t.profile.pageTitle} activeLabel="Profile">

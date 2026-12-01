@@ -141,4 +141,56 @@ class AiSettingsProvider extends AbstractProvider
 
         return parent::coerce($field, $value);
     }
+
+    public function functionalTests(array $values = []): array
+    {
+        return [[
+            'id' => 'models', 'title' => 'Test the selected provider and its fallbacks', 'kind' => 'server', 'writes' => false, 'proves_end_to_end' => true, 'trigger' => 'func:models',
+            'description' => 'Sends one tiny prompt to the primary model of the provider selected here and then to every configured fallback model, and shows which provider answered. Uses each provider\'s ACTIVE credentials; nothing is switched.',
+            'limit' => ['attempts' => 3, 'minutes' => 10],
+            'inputs' => [['name' => 'prompt', 'label' => 'Prompt', 'type' => 'textarea', 'required' => true, 'max' => 300, 'default' => 'Reply with one short sentence confirming that you are working.']],
+        ]];
+    }
+
+    public function runFunctional(string $id, TestContext $context, array $input, \App\Models\User $admin): TestResult
+    {
+        if ($id !== 'models') {
+            return parent::runFunctional($id, $context, $input, $admin);
+        }
+        $settings = app(\App\Integrations\Services\IntegrationSettingsService::class);
+        $registry = app(\App\Integrations\Registry\IntegrationRegistry::class);
+        $active = (string) $context->value('active_provider', 'gemini');
+        $provider = $registry->get($active);
+        $values = $settings->effective($active)['values'];
+        if (! method_exists($provider, 'promptTest') || ! $settings->isConfigured($active)) {
+            return TestResult::make(HealthStatus::NOT_CONFIGURED, [TestResult::check('configuration', 'failed', ucfirst($active).' is not configured: configure it under its own tab.')], null, ErrorCategory::INVALID_CONFIGURATION, 'The selected providers are not ready.');
+        }
+        $models = $active === 'gemini'
+            ? array_values(array_unique(array_filter(array_merge([(string) ($values['summary_model'] ?? '')], array_map('trim', explode(',', (string) ($values['summary_fallback_models'] ?? '')))))))
+            : array_values(array_filter([(string) ($values['summary_model'] ?? '')]));
+        $checks = [TestResult::check('configuration', 'ok', ucfirst($active).' is the selected provider ('.count($models).' model(s) to test).')];
+        $worst = HealthStatus::CONNECTED;
+        $failed = 0;
+        foreach ($models as $i => $model) {
+            $inner = new TestContext($values, [(string) ($values['api_key'] ?? '')], $context->guard, null, null);
+            $r = $provider->promptTest($values, $inner, $model, (string) $input['prompt']);
+            $label = $i === 0 ? 'primary' : 'fallback';
+            foreach ($r->checks as $c) {
+                if ($c['name'] === 'model_response') {
+                    $checks[] = TestResult::check('model_response', $c['status'], ucfirst($label).' model: '.$c['message']);
+                } elseif ($c['status'] === 'failed') {
+                    $checks[] = TestResult::check($c['name'], 'failed', ucfirst($label).' model '.$model.': '.$c['message']);
+                }
+            }
+            if (! $r->isSuccess()) {
+                $failed++;
+                $worst = $r->status;
+            }
+        }
+        if (count($models) === 0) {
+            return TestResult::make(HealthStatus::NOT_CONFIGURED, $checks, null, ErrorCategory::INVALID_CONFIGURATION, 'No model is configured.');
+        }
+
+        return TestResult::make($failed === 0 ? HealthStatus::CONNECTED : $worst, $checks, null, $failed ? ErrorCategory::UNKNOWN_ERROR : null, $failed ? 'At least one model did not answer.' : null);
+    }
 }

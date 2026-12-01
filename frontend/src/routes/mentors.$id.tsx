@@ -36,6 +36,9 @@ import { loadMentor, mentorApi, type MentorSlotDay } from "@/lib/mentor-api";
 import { reviewsApi, sessionsApi, messagesApi, type ReviewDto } from "@/lib/sessions-api";
 import { ApiError, errorMessage } from "@/lib/api";
 import { fill, useAppT, weekdayLabel } from "@/lib/i18n-app";
+import { dateLocale } from "@/lib/i18n-lang";
+import { useI18n } from "@/lib/i18n";
+import { languageName, timezoneLabel } from "@/lib/language-names";
 
 export const Route = createFileRoute("/mentors/$id")({
   head: () => ({ meta: [{ title: "Provider Profile — Talimi" }] }),
@@ -81,7 +84,7 @@ function buildDayOptions(availableWeekdays: number[]): DayOption[] {
       key: d.toISOString().slice(0, 10),
       weekday: d.getDay(),
       label: weekdayNames[d.getDay()],
-      sub: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      sub: d.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
     });
   }
   return out;
@@ -96,6 +99,7 @@ function MentorProfile() {
   };
   const navigate = Route.useNavigate();
   const { t } = useAppT();
+  const { lang } = useI18n();
   const [service, setService] = useState<"chat" | "zoom">("zoom");
   const [open, setOpen] = useState(false);
   const [slot, setSlot] = useState<string>("");
@@ -109,7 +113,7 @@ function MentorProfile() {
       key: d.date,
       weekday: d.weekday,
       label: weekdayNames[d.weekday],
-      sub: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      sub: date.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
     };
   });
   const dayOptions = liveDays.length ? liveDays : buildDayOptions(mentor.availableWeekdays);
@@ -137,9 +141,7 @@ function MentorProfile() {
   const dayLabel = dayOptions.find((d) => d.key === day);
 
   const gridDays = dayOptions.slice(0, 3);
-  const gridTimes = Array.from(new Set(gridDays.flatMap((d) => timesFor(d.key))))
-    .sort()
-    .slice(0, 5);
+  const gridTimes = Array.from(new Set(gridDays.flatMap((d) => timesFor(d.key)))).sort();
   function slotState(dayKey: string, time: string): "open" | "none" {
     return timesFor(dayKey).includes(time) ? "open" : "none";
   }
@@ -171,7 +173,7 @@ function MentorProfile() {
           type: service === "zoom" ? t.providerProfile.videoCall : t.providerProfile.chat,
           day: weekdayLabel(t, dayLabel?.label ?? ""),
           date: dayLabel?.sub ?? "",
-          time: mentor.timezone ? `${slot} (${mentor.timezone})` : slot,
+          time: mentor.timezone ? `${slot} (${timezoneLabel(mentor.timezone, lang)})` : slot,
           price,
         }),
       });
@@ -237,18 +239,27 @@ function MentorProfile() {
             </div>
             <Separator className="my-5" />
             <div className="grid gap-3 text-sm sm:grid-cols-2">
-              <p className="flex items-center gap-2 text-muted-foreground">
-                <BookOpen className="h-4 w-4" /> {mentor.field}
-              </p>
-              <p className="flex items-center gap-2 text-muted-foreground">
-                <Building2 className="h-4 w-4" /> {mentor.university}
-              </p>
-              <p className="flex items-center gap-2 text-muted-foreground">
-                <Award className="h-4 w-4" /> {mentor.degree}
-              </p>
-              <p className="flex items-center gap-2 text-muted-foreground">
-                <Globe className="h-4 w-4" /> {mentor.languages.join(", ")}
-              </p>
+              {mentor.field && (
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <BookOpen className="h-4 w-4" /> {mentor.field}
+                </p>
+              )}
+              {mentor.university && (
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Building2 className="h-4 w-4" /> {mentor.university}
+                </p>
+              )}
+              {mentor.degree && (
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Award className="h-4 w-4" /> {mentor.degree}
+                </p>
+              )}
+              {mentor.languages.length > 0 && (
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Globe className="h-4 w-4" />{" "}
+                  {mentor.languages.map((code) => languageName(code, lang)).join(", ")}
+                </p>
+              )}
             </div>
           </div>
         </Card>
@@ -341,11 +352,11 @@ function MentorProfile() {
               </div>
               {mentor.timezone && (
                 <p className="mt-1 text-sm text-muted-foreground" data-testid="booking-timezone">
-                  {fill(t.mentorB5.booking.timezone, { tz: mentor.timezone })}
+                  {fill(t.mentorB5.booking.timezone, { tz: timezoneLabel(mentor.timezone, lang) })}
                 </p>
               )}
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 max-h-80 overflow-auto">
                 <div
                   className="grid min-w-[260px] gap-2"
                   style={{ gridTemplateColumns: `auto repeat(${gridDays.length}, minmax(0, 1fr))` }}
@@ -357,6 +368,7 @@ function MentorProfile() {
                       className="text-center text-sm font-medium text-muted-foreground"
                     >
                       {weekdayLabel(t, d.label)}
+                      <span className="block text-xs font-normal">{d.sub}</span>
                     </div>
                   ))}
                   {gridTimes.map((time) => (
@@ -411,7 +423,9 @@ function MentorProfile() {
                 onClick={startChat}
               >
                 <MessageSquare className="h-4 w-4" />{" "}
-                {fill(t.providerProfile.askFirst, { name: mentor.name.split(" ").slice(-1)[0] })}
+                {fill(t.providerProfile.askFirst, {
+                  name: mentor.name.split(" ")[0] || mentor.name,
+                })}
               </Button>
               <p className="mt-2 text-center text-xs text-muted-foreground">
                 {fill(t.providerProfile.chatQuestion, { price: mentor.chatPrice })}
@@ -501,7 +515,7 @@ function MentorProfile() {
                   className="mb-2 text-xs text-muted-foreground"
                   data-testid="booking-dialog-timezone"
                 >
-                  {fill(t.mentorB5.booking.timezone, { tz: mentor.timezone })}
+                  {fill(t.mentorB5.booking.timezone, { tz: timezoneLabel(mentor.timezone, lang) })}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">

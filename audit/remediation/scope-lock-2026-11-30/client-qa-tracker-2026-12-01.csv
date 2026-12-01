@@ -1,0 +1,127 @@
+id,item,severity,classification,maps_to,evidence_or_note
+C-01,AI assistant and Ask AI fail (503/502 after 85-90 s),P0,Already fixed locally,"#12, #49, #59; M4","Interactive Gemini timeout bounded to 50 s (LB-02, GeminiInteractiveTimeoutTest); Ask AI now restores the student's question when a request fails (AskAiPanel). NOT built: fallback model for interactive answers, quota alerts; a second paid provider needs approval. Needs live re-test after deploy."
+C-02,E-mail cannot be sent (SMTP invalid credentials),P0,Client dependency,"#65, #3","Everything that can be done without credentials is done: SMTP/WebXceed send-test-e-mail with an editable recipient, inbox confirmation, guides, status. Needs the mailbox/credentials; then run Admin > Integrations > send test e-mail."
+C-03,Provider prices entered at sign-up are lost / bookable for free,P0,Already fixed locally,"#36, M1",Server saves prices at sign-up (ProviderSignupPricesTest); a profile with both prices 0 cannot be listed (422); sign-up now requires a price above 0 (signup.tsx).
+C-04,Provider sign-up saves fields into the wrong place,P0,Already fixed locally,"#36, M1",Sign-up now has explicit Profession and Languages; field = chosen major; tags = expertise.
+C-05,"Plans, prices and quotas contradict each other and the spec",P0,Already fixed locally,"#15, #52, M2","Quota lines on pricing/landing are generated from the enforced plan features (3 lectures / week, 120 min) via PlanResource and translated; PlanHighlightsSyncTest. Q-01/Q-03 plan numbers remain client decisions."
+C-06,Free students can read and post in the forum,P0,Client dependency,#27,"No approved forum policy exists (Q-06 unanswered), so nothing was enforced; current behaviour is unchanged."
+C-07,Admin cannot change a user's plan,P0,Already fixed locally,"#42, #44","The old Subscription select never saved. Now plan_code is validated against plans, persisted as a subscription and written to admin_audit_logs (AdminPlanChangeTest); Pro/Premium options replaced by the real plans."
+C-08,Public site makes false claims,P0,Already fixed locally,"#45, #51","Removed invented university logos, testimonials, '50k+' About statistics and 'Join thousands' copy (EN/AR/HE). Legal pages are NOT published (lawyer review pending)."
+B-01,"Password length checked only on the last step, English message",P1,Already fixed locally,"#1, #2",Step 1 validates the password (min 8) with a localized message (signup.tsx). Browser: dec1-new-ui.spec (AR).
+B-02,Required-field errors are browser English bubbles,P2,Already fixed locally,"#1, #52",Required-field errors are localized inline messages (noValidate form). Browser: dec1-new-ui.spec (AR).
+B-03,"Step counter wrong (2 of 4, 6 of 5)",P2,Already fixed locally,#2,Counter hidden on the confirmation screen; student 4 / provider 5 steps. tsc/eslint; guest-journey spec re-run.
+B-04,Name placeholders show three languages,P2,Already fixed locally,#52,Placeholders follow the page language (signupPage.firstNamePh/lastNamePh). Browser: dec1-new-ui.spec.
+B-05,"Institution list: 7 of 10 abroad, no Haifa/Open University",P1,Client dependency,#2,Needs Q-11 (institution list) and the Hebrew/Arabic names.
+B-06,Majors: 9 generic English items,P1,New scope requiring approval,#2,Localised majors per institution = new data work.
+B-07,Year of study options English only,P2,Already fixed locally,#52,Year-of-study labels localized (signupPage.yearLabels); stored value unchanged.
+B-08,Country is free text,P2,Already fixed locally,"#2, #52","Country is a searchable list (lib/countries.ts, Intl.DisplayNames), localized labels, English value stored; required. Guest/wizard specs updated."
+B-09,No e-mail verification,P2,New scope requiring approval,"#3, #65",A new verification flow; needs e-mail delivery (C-02) and approval.
+B-10,First login says 'Welcome back',P3,Already fixed locally,#52,"Accounts under 24 h old see 'Welcome', later 'Welcome back' (lib/first-visit.ts, EN/AR/HE)."
+B-11,Next visitor gets the previous user's language,P3,Already fixed locally,#52,Logout clears the stored language and resets to the default (talimi:logout event).
+B-12,Chat and notifications fall back to polling,P1,Already fixed locally,"#34, M3-04","Root cause fixed locally (pusher transports ['ws','wss']), regression test in unit-frontend-lib. Needs deploy + live WebSocket verification."
+B-13,Ask AI shows raw markdown and forgets earlier questions,P2,Live verification pending,#12,Follow-up thread context exists (thread_id); markdown rendering and memory need a live check.
+B-14,Free plan shows 'Status: Inactive',P2,Already fixed locally,#5,A user without a paid subscription is shown as Active on the free plan (profile + subscription pages).
+B-15,Dashboard week strip starts on Monday,P2,Already fixed locally,"#38, #56","One week-start setting (services.lectures.week_starts_on, Sunday) now drives quotas, goals and the dashboard strip. B11DashboardTimezoneTest, DashboardProgressTest updated."
+B-16,Chrome fills login e-mail into the search box,P2,Already fixed locally,#5,Login e-mail autoComplete=username; global search autoComplete=off with its own name. Real Chrome autofill still needs a manual look.
+B-17,"Booking box: no dates, slots to 13:00, grid cut, English dates",P2,Already fixed locally,"#31, #32","Booking box shows dates under each weekday (localized), all slots (scrollable), localized date format. tsc; not re-checked on a real provider."
+B-18,Provider profile shows raw language code and empty rows,P2,Already fixed locally,#30,Provider profile shows localized language names (Intl.DisplayNames) and hides empty rows.
+B-19,'Ask {name}' shows 'Provider',P2,Already fixed locally,#34,'Ask {name}' uses the first name.
+B-20,Time zone text hard-coded GMT+3,P2,Already fixed locally,#40,Time zone shown with the live offset computed by Intl (timezoneLabel); hard-coded GMT+3 removed.
+B-21,Cancel session uses the browser confirm() box,P2,Already fixed locally,#32,Student and provider cancel use the app ConfirmDialog instead of window.confirm.
+B-22,Payment request has no currency; US date format,P2,Client dependency,M3,Currency is Q-05; date locale part not fixed.
+B-23,System chat messages not translated,P2,Already fixed locally,"M3, #52",Offer thread labels are written in the recipient's language (ChatOfferService::offerLabel). The meeting-link line keeps the provider's language (existing tested decision).
+B-24,Mixed-direction text reordered (no dir=auto),P2,Already fixed locally,#52,dir=auto on chat message text and contact messages.
+B-25,Only Latin web fonts load,P2,Already fixed locally,"#52, #51",Noto Sans Arabic / Hebrew added to the font link and stacks. Needs a visual check on a real device.
+B-26,Floating assistant button covers content on mobile,P3,Already fixed locally,"#47, #48",Assistant launcher smaller on phones and more bottom padding in the app shell.
+B-27,'Pending' chip is green,P3,Already fixed locally,#52,"Pending chips are amber (sessions, provider sessions, earnings)."
+B-28,No student mode for providers,P1,New scope requiring approval,OOS-02,Mode switch is on HOLD by the scope lock.
+B-29,Platform fee fixed at 15%,P1,Already fixed locally,M2-04,"Admin commission setting (percentage or fixed), validation and audit history; default stays 15%. Live pending; client rates pending (Q-04)."
+B-30,Earnings count future unpaid sessions as Pending,P2,Pending client confirmation,"#35, M2-06","LOCAL SAFEGUARD in place (not client-confirmed): Pending = completed and unpaid; Expected = accepted future unpaid; available/lifetime only count paid. Unpaid amounts are NEVER shown as received. SessionB4Test + dec1-functional B-30. Classification labels (Pending vs Expected) await client confirmation before treating the wording as final."
+B-31,"Languages free text, not multi-select",P2,Already fixed locally,"#30, M4","Provider languages are a multi-select (10 languages, stored as ISO codes, older free text still shown); required at sign-up."
+B-32,Prices only in $,P2,Client dependency,M2,Currency is Q-05.
+B-33,Plural rules / lower-case status chips,P3,Already fixed locally,#52,ICU-style plural support in fill() (EN/AR 6 forms/HE) applied to day/review/summary/card/reply/highlight counts; the remaining counts follow as strings are touched.
+B-34,Empty 'Incoming requests' wording,P3,Already fixed locally,#30,Empty 'Incoming requests' has its own wording (EN/AR/HE).
+B-35,Test mentor's Google Calendar tied to a personal Gmail,P2,Client dependency,"#39, #41",Needs a dedicated QA Google account.
+B-36,"Provider approval is one click, does not activate the plan",P1,Already fixed locally,"#46, M1","Approval dialog with a required checklist (certificate, identity), optional note and optional 'also activate provider plan'; stored in admin_audit_logs. AdminModerationTest; marketplace spec updated."
+B-37,No suspension reason/end date or complaint counter,P1,Already fixed locally,"M1-08, M1-09","Suspension carries a reason and optional end date (users.suspension_reason/suspended_until), ends by itself after the date, always manual, audited. AdminModerationTest."
+B-38,'Log in as user' leaves no trace,P2,Already fixed locally,#42,Support access creates an in-app notification for the user and appears in their Settings > Security log without naming the administrator. AdminModerationTest.
+B-39,Plan names differ between admin and site,P2,Already fixed locally,#52,Admin plan select now uses the real plans from the database.
+B-40,"Colleges: single name field, no Moodle URL",P2,New scope requiring approval,OOS-06,Moodle is on HOLD.
+B-41,Empty growth chart; Scheduler 'Unknown',P3,Already fixed locally,"#42, #68","Growth chart shows counts, a visible baseline and an empty-state text. Scheduler heartbeat added; status stays 'unknown' until the owner approves enabling the Scheduler."
+B-42,Admin tables need sideways scrolling,P3,Already fixed locally,#42,Admin people table columns collapse one breakpoint earlier so the table fits without sideways scrolling at 1280 px (visual check recommended).
+B-43,Guests cannot see providers,P1,New scope requiring approval,M1,Public provider list/profiles for guests is not in the committed scope; needs approval.
+B-44,Contact form sends nothing,P1,Already fixed locally,"#45, #65","Contact form posts to /contact: stored (contact_messages), shown in Admin > Feedback > Contact messages, e-mailed to TALIMI_CONTACT_TO when the CRM e-mail is configured. ContactMessageTest + browser spec. Real e-mail delivery stays unverified (C-02)."
+B-45,Three e-mail domains,P1,Client dependency,#65,Q-12.
+B-46,Pricing buttons all go to /pricing,P2,New scope requiring approval,LP-09,Landing redesign.
+B-47,Help Center and Blog empty but in the menu,P2,Already fixed locally,#45,Blog link is shown only when at least one article is published; the Help Center link and the placeholder social icons were removed from the footer.
+B-48,Footer social icons not links; titles English,P2,New scope requiring approval,LP-11,Landing/SEO work.
+G-01,Onboarding with learning settings,-,New scope requiring approval,#2,Onboarding fields are still being defined by the client.
+G-02,Student states Trial/Paid/Verified/Outstanding,-,New scope requiring approval,"#64, #70",Payments and student levels are excluded.
+G-03,Tools by student state,-,New scope requiring approval,OOS-03,Advanced permissions on HOLD.
+G-04,Provider is also a student (mode switch),-,New scope requiring approval,OOS-02,HOLD.
+G-05,Guests browse providers,-,New scope requiring approval,M1,See B-43.
+G-06,Permission matrix by role/state/staff/user with audit log,-,New scope requiring approval,OOS-03,HOLD.
+G-07,Outstanding-student path,-,New scope requiring approval,#70,Excluded.
+G-08,"Connections page (WhatsApp, Moodle, university e-mail, Drive, Calendar)",-,New scope requiring approval,OOS-06,Moodle and university e-mail on HOLD; Drive/Calendar/WhatsApp exist.
+G-09,Proactive AI assistant,-,Already fixed locally,M4,"Built locally: workload, study plan, time management, consent-gated break/wellbeing tips, real-provider recommendations with preferences, frequency controls and feedback loop; provider gender field stored (filter off). Live pending."
+G-10,Two-way rating and private feedback,-,Already fixed locally,M1-06..M1-08,"Provider->student rating (visible only to authorized providers and admins), private feedback with the author kept for administrators. Live pending (needs a completed session)."
+G-11,Paid offers inside chat,-,Already fixed locally,M3-05..M3-07,"Booking and payment offers exist; message packages added (quantity, price, status, balance); activation blocked while payments are off."
+G-12,Commission as % or fixed amount,-,Already fixed locally,M2,Built locally with admin UI and audit history.
+G-13,Quality control: review and suspend after complaints,-,Already fixed locally,"M1-08, M1-09",Manual review only (confirmed by the client); no automatic suspension.
+G-14,Self-service account deletion,-,New scope requiring approval,OOS-13,Conflicts with the approved deactivation-only policy; legal scope on HOLD.
+G-15,"System settings: trial, quotas, prices, tags, fields",-,New scope requiring approval,"M2, #15",Commission setting exists; a general settings page is new scope.
+T-01,Hebrew mixes singular and plural,-,Already fixed locally,#52,Hebrew singular imperatives converted to plural in all UI strings (about 45 verbs) and 'שלך/לך/אותך' to the plural forms; no string is left in the singular style for the verbs listed in the QA report. A native read-through is still advisable but nothing technical is pending.
+T-02,Brand has five spellings,-,Client dependency,#52,Q-07.
+T-03,Inconsistent terms (glossary),-,Already fixed locally,#52,"Glossary applied mechanically: AR provider=مقدّم الخدمة (94), course=مساق (32), HE provider=נותן/ת שירות (11), earnings=הכנסות (4). Technical 'provider' (payments/AI/integrations) left as is."
+T-04,Gender-specific wording,-,Already fixed locally,#52,"Role/greeting wording made gender-neutral ('ברוכים השבים', 'מצטרפים בתור'); the fabricated testimonials were removed (C-08)."
+T-05,No plural rules,-,Already fixed locally,#52,Plural framework + main counts converted (see B-33).
+T-06,"Untranslated data lists, server errors, system messages",-,Already fixed locally,#52,"Country list, year of study, language names, time zones, plan limits and the seeded institution/major names are localized (EN/AR/HE). Names an admin adds later show as typed until translated."
+T-07,"Formats: $, US dates, ISO dates, Monday-first",-,Client dependency,#52,"Intl formatting, Sunday-first week and live time-zone offsets done; the currency symbol follows client decision Q-05 (USD vs ILS)."
+T-08,Languages disagree on plan content,-,Already fixed locally,"#52, #15",Plan quota lines are generated from the plan limits (PlanResource) and translated with number patterns; PlanHighlightsSyncTest. Other plan text still comes from the database.
+T-09,Wrong words in AR/HE,-,Already fixed locally,#52,"Applied from the Translation fixes tab: أرباع->أرباح, قم بتحميل->ارفع, إثبات الالتحاق->إثبات التسجيل, 'Contact sales' wording, HE لכדו->הקליטו, joined-date hyphen, session word, provider/earnings terms. Native review still recommended."
+T-10,UK/US spelling mix,-,Already fixed locally,#52,"US spelling in EN strings (summarize, enrollment, favorite, color)."
+L-01,Consent tick at sign-up with stored version/time/IP,-,New scope requiring approval,OOS-13,Additional legal/privacy module on HOLD.
+L-02,"Separate consents (assistant, wellbeing, connections, cookies...)",-,New scope requiring approval,OOS-13,Assistant and wellbeing consent already exist; the rest is on HOLD.
+L-03,Permission confirmation before each recording,-,New scope requiring approval,OOS-13,HOLD.
+L-04,Recording deleted once the summary is ready,-,Live verification pending,"#7, #68",A prune job exists (lectures:prune-uploads); needs Scheduler approval and a live check; FAQ text is client copy.
+L-05,Self-service account deletion,-,New scope requiring approval,OOS-13,See G-14.
+L-06,Cookie banner with choices,-,New scope requiring approval,OOS-13,HOLD.
+L-07,Detect phone numbers/e-mails/links in provider chat,-,New scope requiring approval,M3,New chat-moderation feature; needs approval.
+L-08,Provider Agreement accepted at sign-up,-,New scope requiring approval,OOS-13,HOLD.
+L-09,Minimum age tick,-,New scope requiring approval,OOS-13,Q-10 plus HOLD.
+L-10,Price/renewal/cancellation shown before payment; refunds,-,New scope requiring approval,#64,Payments excluded.
+L-11,"Audit log for permission changes, impersonation, grade sheets",-,New scope requiring approval,OOS-03,Plan changes are logged now (admin_audit_logs); the rest is on HOLD.
+L-12,Web accessibility statement (IS 5568),-,New scope requiring approval,OOS-13,HOLD.
+L-13,No misleading marketing,-,Already fixed locally,#45,See C-08.
+Q-01,Free plan limit,-,Already fixed locally,"#15, C-05","Answered by the earlier client decision of 2026-11-27 (Free plan: 3 lectures per week, max 120 minutes per lecture). Enforced by plan features and shown everywhere from the same values (C-05)."
+Q-02,Free trial,-,Client dependency,#64,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-03,Paid student limit and price,-,Client dependency,"M2, C-05",Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-04,How providers pay Talimi (5% or 5 ILS),-,Client dependency,M2,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-05,Currency,-,Client dependency,M2,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-06,Forum for Free students,-,Client dependency,"#27, C-06",Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-07,Brand name in Hebrew/Arabic,-,Client dependency,#52,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-08,Hebrew tone,-,Client dependency,#52,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-09,Provider professions at launch,-,Client dependency,M1,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-10,Minimum age,-,Client dependency,L-09,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-11,Institution list,-,Client dependency,B-05,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+Q-12,Official e-mail domain,-,Client dependency,#65,Unanswered; developer implemented configurable foundations only where noted elsewhere.
+LP-01,"Remove false claims (logos, testimonials, numbers)",P0,Already fixed locally,C-08,Done on the home and About pages.
+LP-02,One plans table in all languages and pages,P0,Client dependency,C-05,"Quota lines are synchronized from the plan limits (C-05). Prices, the paid student limit and currency (Q-02..Q-05) are still client decisions."
+LP-03,"FAQ promises (recordings stored, free trial, Premium)",P0,Client dependency,"C-05, L-04",The 'Ready copy' tab only has headings: final multilingual copy is missing.
+LP-04,"Legal footer, accessibility statement, cookie settings",P0,New scope requiring approval,OOS-13,Legal drafts are not published.
+LP-05,Hero and 'Why Talimi' pictures are placeholders,P1,Client dependency,#51,Needs real screenshots or a demo video.
+LP-06,Hero text promises automatic recording,P1,Client dependency,#51,Final copy missing.
+LP-07,'Contact sales' and a form that sends nothing,P1,Already fixed locally,B-44,"'Contact' form works (see B-44). There is no sales team, so no 'Contact sales' button is shown."
+LP-08,Guests cannot see mentors,P1,New scope requiring approval,B-43,See B-43.
+LP-09,Pricing buttons open sign-up with the plan chosen,P2,New scope requiring approval,B-46,Landing redesign.
+LP-10,Hide empty Blog/Help Center; social links,P2,Already fixed locally,"B-47, B-48","Empty Blog/Help hidden, placeholder social icons removed. Real social links need the client's URLs."
+LP-11,Localised page title/description and hreflang,P2,New scope requiring approval,B-48,SEO work.
+LQ-01,Which connections are live at launch,-,Client dependency,Landing page,Client decision; no development started.
+LQ-02,AI-training statement,-,Client dependency,Landing page,Client decision; no development started.
+LQ-03,Real testimonials/partners/numbers,-,Client dependency,Landing page,Client decision; no development started.
+LQ-04,Opening language for a new visitor,-,Client dependency,Landing page,Client decision; no development started.
+LQ-05,Who makes the demo video and screenshots,-,Client dependency,Landing page,Client decision; no development started.
+LQ-06,Outstanding-student path on the landing page,-,Client dependency,Landing page,Client decision; no development started.
+LQ-07,Support channels,-,Client dependency,Landing page,Client decision; no development started.
+LQ-08,About page content,-,Client dependency,Landing page,Client decision; no development started.
+LP-DESIGN,"Landing redesign: new sections (demo, assistant, find a mentor, connections), design system, fonts, motion",-,New scope requiring approval,LP-05..LP-11,"Not started; the owner must approve before any redesign, content production, SEO or analytics work."

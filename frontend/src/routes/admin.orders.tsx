@@ -25,6 +25,7 @@ import { errorMessage } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { fetchOrders } from "@/lib/admin-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { CommissionSettingsCard } from "@/components/admin/CommissionSettingsCard";
 
 export const Route = createFileRoute("/admin/orders")({
   head: () => ({
@@ -120,6 +121,7 @@ function OrdersAdmin() {
 
   return (
     <AppShell title={to.pageTitle} role="admin" activeLabel="Orders">
+      <CommissionSettingsCard />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">

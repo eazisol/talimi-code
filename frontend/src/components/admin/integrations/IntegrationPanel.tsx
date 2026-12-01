@@ -49,6 +49,8 @@ import {
   type RequiredAction,
   type TestOutcome,
 } from "@/lib/integrations-api";
+import { GuideExternal, GuideInternal, GuideStatusBar } from "./GuidePanel";
+import { FunctionalTests } from "./FunctionalTests";
 import { SchemaForm, type SchemaFormState } from "./SchemaForm";
 import { useWithReauth } from "./ReauthProvider";
 
@@ -443,6 +445,8 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
         </dl>
       </Card>
 
+      <GuideStatusBar detail={detail} />
+
       {!encryptionAvailable && editable ? (
         <Alert variant="destructive" data-testid="encryption-missing">
           <AlertTriangle className="h-4 w-4" />
@@ -500,6 +504,8 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
           </AlertDescription>
         </Alert>
       ) : null}
+
+      <GuideInternal detail={detail} />
 
       {editable ? (
         <Card className="border-border/70 p-5 shadow-soft">
@@ -642,7 +648,11 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
         </Card>
       ) : null}
 
-      <Card className="border-border/70 p-5 shadow-soft">
+      <GuideExternal detail={detail} canConfigure={can("integrations.configure")} />
+
+      {can("integrations.test") ? <FunctionalTests detail={detail} /> : null}
+
+      <Card className="border-border/70 p-5 shadow-soft" data-testid="generic-external-setup">
         <h3 className="font-bold">{a.labels.externalSetup}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{meta.external_setup || a.labels.none}</p>
         {meta.restart_note ? (

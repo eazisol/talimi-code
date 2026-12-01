@@ -51,6 +51,21 @@ class User extends Authenticatable
         'email_verified_at',
     ];
 
+    /**
+     * QA B-37: a suspension with an end date ends by itself the first time the account is used afterwards.
+     * Returns true when the account was reinstated. Suspensions without an end date are never lifted here.
+     */
+    public function liftExpiredSuspension(): bool
+    {
+        if ($this->status !== 'suspended' || ! $this->suspended_until || $this->suspended_until->isFuture()) {
+            return false;
+        }
+
+        $this->forceFill(['status' => 'active', 'suspension_reason' => null, 'suspended_until' => null])->save();
+
+        return true;
+    }
+
     protected $hidden = [
         'password', 'remember_token', 'google_refresh_token', 'google_access_token',
     ];
@@ -88,6 +103,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'suspended_until' => 'datetime',
             'password' => 'hashed',
             'study_year' => 'integer',
             'level' => 'integer',

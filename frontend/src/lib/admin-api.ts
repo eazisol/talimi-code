@@ -79,6 +79,7 @@ type PersonPayload = {
   joined: string;
   active: boolean;
   subscription?: string;
+  plan_code?: string;
   field?: string | null;
   university?: string | null;
   location?: string | null;
@@ -94,7 +95,7 @@ type PersonPayload = {
 };
 
 /** A people row plus the mentor-only provider-plan flag the admin can toggle. */
-export type AdminPersonRow = AdminPerson & { providerPlanActive?: boolean };
+export type AdminPersonRow = AdminPerson & { providerPlanActive?: boolean; planCode?: string };
 
 function toPerson(p: PersonPayload): AdminPersonRow {
   return {
@@ -108,6 +109,7 @@ function toPerson(p: PersonPayload): AdminPersonRow {
     active: p.active,
     role: p.role,
     subscription: (p.subscription as AdminPerson["subscription"]) ?? "Free",
+    planCode: p.plan_code ?? "free",
     field: p.field ?? undefined,
     university: p.university ?? undefined,
     location: p.location ?? undefined,
@@ -145,6 +147,9 @@ export async function updatePerson(
     phone: string;
     status: "active" | "suspended";
     provider_plan_active: boolean;
+    plan_code: string;
+    suspension_reason: string | null;
+    suspended_until: string | null;
   }>,
 ) {
   const payload = await apiRequest<PersonPayload>(`/admin/users/${id}`, {
@@ -392,12 +397,13 @@ export type EarningRow = {
   fee: number;
   net: number;
   date: string;
-  status: "Paid" | "Pending";
+  status: "Paid" | "Pending" | "Scheduled";
 };
 
 export type EarningsSummary = {
   available: number;
   pending: number;
+  expected?: number;
   this_month: number;
   lifetime: number;
   fee_rate: number;
@@ -503,4 +509,25 @@ export type DirectoryStudent = {
 export async function fetchStudentDirectory() {
   const payload = await apiRequest<{ data: DirectoryStudent[] }>("/students");
   return toList<DirectoryStudent>(payload as never);
+}
+
+export type AdminContactMessage = {
+  id: number;
+  name: string;
+  email: string;
+  subject: string | null;
+  message: string;
+  status: "new" | "handled";
+  email_status: string | null;
+  created_at: string | null;
+};
+
+export function fetchContactMessages() {
+  return fetchEnvelope<{ data: AdminContactMessage[]; stats: { new: number } }>(
+    "/admin/contact-messages",
+  );
+}
+
+export function updateContactMessage(id: number, status: "new" | "handled") {
+  return apiRequest(`/admin/contact-messages/${id}`, { method: "PUT", body: { status } });
 }

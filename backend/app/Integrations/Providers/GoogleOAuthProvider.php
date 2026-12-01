@@ -107,4 +107,14 @@ class GoogleOAuthProvider extends AbstractProvider
 
         return TestResult::make(HealthStatus::CONNECTED, $checks, $ms);
     }
+
+    public function functionalTests(array $values = []): array
+    {
+        return [[
+            'id' => 'authorization', 'title' => 'Test an authorized Google sign-in', 'kind' => 'interactive', 'writes' => false, 'proves_end_to_end' => true, 'trigger' => 'func:oauth',
+            'targets' => ['active'], 'limit' => ['attempts' => 6, 'minutes' => 10],
+            'description' => 'Opens Google\'s consent screen with the sign-in scopes only. Nothing is linked, no account is created or changed and no token is stored: only the outcome and the granted scopes are recorded.',
+            'inputs' => [],
+        ]];
+    }
 }

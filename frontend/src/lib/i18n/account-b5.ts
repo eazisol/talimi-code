@@ -14,7 +14,7 @@ const en = {
   },
   verification: {
     title: "Student verification",
-    body: "Upload proof of enrolment (PDF or image, up to 10MB) to get student pricing.",
+    body: "Upload proof of enrollment (PDF or image, up to 10MB) to get student pricing.",
     statusLabel: "Status",
     none: "Not submitted",
     pending: "Pending review",

@@ -22,3 +22,8 @@ Broadcast::channel('conversation.{conversationId}', function ($user, $conversati
 Broadcast::channel('user.{userId}', function ($user, $userId): bool {
     return ctype_digit((string) $userId) && (int) $user->id === (int) $userId;
 });
+
+// Isolated Admin > Integrations Reverb delivery test (never shares the notifications channel).
+Broadcast::channel('integration.reverb-test.{userId}', function ($user, $userId): bool {
+    return ctype_digit((string) $userId) && (int) $user->id === (int) $userId;
+});

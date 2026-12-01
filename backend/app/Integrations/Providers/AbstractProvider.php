@@ -27,6 +27,25 @@ abstract class AbstractProvider implements IntegrationProvider
     }
 
     /**
+     * Functional tests this provider supports (see FunctionalTestRunner). Each descriptor: id, title, description,
+     * kind (server|browser|attestation), writes, proves_end_to_end, trigger (<= 16 chars), limit {attempts, minutes},
+     * targets, inputs [{name,label,type: text|email|textarea|select|number,required,max,default,options}].
+     *
+     * @param  array<string, mixed>  $values  effective values (to offer configured models etc.)
+     * @return array<int, array<string, mixed>>
+     */
+    public function functionalTests(array $values = []): array
+    {
+        return [];
+    }
+
+    /** Runs one SERVER functional test with the candidate/active values in the context. */
+    public function runFunctional(string $id, TestContext $context, array $input, \App\Models\User $admin): TestResult
+    {
+        throw new \App\Integrations\Exceptions\IntegrationException('This functional test does not exist.', 'unknown_test', 404);
+    }
+
+    /**
      * Provider-specific validation beyond the field rules (for example an approved host list).
      *
      * @param  array<string, mixed>  $values

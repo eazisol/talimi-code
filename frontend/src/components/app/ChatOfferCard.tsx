@@ -143,6 +143,34 @@ export function ChatOfferCard({
         )}
       </dl>
 
+      {!booking && offer.message_quantity && (
+        <div className="mt-3 space-y-1 rounded-lg border p-2 text-xs" data-testid="offer-package">
+          <p className="font-medium">
+            {fill(o.packageTitle, { n: String(offer.message_quantity) })}
+          </p>
+          {offer.package && (
+            <>
+              <p>
+                {fill(o.packageLeft, {
+                  left: String(offer.package.remaining),
+                  total: String(offer.package.total),
+                })}
+              </p>
+              <p className="text-muted-foreground">
+                {offer.package.status === "pending_payment"
+                  ? o.packagePending
+                  : offer.package.status === "exhausted"
+                    ? o.packageExhausted
+                    : o.packageActive}
+              </p>
+              {offer.package.active && !offer.package.counting_rule_confirmed && (
+                <p className="text-muted-foreground">{o.packageRuleBlocked}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {!booking && (
         <p className="mt-3 rounded-lg bg-secondary/60 p-2 text-xs text-muted-foreground">
           {offer.status === "accepted" ? o.acceptedPaymentNote : o.paymentNotice}

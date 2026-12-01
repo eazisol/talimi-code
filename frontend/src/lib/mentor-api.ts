@@ -225,7 +225,10 @@ export const mentorApi = {
     if (!response.ok) throw new ApiError("Could not load the certificate.", response.status);
     return URL.createObjectURL(await response.blob());
   },
-  approveMentor: (id: number) => apiRequest(`/admin/mentors/${id}/approve`, { method: "POST" }),
+  approveMentor: (
+    id: number,
+    review?: { checklist?: string[]; note?: string; activate_plan?: boolean },
+  ) => apiRequest(`/admin/mentors/${id}/approve`, { method: "POST", body: review ?? {} }),
   rejectMentor: (id: number, reason: string) =>
     apiRequest(`/admin/mentors/${id}/reject`, { method: "POST", body: { reason } }),
 };

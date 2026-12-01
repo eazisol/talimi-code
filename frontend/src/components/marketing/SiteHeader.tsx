@@ -6,16 +6,18 @@ import { LanguageSwitcher } from "@/components/brand/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useI18n } from "@/lib/i18n";
+import { useHasBlogPosts } from "@/lib/use-has-blog";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const { t, dir } = useI18n();
+  const hasBlog = useHasBlogPosts();
 
   const navLinks = [
     { label: t.nav.features, to: "/features" },
     { label: t.nav.howItWorks, to: "/how-it-works" },
     { label: t.nav.pricing, to: "/pricing" },
-    { label: t.nav.blog, to: "/blog" },
+    ...(hasBlog ? [{ label: t.nav.blog, to: "/blog" as const }] : []),
     { label: t.nav.about, to: "/about" },
   ] as const;
 

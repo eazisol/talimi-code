@@ -543,7 +543,9 @@ class SessionB4Test extends TestCase
         $d = $this->actingAs($mentor)->getJson('/api/v1/mentor/earnings/summary')->assertOk()->json('data');
         $this->assertEquals(16.99, $d['available']);
         $this->assertEquals(16.99, $d['lifetime']);
-        $this->assertEquals(51.00, $d['pending']);
+        // B-30: pending = delivered but unpaid (the October session); the future accepted session is reported as expected.
+        $this->assertEquals(34.00, $d['pending']);
+        $this->assertEquals(17.00, $d['expected']);
         $this->assertEquals(33.99, $d['this_month']);
         $this->assertEquals(0.15, $d['fee_rate']);
         $this->assertEquals(33.99, $d['monthly'][5]['value']); // November
@@ -552,7 +554,7 @@ class SessionB4Test extends TestCase
         $rows = $this->actingAs($mentor)->getJson('/api/v1/mentor/earnings')->assertOk()->json('data');
         $this->assertCount(4, $rows);
         $this->assertEqualsWithDelta(
-            $d['available'] + $d['pending'],
+            $d['available'] + $d['pending'] + $d['expected'],
             array_sum(array_column($rows, 'net')),
             0.001,
             'listed rows must add up to the summary'

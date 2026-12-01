@@ -72,7 +72,8 @@ export function getRealtimeConnection() {
     wsPort: envPort("VITE_REVERB_PORT", forceTLS ? 443 : 8081),
     wssPort: envPort("VITE_REVERB_PORT", 443),
     forceTLS,
-    enabledTransports: forceTLS ? ["wss"] : ["ws", "wss"],
+    // WebSocket only: xhr_polling must never count as realtime delivery (Admin Reverb functional test + chat).
+    enabledTransports: ["ws", "wss"],
     authEndpoint: `${API_BASE_URL}/broadcasting/auth`,
     auth: {
       headers: {

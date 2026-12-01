@@ -28,7 +28,12 @@ provider-specific Admin settings page.
    test (`IntegrationExtensibilityTest`) fails if application code reads a `services.*` block that no provider covers.
 9. **Docs**: external setup steps in `meta()['external_setup']`, restart/rebuild needs through
    `Field::activation` and `requiredActions()`, and a row in the integration tracker.
-10. **Not Complete until** management UI, business functionality and live verification are all done.
+10. **Configuration guide (mandatory, 2026-12-01)**: add the provider's entry to `app/Integrations/Guide/ProviderGuides.php` (or a `guide()` method): purpose,
+    `where` per credential, `scopes`, `internal` steps, `external` blocks (console_url, docs_url, navigation, permissions, `values` with `{tokens}` such as
+    `{api_url}`, `{frontend_url}`, `{google_callback}`, `{webhook_whatsapp}`; a `secret_field` value is never included), `verify` steps, and `generate` /
+    `shared_secret` for tokens that must be pasted into the provider console. Add EN/AR/HE chrome only if you need new labels (the page already has them).
+    Statuses come from `IntegrationStatusResolver`: give `test()` a real `end_to_end` check or the integration stays at "end-to-end pending".
+11. **Not Complete until** management UI, business functionality and live verification are all done.
 
 ## Minimal provider
 

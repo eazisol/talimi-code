@@ -362,6 +362,13 @@ const ports = {
   google: await freePort(stubBase + 3),
   googleB5: await freePort(stubBase + 4),
 };
+// Opt-in (E2E_REVERB=1): a REAL Laravel Reverb server for the WebSocket delivery test (dec1-reverb spec). Off by default:
+// the rest of the suite runs with BROADCAST_CONNECTION=log because a missing socket makes sends slow.
+const useReverb = process.env.E2E_REVERB === "1";
+const reverbPort = useReverb ? await freePort(8581) : 0;
+const reverb = useReverb
+  ? { id: "e2e" + crypto.randomBytes(3).toString("hex"), key: crypto.randomBytes(8).toString("hex"), secret: crypto.randomBytes(16).toString("hex") }
+  : null;
 const api = `http://127.0.0.1:${apiPort}`;
 const apiUrl = `${api}/api/v1`;
 const baseUrl = `http://localhost:${fePort}`;
@@ -396,7 +403,14 @@ function backendProcessEnv(phase) {
     PAYMENTS_FAKE: "false",
     // The harness runs no Reverb server. With BROADCAST_CONNECTION=reverb (the local .env) every send
     // waits ~6 s for the unreachable socket, which makes timing-based specs (message rate limit) flaky.
-    BROADCAST_CONNECTION: "log",
+    BROADCAST_CONNECTION: useReverb ? "reverb" : "log",
+    ...(useReverb
+      ? {
+          REVERB_APP_ID: reverb.id, REVERB_APP_KEY: reverb.key, REVERB_APP_SECRET: reverb.secret,
+          REVERB_HOST: "127.0.0.1", REVERB_PORT: String(reverbPort), REVERB_SCHEME: "http",
+          REVERB_SERVER_HOST: "127.0.0.1", REVERB_SERVER_PORT: String(reverbPort),
+        }
+      : {}),
     // `php artisan serve` is single-threaded on Windows: the 20 s message long-poll would block every
     // other request, so tests use a 1 s hold (production default stays 20).
     MESSAGING_POLL_TIMEOUT: process.env.MESSAGING_POLL_TIMEOUT ?? "1",
@@ -421,6 +435,19 @@ async function startApi(phase) {
   return env;
 }
 
+async function startReverb(phase) {
+  const proc = start("reverb", php, ["artisan", "reverb:start", "--host=127.0.0.1", `--port=${reverbPort}`], {
+    cwd: backendDir,
+    env: backendProcessEnv(phase),
+    logName: "reverb",
+  });
+  // the server answers its health route once it listens
+  await waitFor(`http://127.0.0.1:${reverbPort}/up`, "Reverb", "*/*", 30_000, proc).catch(async () => {
+    await new Promise((r) => setTimeout(r, 2500));
+  });
+  await aliveCheck(proc, "Reverb");
+}
+
 async function startVite() {
   const proc = start(
     "vite",
@@ -439,6 +466,9 @@ async function startVite() {
       env: {
         ...process.env,
         VITE_API_BASE_URL: apiUrl,
+        ...(useReverb
+          ? { VITE_REVERB_APP_KEY: reverb.key, VITE_REVERB_HOST: "127.0.0.1", VITE_REVERB_PORT: String(reverbPort), VITE_REVERB_SCHEME: "http" }
+          : {}),
         E2E_VITE_CACHE_DIR: path.join(os.tmpdir(), `talimi-e2e-vite-cache-${cacheSuffix}`),
       },
     },
@@ -505,6 +535,7 @@ const t0 = Date.now();
 let fatal = null;
 try {
   await startApi(plan.find((p) => p.specs.length) ?? plan[0]);
+  if (useReverb) await startReverb(plan.find((p) => p.specs.length) ?? plan[0]);
   await startVite();
   let first = true;
   for (const phase of plan) {

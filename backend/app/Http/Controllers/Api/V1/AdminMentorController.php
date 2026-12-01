@@ -50,6 +50,14 @@ class AdminMentorController extends Controller
     {
         $this->authorizeAdmin($request);
 
+        // QA B-36: the reviewer confirms what they checked, may add a note and may switch the provider plan on in the same step.
+        $review = $request->validate([
+            'checklist' => ['sometimes', 'array', 'max:10'],
+            'checklist.*' => ['string', 'max:80'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'activate_plan' => ['sometimes', 'boolean'],
+        ]);
+
         $profile = MentorProfile::findOrFail($id);
 
         if (! filled($profile->certificate_path)) {
@@ -70,6 +78,20 @@ class AdminMentorController extends Controller
         ]);
 
         $this->notifications->mentorVerificationUpdated($profile, 'approved', $request->user());
+
+        $owner = $profile->user;
+        $planActivated = false;
+        if (($review['activate_plan'] ?? false) && $owner && ! $owner->provider_plan_active) {
+            $owner->forceFill(['provider_plan_active' => true, 'provider_plan_activated_at' => now()])->save();
+            $this->notifications->providerPlanActivated($owner, $request->user());
+            $planActivated = true;
+        }
+
+        \App\Models\AdminAuditLog::create([
+            'admin_id' => $request->user()->id, 'action' => 'provider.approved', 'subject_type' => 'mentor_profile', 'subject_id' => $profile->id,
+            'before' => ['verification_status' => 'pending'],
+            'after' => ['verification_status' => 'approved', 'checklist' => $review['checklist'] ?? [], 'note' => $review['note'] ?? null, 'plan_activated' => $planActivated],
+        ]);
 
         return response()->json(['data' => new MentorResource($profile->load('user'))]);
     }

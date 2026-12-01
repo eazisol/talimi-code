@@ -307,6 +307,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(null);
     setMe(null);
     queryClient.clear();
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("talimi:logout"));
   }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(

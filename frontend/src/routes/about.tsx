@@ -30,11 +30,6 @@ const valueIcons = [Target, Heart, Users, Rocket];
 function About() {
   const { t } = useI18n();
   const values = t.aboutPage.values.map((v, i) => ({ ...v, icon: valueIcons[i] }));
-  const stats = [
-    ["50k+", t.aboutPage.stats.students],
-    ["2M+", t.aboutPage.stats.minutes],
-    ["120+", t.aboutPage.stats.universities],
-  ];
 
   return (
     <MarketingShell>
@@ -57,14 +52,6 @@ function About() {
                 <h3 className="mt-4 font-semibold">{v.title}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">{v.desc}</p>
               </Card>
-            ))}
-          </div>
-          <div className="mt-16 grid gap-6 rounded-3xl bg-gradient-hero p-8 text-center sm:grid-cols-3">
-            {stats.map(([n, l]) => (
-              <div key={l}>
-                <p className="font-display text-4xl font-extrabold text-gradient-brand">{n}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{l}</p>
-              </div>
             ))}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -46,11 +47,24 @@ export function MentorVerificationQueue() {
     void load(tab);
   }, [tab, load]);
 
+  const [approving, setApproving] = useState<MentorDto | null>(null);
+  const [checkCert, setCheckCert] = useState(false);
+  const [checkId, setCheckId] = useState(false);
+  const [activatePlan, setActivatePlan] = useState(false);
+  const [approveNote, setApproveNote] = useState("");
+
   async function approve(mentor: MentorDto) {
     if (!mentor.profile_id) return;
     setBusy(mentor.profile_id);
     try {
-      await mentorApi.approveMentor(mentor.profile_id);
+      await mentorApi.approveMentor(mentor.profile_id, {
+        checklist: [checkCert && "certificate_checked", checkId && "identity_checked"].filter(
+          Boolean,
+        ) as string[],
+        note: approveNote.trim() || undefined,
+        activate_plan: activatePlan,
+      });
+      setApproving(null);
       toast.success(fill(tv.approvedToast, { name: mentor.name }));
       void queryClient.invalidateQueries({ queryKey: ["admin", "people"] });
       await load(tab);
@@ -179,7 +193,13 @@ export function MentorVerificationQueue() {
                   className="gap-1"
                   data-testid="mentor-approve"
                   disabled={busy === m.profile_id}
-                  onClick={() => approve(m)}
+                  onClick={() => {
+                    setCheckCert(false);
+                    setCheckId(false);
+                    setActivatePlan(false);
+                    setApproveNote("");
+                    setApproving(m);
+                  }}
                 >
                   <CheckCircle2 className="h-4 w-4" /> {tv.approve}
                 </Button>
@@ -204,6 +224,62 @@ export function MentorVerificationQueue() {
           ))}
         </div>
       )}
+
+      <Dialog open={!!approving} onOpenChange={(open) => !open && setApproving(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tm.approveTitle}</DialogTitle>
+            <DialogDescription>{tm.approveDescription}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 text-sm">
+            <label className="flex items-center gap-2">
+              <Checkbox
+                data-testid="mentor-check-certificate"
+                checked={checkCert}
+                onCheckedChange={(v) => setCheckCert(v === true)}
+              />
+              {tm.checkCertificate}
+            </label>
+            <label className="flex items-center gap-2">
+              <Checkbox
+                data-testid="mentor-check-identity"
+                checked={checkId}
+                onCheckedChange={(v) => setCheckId(v === true)}
+              />
+              {tm.checkIdentity}
+            </label>
+            <label className="flex items-center gap-2">
+              <Checkbox
+                data-testid="mentor-approve-plan"
+                checked={activatePlan}
+                onCheckedChange={(v) => setActivatePlan(v === true)}
+              />
+              {tm.approveActivatePlan}
+            </label>
+            <label className="grid gap-1.5 font-medium">
+              {tm.approveNote}
+              <Textarea
+                value={approveNote}
+                maxLength={500}
+                onChange={(e) => setApproveNote(e.target.value)}
+              />
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setApproving(null)}>
+              {tm.cancel}
+            </Button>
+            <Button
+              variant="hero"
+              data-testid="mentor-approve-confirm"
+              disabled={busy !== null || !checkCert || !checkId}
+              onClick={() => approving && approve(approving)}
+            >
+              {tm.approveConfirm}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!rejecting} onOpenChange={(open) => !open && setRejecting(null)}>
         <DialogContent>

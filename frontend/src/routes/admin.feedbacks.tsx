@@ -38,6 +38,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { SupportReportsPanel } from "@/components/admin/SupportReportsPanel";
+import { ContactMessagesPanel } from "@/components/admin/ContactMessagesPanel";
+import { PlatformFeedbackPanel } from "@/components/admin/PlatformFeedbackPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchAdminFeedbacks, tintFor, updatePerson, type AdminFeedback } from "@/lib/admin-api";
 import { errorMessage } from "@/lib/api";
@@ -173,7 +175,15 @@ function AdminFeedbacks() {
         <TabsList className="mb-6">
           <TabsTrigger value="sessions">{t.adminFeedbacks.sessionFeedback}</TabsTrigger>
           <TabsTrigger value="reports">{t.adminFeedbacks.problemReports}</TabsTrigger>
+          <TabsTrigger value="private">{t.platformFeedback.tab}</TabsTrigger>
+          <TabsTrigger value="contact">{t.adminFeedbacks.contactTab}</TabsTrigger>
         </TabsList>
+        <TabsContent value="private">
+          <PlatformFeedbackPanel />
+        </TabsContent>
+        <TabsContent value="contact">
+          <ContactMessagesPanel />
+        </TabsContent>
         <TabsContent value="reports">
           <SupportReportsPanel />
         </TabsContent>

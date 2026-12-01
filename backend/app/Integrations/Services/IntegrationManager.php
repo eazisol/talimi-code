@@ -12,6 +12,7 @@ use App\Integrations\Security\EndpointGuard;
 use App\Integrations\Security\Redactor;
 use App\Integrations\Security\SecretCipher;
 use App\Integrations\Security\SecretMasker;
+use App\Integrations\Services\IntegrationStatusResolver;
 use App\Models\IntegrationAuditLog;
 use App\Models\IntegrationConfig;
 use App\Models\IntegrationHealth;
@@ -108,7 +109,79 @@ class IntegrationManager
             'dependencies' => $dependencies,
             'encryption_available' => $this->cipher->isAvailable(),
             'can_test' => (bool) ($provider->meta()['supports_test'] ?? false),
+            'guide' => (new \App\Integrations\Guide\GuideBuilder())->build($provider),
+            'functional' => app(FunctionalTestRunner::class)->descriptors($key),
+            'status_detail' => $this->statusDetail($provider, $effective, $pending?->version),
         ];
+    }
+
+    /** Candidate (pending) values with secrets decrypted, in memory only; used by the functional test runner. */
+    public function candidateValues(string $key, IntegrationVersion $version): array
+    {
+        return $this->decryptVersion($this->registry->get($key), $version);
+    }
+
+    /** The nine-state status with the exact next action (see IntegrationStatusResolver). */
+    public function statusDetail(IntegrationProvider $provider, array $effective, ?int $pendingVersion = null): array
+    {
+        $key = $provider->key();
+        $summary = $this->health->summary($key);
+        $missing = $this->missingRequired($provider, $effective['values']);
+        $hasAny = false;
+        foreach ($provider->fields() as $field) {
+            if ($field->editable && filled($effective['values'][$field->name] ?? null) && ! $this->isPlaceholder((string) $effective['values'][$field->name])) {
+                $hasAny = true;
+                break;
+            }
+        }
+        $scopeDisabled = in_array(($provider->meta()['status'] ?? 'supported'), ['disabled', 'unsupported'], true);
+
+        return (new IntegrationStatusResolver())->resolve($summary, $missing, $hasAny, $pendingVersion, $scopeDisabled);
+    }
+
+    // =========================================================== shared secrets (reveal / generate)
+
+    /** Fields the provider's guide marks as secrets that must be pasted into an external console. */
+    private function sharedSecretFields(IntegrationProvider $provider): array
+    {
+        return (new \App\Integrations\Guide\GuideBuilder())->build($provider)['shared_secret'];
+    }
+
+    /**
+     * Returns a shared secret for copying into the provider console. Only fields the guide declares as shared
+     * secrets can be revealed (never an API token issued by the provider). The caller has already re-authenticated;
+     * the reveal itself is audited (field name only, never the value).
+     */
+    public function revealSecret(string $key, string $field, User $admin): string
+    {
+        $provider = $this->registry->get($key);
+        if (! in_array($field, $this->sharedSecretFields($provider), true)) {
+            throw new IntegrationException('This credential cannot be revealed.', 'not_revealable', 403);
+        }
+        $config = $this->config($key);
+        $version = $config?->pending_version_id ? IntegrationVersion::find($config->pending_version_id) : null;
+        $version ??= $config?->active_version_id ? IntegrationVersion::find($config->active_version_id) : null;
+        $value = $version ? (string) ($this->decryptVersion($provider, $version)[$field] ?? '') : (string) ($this->settings->effective($key)['values'][$field] ?? '');
+        if ($value === '') {
+            throw new IntegrationException('No value is stored yet. Generate or enter one first.', 'no_value', 404);
+        }
+        $this->audit->log($key, 'reveal_secret', $admin, [$field]);
+
+        return $value;
+    }
+
+    /** Creates a new random shared secret as a PENDING version (never active until tested and activated). Returns it once. */
+    public function generateSecret(string $key, string $field, User $admin): array
+    {
+        $provider = $this->registry->get($key);
+        if (! in_array($field, (new \App\Integrations\Guide\GuideBuilder())->build($provider)['generate'], true)) {
+            throw new IntegrationException('A token cannot be generated for this field.', 'not_generatable', 403);
+        }
+        $value = bin2hex(random_bytes(24));
+        $version = $this->savePending($key, [$field => $value], [], false, null, $admin);
+        $this->audit->log($key, 'generate_secret', $admin, [$field], $version->version);
+
+        return ['value' => $value, 'version' => $version->version];
     }
 
     /** @return array<string, mixed> */
@@ -175,7 +248,10 @@ class IntegrationManager
             $config = $this->lockedConfig($key, $expectedLock);
             $effective = $this->settings->effective($key);
 
-            $values = $effective['values'];
+            // Edits accumulate on the saved-but-not-active version (e.g. a generated webhook token is kept when the
+            // credentials are saved afterwards); with no pending version the base is the effective configuration.
+            $pendingBase = $config->pending_version_id ? IntegrationVersion::where('id', $config->pending_version_id)->where('status', 'pending')->first() : null;
+            $values = $pendingBase ? $this->decryptVersion($provider, $pendingBase) : $effective['values'];
             $changed = [];
             $newSecrets = [];
             foreach ($declared as $name => $field) {

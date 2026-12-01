@@ -30,6 +30,15 @@ const mp = mentorPagesSections.en;
 const card = (page: Page, text: string) =>
   page.locator('div[class*="shadow-soft"]').filter({ hasText: text });
 
+
+/** Cancelling a session now asks through the app's own confirmation dialog (QA B-21), not window.confirm. */
+async function confirmDialog(page: import("@playwright/test").Page) {
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button").last().click();
+  await expect(dialog).toHaveCount(0);
+}
+
 async function sessionOf(request: APIRequestContext, token: string, id: number) {
   const res = await request.get(`${API_URL}/sessions/${id}`, { headers: authHeaders(token) });
   return { status: res.status(), body: res.status() === 200 ? (await res.json()).data : null };
@@ -183,10 +192,10 @@ test.describe("session lifecycle from the UI", () => {
       .getByRole("button", { name: mp.mentorSessions.markComplete })
       .click();
     await expect(card(mp$, "B5 complete")).toContainText(mp.mentorSessions.statusCompleted);
-    mp$.once("dialog", (d) => d.accept());
     await card(mp$, "B5 mcancel")
       .getByRole("button", { name: mentorB5Sections.en.mentorB5.sessions.cancel })
       .click();
+    await confirmDialog(mp$);
     await expect(card(mp$, "B5 mcancel")).toContainText(mp.mentorSessions.statusCancelled);
     await shot(mp$, "b5-mentor-sessions");
 
@@ -194,12 +203,12 @@ test.describe("session lifecycle from the UI", () => {
     expect((await sessionOf(request, mentor.token, ids.decline)).body.status).toBe("declined");
     expect((await sessionOf(request, mentor.token, ids.mcancel)).body.status).toBe("cancelled");
 
-    // student cancels a pending booking from the UI (native confirm)
+    // student cancels a pending booking from the UI (app confirmation dialog)
     const sp = await openAs(browser, student);
     await gotoApp(sp, "/sessions");
     await expect(card(sp, "B5 complete")).toContainText(en.sessions.status.completed);
-    sp.once("dialog", (d) => d.accept());
     await card(sp, "B5 scancel").getByRole("button", { name: en.sessions.cancel }).click();
+    await confirmDialog(sp);
     await expect(card(sp, "B5 scancel")).toContainText(en.sessions.status.cancelled);
     expect((await sessionOf(request, student.token, ids.scancel)).body.status).toBe("cancelled");
     // dismissing the confirm keeps the booking untouched is covered by the API state above
@@ -281,8 +290,8 @@ for (const lang of ["ar", "he"] as const) {
       await expect(
         card(mp$, "B5 rtl topic").getByRole("button", { name: b5.sessions.cancel }),
       ).toBeVisible();
-      mp$.once("dialog", (d) => d.accept());
       await card(mp$, "B5 rtl topic").getByRole("button", { name: b5.sessions.cancel }).click();
+      await confirmDialog(mp$);
       await expect(card(mp$, "B5 rtl topic")).toContainText(mpl.mentorSessions.statusCancelled);
       const o2 = await mp$.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

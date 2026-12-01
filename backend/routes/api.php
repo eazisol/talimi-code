@@ -13,6 +13,9 @@ use App\Http\Controllers\Api\V1\AdminStudentVerificationController;
 use App\Http\Controllers\Api\V1\AdminSupportReportController;
 use App\Http\Controllers\Api\V1\AskAiController;
 use App\Http\Controllers\Api\V1\AssistantController;
+use App\Http\Controllers\Api\V1\AdminCommissionController;
+use App\Http\Controllers\Api\V1\AssistantInsightsController;
+use App\Http\Controllers\Api\V1\AssistantRecommendationPreferenceController;
 use App\Http\Controllers\Api\V1\AssistantPreferenceController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BlogController;
@@ -49,6 +52,8 @@ use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SessionReviewController;
+use App\Http\Controllers\Api\V1\PlatformFeedbackController;
+use App\Http\Controllers\Api\V1\StudentRatingController;
 use App\Http\Controllers\Api\V1\StudentAssignmentController;
 use App\Http\Controllers\Api\V1\StudentDirectoryController;
 use App\Http\Controllers\Api\V1\StudentExamController;
@@ -73,6 +78,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // Public routes
+Route::post('/contact', [\App\Http\Controllers\Api\V1\ContactMessageController::class, 'store'])->middleware('throttle:contact-form');
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:auth-register');
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:auth-forgot');
@@ -156,6 +162,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Profile
     Route::put('/profile', [ProfileController::class, 'update']);
     Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
+    Route::get('/profile/security-log', [\App\Http\Controllers\Api\V1\SecurityLogController::class, 'index']);
     Route::get('/profile/export', [ProfileController::class, 'export'])->middleware('throttle:data-export');
     // Never reachable while an admin is impersonating — see BlockDuringImpersonation.
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware(['not-impersonating', 'throttle:password-change']);
@@ -278,6 +285,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     // Saved assistant chats (reading and deleting are cheap; only chat is throttled)
+    Route::get('/assistant/insights', [AssistantInsightsController::class, 'show'])->middleware('student');
+    Route::get('/assistant/recommendation-preferences', [AssistantRecommendationPreferenceController::class, 'show'])->middleware('student');
+    Route::put('/assistant/recommendation-preferences', [AssistantRecommendationPreferenceController::class, 'update'])->middleware('student');
+    Route::delete('/assistant/recommendation-preferences', [AssistantRecommendationPreferenceController::class, 'destroy'])->middleware('student');
+    Route::post('/assistant/suggestions/feedback', [AssistantInsightsController::class, 'feedback'])->middleware('student');
     Route::get('/assistant/conversations', [AssistantController::class, 'conversations']);
     Route::get('/assistant/conversations/{id}', [AssistantController::class, 'conversation']);
     Route::delete('/assistant/conversations/{id}', [AssistantController::class, 'destroy']);
@@ -342,7 +354,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/{key}/errors', [AdminIntegrationController::class, 'errors']);
         Route::get('/{key}/tests', [AdminIntegrationController::class, 'tests']);
         Route::put('/{key}/pending', [AdminIntegrationController::class, 'savePending']);
+        Route::post('/{key}/secrets/{field}/reveal', [AdminIntegrationController::class, 'revealSecret']);
+        Route::post('/{key}/secrets/{field}/generate', [AdminIntegrationController::class, 'generateSecret']);
+        Route::post('/reverb/browser/start', [\App\Http\Controllers\Api\V1\IntegrationBrowserTestController::class, 'reverbStart']);
+        Route::post('/reverb/browser/report', [\App\Http\Controllers\Api\V1\IntegrationBrowserTestController::class, 'reverbReport']);
+        Route::post('/google_oauth/browser/start', [\App\Http\Controllers\Api\V1\IntegrationBrowserTestController::class, 'googleStart']);
+        Route::get('/google_oauth/browser/result', [\App\Http\Controllers\Api\V1\IntegrationBrowserTestController::class, 'googleResult']);
         Route::post('/{key}/test', [AdminIntegrationController::class, 'test']);
+        Route::post('/{key}/functional/{test}', [AdminIntegrationController::class, 'functional']);
         Route::post('/{key}/activate', [AdminIntegrationController::class, 'activate']);
         Route::post('/{key}/enable', [AdminIntegrationController::class, 'enable']);
         Route::post('/{key}/disable', [AdminIntegrationController::class, 'disable']);
@@ -409,12 +428,21 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/admin/summaries/{id}', [AdminController::class, 'summary']);
         Route::delete('/admin/summaries/{id}', [AdminController::class, 'destroySummary']);
         Route::get('/admin/feedbacks', [AdminController::class, 'feedbacks']);
+        Route::get('/admin/contact-messages', [\App\Http\Controllers\Api\V1\ContactMessageController::class, 'index']);
+        Route::put('/admin/contact-messages/{id}', [\App\Http\Controllers\Api\V1\ContactMessageController::class, 'update']);
         Route::get('/admin/support-reports', [AdminSupportReportController::class, 'index']);
         Route::put('/admin/support-reports/{id}', [AdminSupportReportController::class, 'update']);
         Route::get('/admin/support-reports/{id}/screenshot', [AdminSupportReportController::class, 'screenshot']);
         Route::get('/admin/reviews', [AdminController::class, 'reviews']);
         Route::put('/admin/reviews/{id}', [AdminController::class, 'updateReview']);
         Route::delete('/admin/reviews/{id}', [AdminController::class, 'destroyReview']);
+        Route::get('/admin/commission', [AdminCommissionController::class, 'show']);
+        Route::put('/admin/commission', [AdminCommissionController::class, 'update']);
+        Route::get('/admin/platform-feedback', [PlatformFeedbackController::class, 'index']);
+        Route::put('/admin/platform-feedback/{id}', [PlatformFeedbackController::class, 'update']);
+        Route::get('/admin/complaints/summary', [PlatformFeedbackController::class, 'complaintSummary']);
+        Route::get('/admin/student-ratings', [PlatformFeedbackController::class, 'studentRatings']);
+        Route::put('/admin/student-ratings/{id}', [PlatformFeedbackController::class, 'updateStudentRating']);
     });
 
     // Admin — education reference data
@@ -469,6 +497,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/reviews', [SessionReviewController::class, 'index']);
     Route::post('/sessions/{id}/review', [SessionReviewController::class, 'store']);
     Route::put('/reviews/{id}', [SessionReviewController::class, 'update']);
+    Route::get('/sessions/{id}/student-rating', [StudentRatingController::class, 'show']);
+    Route::get('/mentor/students/{studentId}/ratings', [StudentRatingController::class, 'forStudent'])->middleware('mentor');
+    Route::post('/sessions/{id}/student-rating', [StudentRatingController::class, 'store']);
+    Route::post('/feedback', [PlatformFeedbackController::class, 'store'])->middleware('throttle:support-reports');
 
     // Messaging
     Route::get('/conversations', [MessageController::class, 'index']);

@@ -195,7 +195,7 @@ test.describe("b11 planner (phone 390px)", () => {
 
 for (const [lang, snoozeHour, snoozeDay, dismiss, markDone, overdue] of [
   ["ar", "بعد ساعة", "غداً في نفس الوقت", "إخفاء", "تحديد كمكتمل", "متأخر"],
-  ["he", "בעוד שעה", "מחר באותה שעה", "סגור", "סמן כהושלם", "באיחור"],
+  ["he", "בעוד שעה", "מחר באותה שעה", "סגור", "סמנו כהושלם", "באיחור"],
 ] as const) {
   test.describe(`b11 planner RTL ${lang} (phone 390px)`, () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

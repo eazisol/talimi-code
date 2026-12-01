@@ -53,6 +53,8 @@ class ImpersonationController extends Controller
             'started_at' => now(),
         ]);
 
+        app(\App\Services\NotificationService::class)->supportAccessStarted($target, $data['reason'] ?? null);
+
         Log::warning('Admin started impersonating a user', [
             'admin_id' => $admin->id,
             'user_id' => $target->id,

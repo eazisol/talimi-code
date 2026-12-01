@@ -126,7 +126,7 @@ const OUT_OF_SCOPE_SECTIONS = new Set([
 
 /** Words that are brand names or technical terms and legitimately stay Latin. */
 const BRAND =
-  /\b(Talimi|Google|Drive|WhatsApp|PDF|MP3|MP4|MPEG|MPGA|M4A|WAV|WEBM|MOV|PNG|JPG|AI|ID|Zoom)\b/g;
+  /\b(Talimi|Google|Drive|WhatsApp|PDF|MP3|MP4|MPEG|MPGA|M4A|WAV|WEBM|MOV|PNG|JPG|AI|ID|Zoom|WebSocket|Webhook)\b/g;
 
 /**
  * Exact `section.path` values that may equal the English text in ar/he (proper names, symbols,

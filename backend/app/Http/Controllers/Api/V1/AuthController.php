@@ -62,6 +62,8 @@ class AuthController extends Controller
             ], 401);
         }
 
+        $user->liftExpiredSuspension();
+
         if ($user->status === 'suspended') {
             return response()->json([
                 'message' => 'Account suspended',

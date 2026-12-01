@@ -41,7 +41,8 @@ class AdminIntegrationController extends Controller
         $items = [];
         foreach ($this->registry->all() as $key => $provider) {
             $summary = $this->health->summary($key);
-            $items[] = [...$this->manager->publicMeta($provider), 'health' => $summary, 'enabled' => $summary['enabled']];
+            $effective = app(\App\Integrations\Services\IntegrationSettingsService::class)->effective($key);
+            $items[] = [...$this->manager->publicMeta($provider), 'health' => $summary, 'enabled' => $summary['enabled'], 'status_detail' => $this->manager->statusDetail($provider, $effective)];
         }
 
         return $this->respond([
@@ -168,6 +169,41 @@ class AdminIntegrationController extends Controller
         return $this->respond(['message' => 'Confirmed', 'valid_for_seconds' => (int) config('integrations.reauth_ttl', 600)]);
     }
 
+    /** Copy a shared secret (only fields the guide declares) for pasting into the provider console: re-auth + audit. */
+    public function revealSecret(Request $request, string $key, string $field): JsonResponse
+    {
+        $this->authorizeAction($request, 'integrations.configure', true);
+        $this->registry->get($key);
+        $limiter = 'integrations:reveal:'.$request->user()->id;
+        if (RateLimiter::tooManyAttempts($limiter, 10)) {
+            return $this->respond(['message' => 'Too many requests. Try again in a minute.'], 429);
+        }
+        RateLimiter::hit($limiter, 60);
+
+        try {
+            $value = $this->manager->revealSecret($key, $field, $request->user());
+        } catch (IntegrationException $e) {
+            return $this->fail($e);
+        }
+
+        return $this->respond(['value' => $value]);
+    }
+
+    /** Generate a secure random shared secret as a pending version; it is shown once for copying. */
+    public function generateSecret(Request $request, string $key, string $field): JsonResponse
+    {
+        $this->authorizeAction($request, 'integrations.configure', true);
+        $this->registry->get($key);
+
+        try {
+            $result = $this->manager->generateSecret($key, $field, $request->user());
+        } catch (IntegrationException $e) {
+            return $this->fail($e);
+        }
+
+        return $this->respond(['value' => $result['value'], 'version' => $result['version'], 'data' => $this->manager->describe($key)], 201);
+    }
+
     public function savePending(Request $request, string $key): JsonResponse
     {
         $this->authorizeAction($request, 'integrations.configure', true);
@@ -211,6 +247,22 @@ class AdminIntegrationController extends Controller
         }
 
         return $this->respond(['data' => $result, 'health' => $this->health->summary($key)]);
+    }
+
+    /** Admin functional testing center: runs one REAL test (e-mail, model prompt, object round trip ...) on the active or pending configuration. */
+    public function functional(Request $request, string $key, string $test): JsonResponse
+    {
+        $this->authorizeAction($request, 'integrations.test');
+        $this->registry->get($key);
+        $data = $request->validate(['target' => ['required', 'in:active,pending'], 'input' => ['nullable', 'array', 'max:10']]);
+
+        try {
+            $result = app(\App\Integrations\Services\FunctionalTestRunner::class)->run($key, $test, $data['target'], (array) ($data['input'] ?? []), $request->user());
+        } catch (IntegrationException $e) {
+            return $this->fail($e);
+        }
+
+        return $this->respond(['data' => $result, 'health' => $this->health->summary($key), 'status_detail' => $this->manager->describe($key)['status_detail']]);
     }
 
     public function activate(Request $request, string $key): JsonResponse
@@ -303,6 +355,9 @@ class AdminIntegrationController extends Controller
     /** @param array<string, mixed> $payload */
     private function respond(array $payload, int $status = 200): JsonResponse
     {
+        $lang = \App\Integrations\Guide\MessageCatalog::normalize(request()->header('X-Talimi-Lang'));
+        $payload = \App\Integrations\Guide\MessageCatalog::tree($payload, $lang);
+
         return response()->json($payload, $status)->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
     }
 }

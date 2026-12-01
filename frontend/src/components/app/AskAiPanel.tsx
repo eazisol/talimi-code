@@ -501,6 +501,8 @@ export function AskAiPanel({
       setSendError(normalizeError(err, t));
       // Remove the optimistic placeholder.
       setMessages((prev) => prev.slice(0, -2));
+      // QA C-01: the question must not disappear when the assistant fails: put it back so the student can retry.
+      setInput((current) => current || question);
     } finally {
       setSending(false);
     }

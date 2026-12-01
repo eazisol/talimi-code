@@ -8,6 +8,11 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Heartbeat (QA B-41): proves the Scheduler is running so Admin can show a real status instead of "unknown".
+// Registering it does not start the Scheduler; that stays an owner decision on the server.
+Schedule::call(fn () => \Illuminate\Support\Facades\Cache::put('scheduler.heartbeat', now()->timestamp, 3600))
+    ->name('scheduler-heartbeat')->everyMinute();
+
 // Keep connected calendars in step both ways: pushes bookings and new local
 // events, and pulls back edits and deletions made in Google. Each run only
 // sends what actually changed, so a short interval stays cheap.

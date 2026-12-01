@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { isFirstVisit } from "@/lib/first-visit";
 import { fill, useAppT, errorMessage } from "@/lib/i18n-app";
 import { mentorApi } from "@/lib/mentor-api";
 import {
@@ -263,7 +264,9 @@ function MentorDashboard() {
           </Badge>
         )}
         <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
-          {fill(t.mentor.welcome, { name: auth.user?.name ?? "" })}
+          {fill(isFirstVisit(auth.user?.created_at) ? t.mentor.welcomeFirst : t.mentor.welcome, {
+            name: auth.user?.name ?? "",
+          })}
         </h2>
         {ready(sessionsQ) && ready(conversationsQ) && (
           <p className="mt-2 max-w-xl text-primary-foreground/85">
@@ -518,7 +521,7 @@ function MentorDashboard() {
             <h3 className="font-bold">{t.mentor.incomingRequests}</h3>
             <div className="mt-4 space-y-4">
               {pendingRequests.length === 0 && (
-                <p className="text-sm text-muted-foreground">{t.mentorSessions.empty}</p>
+                <p className="text-sm text-muted-foreground">{t.mentor.noRequests}</p>
               )}
               {pendingRequests.map((rq, i) => (
                 <div key={rq.id} className="flex items-start gap-3">

@@ -229,6 +229,7 @@ class MessageController extends Controller
     {
         $message = $conversation->messages()->create(['sender_id' => $senderId, 'body' => $body]);
         $conversation->update(['last_message_at' => now()]);
+        app(\App\Services\ChatPackageService::class)->recordMessage($message); // no-op until the counting rule is confirmed and a package is active
         $this->notifications->messageReceived($message);
 
         return $message;

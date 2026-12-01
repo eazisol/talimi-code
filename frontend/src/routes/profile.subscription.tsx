@@ -44,7 +44,7 @@ function SubscriptionPage() {
     );
 
   const planName = auth.me?.plan?.name ? tx(auth.me.plan.name) : sb.freePlan;
-  const subscriptionStatus = auth.me?.subscription?.status ?? "inactive";
+  const subscriptionStatus = auth.me?.subscription?.status ?? "active"; // no paid subscription = the free plan, which is active
   const usage = auth.me?.usage;
 
   const statusLabel =

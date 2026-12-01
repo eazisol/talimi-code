@@ -26,6 +26,8 @@ class ChatOfferResource extends JsonResource
             'session_type' => $o->session_type,
             'duration_minutes' => $o->duration_minutes,
             'amount_cents' => $o->price_cents,
+            'message_quantity' => $o->message_quantity,
+            'package' => $o->message_quantity ? app(\App\Services\ChatPackageService::class)->describe($o->package) : null,
             'currency' => $o->currency,
             'currency_confirmed' => $o->currency !== null,
             'slots' => $o->kind === ChatOffer::KIND_BOOKING ? $o->slots : null,

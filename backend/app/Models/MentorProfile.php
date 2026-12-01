@@ -16,7 +16,7 @@ class MentorProfile extends Model
     protected $fillable = [
         'user_id', 'slug', 'profession', 'field', 'major_id', 'university', 'college_id',
         'degree', 'bio', 'experience', 'languages', 'tags',
-        'chat_price_cents', 'zoom_price_cents', 'timezone',
+        'chat_price_cents', 'zoom_price_cents', 'timezone', 'gender',
         'verification_status', 'certificate_path', 'certificate_mime',
         'rejection_reason', 'verified_at', 'verified_by', 'is_listed',
         'rating_avg', 'rating_count',

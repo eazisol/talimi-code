@@ -138,4 +138,14 @@ class ReverbProvider extends AbstractProvider
 
         return TestResult::make(HealthStatus::CONNECTED, $checks, $ms);
     }
+
+    public function functionalTests(array $values = []): array
+    {
+        return [[
+            'id' => 'websocket', 'title' => 'Authenticated WebSocket event delivery', 'kind' => 'browser', 'writes' => false, 'proves_end_to_end' => true, 'trigger' => 'func:ws',
+            'targets' => ['active'], 'limit' => ['attempts' => 10, 'minutes' => 10],
+            'description' => 'Your browser subscribes to a private channel through the WebSocket, the server publishes one isolated test event and your browser must receive it. A polling fallback does not count.',
+            'inputs' => [],
+        ]];
+    }
 }

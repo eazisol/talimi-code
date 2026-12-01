@@ -19,6 +19,17 @@ const CERT = {
   buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
 };
 
+
+/** Country is a searchable list (QA B-08): open it and choose the entry whose label matches in any of the three languages. */
+async function pickCountry(page: Page, which: "Israel" | "Jordan") {
+  const names = which === "Israel" ? /Israel|إسرائيل|ישראל/ : /Jordan|الأردن|ירדן/;
+  await page.locator("#country").click();
+  const option = page.getByRole("option").filter({ hasText: names }).first();
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
 async function runWizard(page: Page, lang: LangCode, email: string) {
   const w = authSections[lang].signupPage;
   await setGuestLang(page, lang);
@@ -43,7 +54,7 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
   await expect(
     page.getByText(w.stepCounter.replace("{step}", "3").replace("{total}", "5")),
   ).toBeVisible();
-  await page.locator("#country").fill("Israel");
+  await pickCountry(page, "Israel");
   await page.locator("#year").fill("MSc");
   // the phone number is a plain optional field: no fake verification / OTP
   await expect(page.locator("#phone")).toBeVisible();
@@ -52,6 +63,8 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
 
   // 4 expertise, pricing and the degree certificate (the only document the application takes)
   await page.locator("#expertise").fill("Physics, Mechanics");
+  await page.locator("#profession").fill("Tutor");
+  await page.getByTestId("language-en").click();
   await page.locator("#chat-price").fill("7");
   await page.locator("#zoom-price").fill("25");
   await expect(page.locator("#transcript")).toHaveCount(0);
@@ -138,7 +151,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await next.click();
     await next.click(); // country empty
     await expect(page.locator("#country")).toBeVisible();
-    await page.locator("#country").fill("Jordan");
+    await pickCountry(page, "Jordan");
     await next.click();
     await next.click(); // expertise empty
     await expect(page.locator("#expertise")).toBeVisible();
@@ -171,9 +184,11 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.getByRole("button", { name: w.continueToRole }).click();
     await page.getByRole("button", { name: w.roleProvider }).click();
     await next.click();
-    await page.locator("#country").fill("Jordan");
+    await pickCountry(page, "Jordan");
     await next.click();
     await page.locator("#expertise").fill("Math");
+    await page.locator("#profession").fill("Tutor");
+    await page.getByTestId("language-en").click();
     await page.locator("#certificate").setInputFiles(CERT);
     await next.click();
     await next.click();

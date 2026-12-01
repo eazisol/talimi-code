@@ -31,10 +31,14 @@ class WeeklyGoal extends Model
         return CarbonImmutable::now()->setTimezone((string) config('app.calendar_timezone', 'Asia/Jerusalem'));
     }
 
-    /** Monday of the week containing the given moment. */
+    /** First day of the week containing the given moment; one setting (services.lectures.week_starts_on, Sunday by default) drives quotas, goals and the dashboard strip. */
     public static function weekStart(?CarbonImmutable $at = null): CarbonImmutable
     {
-        return ($at ?? self::localNow())->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
+        $names = ['sunday' => 0, 'monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4, 'friday' => 5, 'saturday' => 6];
+        $first = $names[strtolower((string) config('services.lectures.week_starts_on', 'sunday'))] ?? 0;
+        $day = ($at ?? self::localNow())->startOfDay();
+
+        return $day->subDays(($day->dayOfWeek - $first + 7) % 7);
     }
 
     /**

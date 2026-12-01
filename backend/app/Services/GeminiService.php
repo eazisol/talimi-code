@@ -76,6 +76,16 @@ class GeminiService implements AiSummaryProvider
         return rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com'), '/');
     }
 
+    /**
+     * Seconds an INTERACTIVE call (Ask AI, rewrite, graph, quiz, glossary) may wait for the provider. It must stay below the web
+     * server's own request limit (IIS/FastCGI answers an HTML 500 after roughly 70-100 s): a slow provider then ends as the usual
+     * JSON "AI is unavailable" answer instead of a server error. Background work (lectures) keeps the long generate timeout.
+     */
+    private function interactiveTimeout(): int
+    {
+        return max(10, min($this->generateTimeout(), (int) config('services.gemini.interactive_timeout', 50)));
+    }
+
     private function generateTimeout(): int
     {
         return max(1, (int) config('services.gemini.generate_timeout', 300));
@@ -539,7 +549,7 @@ Rules:
                     ],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'quiz generation',
             lecture: $lecture,
         );
@@ -605,7 +615,7 @@ Rules:
                     ],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'glossary generation',
             lecture: $lecture,
         );
@@ -649,7 +659,7 @@ Rules:
                     'parts' => [['text' => $prompt]],
                 ]],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'ask ai',
             lecture: $lecture,
         );
@@ -702,7 +712,7 @@ Rules:
                 ],
                 'contents' => $contents,
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'ask ai with context',
             lecture: $lecture,
         );
@@ -754,7 +764,7 @@ Rules:
                     ],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'rewrite passage',
             lecture: $lecture,
         );
@@ -801,7 +811,7 @@ Rules:
                     ['parts' => [['text' => $prompt]]],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'suggest graph',
             lecture: $lecture,
         );

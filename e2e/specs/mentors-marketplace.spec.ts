@@ -53,6 +53,9 @@ async function approveViaAdminUi(page: import("@playwright/test").Page, email: s
   const row = page.locator(`[data-testid="mentor-row"][data-email="${email}"]`);
   await expect(row).toBeVisible();
   await row.getByTestId("mentor-approve").click();
+  await page.getByTestId("mentor-check-certificate").click();
+  await page.getByTestId("mentor-check-identity").click();
+  await page.getByTestId("mentor-approve-confirm").click();
   await expect(row).toHaveCount(0);
 }
 

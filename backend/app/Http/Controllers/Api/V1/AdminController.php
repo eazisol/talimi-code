@@ -11,6 +11,8 @@ use App\Models\MentorSession;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\SessionReview;
+use App\Models\AdminAuditLog;
+use Illuminate\Support\Facades\DB;
 use App\Models\Subscription;
 use App\Models\Summary;
 use App\Models\UsageCounter;
@@ -68,8 +70,8 @@ class AdminController extends Controller
                     'summary_provider' => (string) config('services.summary_model', 'gemini'),
                     'recordings_bytes' => (int) Lecture::sum('audio_size'),
                     'database_ok' => true, // this request just read it
-                    // Honest: nothing in the application records scheduler runs, so it is reported as unknown.
-                    'scheduler' => 'unknown',
+                    // Never seen = unknown (the Scheduler may simply not be enabled yet); seen recently = running; seen long ago = stalled.
+                    'scheduler' => $this->schedulerState(),
                     // Registry-driven provider health (admins with integrations.view only; statuses, no secrets).
                     'integrations' => app(\App\Integrations\Services\IntegrationAccess::class)->can($request->user(), 'integrations.view')
                         ? app(\App\Integrations\Services\IntegrationHealthService::class)->overview()
@@ -178,9 +180,17 @@ class AdminController extends Controller
             'country' => ['sometimes', 'nullable', 'string', 'max:120'],
             'role' => ['sometimes', 'in:student,mentor,admin'],
             'status' => ['sometimes', 'in:active,suspended'],
+            'suspension_reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'suspended_until' => ['sometimes', 'nullable', 'date', 'after:now'],
             'provider_plan_active' => ['sometimes', 'boolean'],
+            'plan_code' => ['sometimes', 'string', 'exists:plans,code'],
         ]);
 
+        $planCode = $data['plan_code'] ?? null;
+        unset($data['plan_code']);
+        $reason = $data['suspension_reason'] ?? null;
+        $until = $data['suspended_until'] ?? null;
+        unset($data['suspension_reason'], $data['suspended_until']);
         $planActive = $data['provider_plan_active'] ?? null;
         unset($data['provider_plan_active']);
 
@@ -204,12 +214,31 @@ class AdminController extends Controller
             'You cannot demote or suspend the last active administrator.',
         );
 
+        $before = ['status' => $user->status, 'suspension_reason' => $user->suspension_reason, 'suspended_until' => $user->suspended_until?->toIso8601String()];
         $user->update($data);
+
+        // QA B-37: suspending records why and (optionally) until when; reinstating clears both. Always a manual admin decision.
+        if ($statusChanges) {
+            $user->forceFill($user->status === 'suspended'
+                ? ['suspension_reason' => $reason, 'suspended_until' => $until]
+                : ['suspension_reason' => null, 'suspended_until' => null])->save();
+            AdminAuditLog::create([
+                'admin_id' => $request->user()->id, 'action' => $user->status === 'suspended' ? 'user.suspended' : 'user.reinstated',
+                'subject_type' => 'user', 'subject_id' => $user->id, 'before' => $before,
+                'after' => ['status' => $user->status, 'suspension_reason' => $user->suspension_reason, 'suspended_until' => $user->suspended_until?->toIso8601String()],
+            ]);
+        }
 
         // A suspension must take effect immediately: revoke every issued token
         // (including any impersonation token) so no session outlives it.
         if ($statusChanges && $user->status === 'suspended') {
             $user->tokens()->delete();
+        }
+
+        // QA C-07: an admin can change a user's plan. Persisted as a real subscription, validated against the plans table and
+        // written to the admin audit log (before / after). No payment is created or processed.
+        if ($planCode !== null) {
+            $this->changePlan($user, $planCode, $request->user());
         }
 
         // The provider plan is an admin-only entitlement, never mass-assigned.
@@ -225,6 +254,38 @@ class AdminController extends Controller
         }
 
         return response()->json(['data' => $this->personPayload($user->fresh())]);
+    }
+
+    private function schedulerState(): string
+    {
+        $beat = \Illuminate\Support\Facades\Cache::get('scheduler.heartbeat');
+        if (! $beat) {
+            return 'unknown';
+        }
+
+        return (now()->timestamp - (int) $beat) <= 300 ? 'running' : 'stalled';
+    }
+
+    private function changePlan(User $user, string $planCode, User $admin): void
+    {
+        $current = $user->currentPlan();
+        if ($current?->code === $planCode) {
+            return;
+        }
+        $target = Plan::where('code', $planCode)->firstOrFail();
+
+        DB::transaction(function () use ($user, $target, $current, $admin) {
+            Subscription::where('user_id', $user->id)->where('status', 'active')->update(['status' => 'canceled', 'ends_at' => now()]);
+            if ($target->code !== 'free') {
+                Subscription::create([
+                    'user_id' => $user->id, 'plan_id' => $target->id, 'status' => 'active', 'started_at' => now(), 'external_ref' => 'admin:'.$admin->id,
+                ]);
+            }
+            AdminAuditLog::create([
+                'admin_id' => $admin->id, 'action' => 'user.plan_changed', 'subject_type' => 'user', 'subject_id' => $user->id,
+                'before' => ['plan' => $current?->code], 'after' => ['plan' => $target->code],
+            ]);
+        });
     }
 
     public function destroyUser(Request $request, int $id): JsonResponse
@@ -554,6 +615,7 @@ class AdminController extends Controller
             'joined' => optional($u->created_at)->toDateString(),
             'active' => $u->status === 'active',
             'subscription' => $plan?->name ?? 'Free',
+            'plan_code' => $plan?->code ?? 'free',
             'uploads_used' => $uploadsUsed,
             'uploads_limit' => $limit,
             // Null means unlimited — the UI shows "∞" rather than a number.
@@ -569,6 +631,8 @@ class AdminController extends Controller
                 : null,
             'mentor_profile_id' => $u->mentorProfile?->id,
             'provider_plan_active' => (bool) $u->provider_plan_active,
+            'suspension_reason' => $u->suspension_reason,
+            'suspended_until' => $u->suspended_until?->toIso8601String(),
         ];
     }
 

@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Mail, MessageSquare, Calendar } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { apiRequest } from "@/lib/api";
+import { useState } from "react";
 
 export const Route = createFileRoute("/contact")({
   head: () => ({
@@ -26,7 +28,30 @@ export const Route = createFileRoute("/contact")({
 });
 
 function Contact() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [form, setForm] = useState({ name: "", email: "", subject: "", message: "", website: "" });
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (e: { target: { value: string } }) =>
+      setForm((f) => ({ ...f, [key]: e.target.value })),
+  });
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setState("sending");
+    try {
+      await apiRequest("/contact", {
+        method: "POST",
+        auth: false,
+        body: { ...form, locale: lang },
+      });
+      setState("sent");
+      setForm({ name: "", email: "", subject: "", message: "", website: "" });
+    } catch {
+      setState("failed");
+    }
+  }
 
   return (
     <MarketingShell>
@@ -63,27 +88,71 @@ function Contact() {
           </div>
 
           <Card className="border-border/70 p-6 shadow-soft sm:p-8">
-            <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+            <form className="space-y-4" onSubmit={submit}>
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="hidden"
+                {...field("website")}
+              />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="name">{t.contactPage.nameLabel}</Label>
-                  <Input id="name" placeholder={t.contactPage.namePlaceholder} />
+                  <Input
+                    id="name"
+                    required
+                    maxLength={120}
+                    placeholder={t.contactPage.namePlaceholder}
+                    {...field("name")}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">{t.contactPage.emailLabel}</Label>
-                  <Input id="email" type="email" placeholder="you@email.com" />
+                  <Input
+                    id="email"
+                    type="email"
+                    required
+                    placeholder="you@email.com"
+                    {...field("email")}
+                  />
                 </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="subject">{t.contactPage.subjectLabel}</Label>
-                <Input id="subject" placeholder={t.contactPage.subjectPlaceholder} />
+                <Input
+                  id="subject"
+                  maxLength={190}
+                  placeholder={t.contactPage.subjectPlaceholder}
+                  {...field("subject")}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="message">{t.contactPage.messageLabel}</Label>
-                <Textarea id="message" rows={5} placeholder={t.contactPage.messagePlaceholder} />
+                <Textarea
+                  id="message"
+                  rows={5}
+                  required
+                  minLength={5}
+                  maxLength={4000}
+                  placeholder={t.contactPage.messagePlaceholder}
+                  {...field("message")}
+                />
               </div>
-              <Button variant="hero" size="lg" className="w-full">
-                {t.contactPage.send}
+              {state === "sent" && (
+                <p role="status" className="text-sm text-success">
+                  {t.contactPage.sent}
+                </p>
+              )}
+              {state === "failed" && (
+                <p role="alert" className="text-sm text-destructive">
+                  {t.contactPage.failed}
+                </p>
+              )}
+              <Button variant="hero" size="lg" className="w-full" disabled={state === "sending"}>
+                {state === "sending" ? t.contactPage.sending : t.contactPage.send}
               </Button>
             </form>
           </Card>

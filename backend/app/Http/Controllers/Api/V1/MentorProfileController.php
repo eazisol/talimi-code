@@ -50,6 +50,7 @@ class MentorProfileController extends Controller
             'zoom_price' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
             'timezone' => ['sometimes', 'string', 'max:64', 'timezone:all'],
             'is_listed' => ['sometimes', 'boolean'],
+            'gender' => ['sometimes', 'nullable', 'in:female,male'], // voluntary; never public, used only if the sensitive-filter policy is approved
         ]);
 
         if (array_key_exists('chat_price', $data)) {
@@ -59,6 +60,15 @@ class MentorProfileController extends Controller
         if (array_key_exists('zoom_price', $data)) {
             $data['zoom_price_cents'] = (int) round($data['zoom_price'] * 100);
             unset($data['zoom_price']);
+        }
+
+        // QA C-03: a profile with both prices at 0 would be bookable for free by accident, so it cannot be listed.
+        $chat = (int) ($data['chat_price_cents'] ?? $profile->chat_price_cents ?? 0);
+        $zoom = (int) ($data['zoom_price_cents'] ?? $profile->zoom_price_cents ?? 0);
+        if (($data['is_listed'] ?? false) && $chat <= 0 && $zoom <= 0) {
+            throw ValidationException::withMessages([
+                'is_listed' => 'Set a price above 0 for at least one service before showing your profile.',
+            ]);
         }
 
         // Only a verified mentor may appear in the public list.

@@ -40,7 +40,7 @@ function clockOf(iso?: string) {
 function MessageText({ body, linkClass }: { body: string; linkClass?: string }) {
   const parts = body.split(/(https?:\/\/[^\s<>"']+)/gi);
   return (
-    <p className="whitespace-pre-wrap">
+    <p dir="auto" className="whitespace-pre-wrap">
       {parts.map((part, index) => {
         if (index % 2 === 0) return part;
         // Trailing punctuation belongs to the sentence, not to the link.

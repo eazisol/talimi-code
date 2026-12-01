@@ -112,8 +112,11 @@ function AdminDashboard() {
   const growthMax = Math.max(1, ...rawGrowth.map((g) => g.value));
   const growth = rawGrowth.map((g) => ({
     month: g.month,
-    value: Math.round((g.value / growthMax) * 100),
+    count: g.value,
+    // a month with users always shows a visible bar; an empty month shows a thin baseline
+    value: g.value > 0 ? Math.max(6, Math.round((g.value / growthMax) * 100)) : 2,
   }));
+  const growthEmpty = rawGrowth.every((g) => g.value === 0);
   const reports = stats?.reports ?? [];
   const goToMentors = () => navigate({ to: "/admin/mentors" });
   const system = stats?.system;
@@ -129,8 +132,11 @@ function AdminDashboard() {
     { name: t.adminB5.healthApi, ok: !statsQuery.isError },
     { name: t.integrationsAdmin.health.database, ok: system ? (system.database_ok ?? null) : null },
     { name: t.adminB5.healthQueue, ok: system?.queue_healthy ?? null },
-    // Nothing records scheduler runs, so it is shown as unknown rather than guessed.
-    { name: t.integrationsAdmin.health.scheduler, ok: null },
+    // The Scheduler writes a heartbeat; until it has ever run the status is honestly unknown.
+    {
+      name: t.integrationsAdmin.health.scheduler,
+      ok: system?.scheduler === "running" ? true : system?.scheduler === "stalled" ? false : null,
+    },
     // Registered integrations: health comes from the integration registry and each row opens its tab.
     ...(registry
       ? registry.items
@@ -222,12 +228,19 @@ function AdminDashboard() {
               <h3 className="text-lg font-bold">{t.admin.userGrowth}</h3>
               <Badge variant="secondary">{t.admin.lastSixMonths}</Badge>
             </div>
+            {growthEmpty && (
+              <p className="mb-2 text-sm text-muted-foreground">{t.admin.noGrowth}</p>
+            )}
             <div className="flex h-52 items-end gap-3">
               {growth.map((g) => (
-                <div key={g.month} className="flex flex-1 flex-col items-center gap-2">
+                <div
+                  key={g.month}
+                  className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+                >
+                  <span className="text-xs font-semibold">{g.count}</span>
                   <div
-                    className="w-full rounded-t-lg bg-gradient-brand transition-all"
-                    style={{ height: `${g.value}%` }}
+                    className={`w-full rounded-t-lg transition-all ${g.count > 0 ? "bg-gradient-brand" : "bg-border"}`}
+                    style={{ height: `${g.value * 0.8}%` }}
                   />
                   <span className="text-xs text-muted-foreground">{monthLabel(g.month, lang)}</span>
                 </div>

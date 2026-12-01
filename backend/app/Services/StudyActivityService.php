@@ -130,7 +130,7 @@ class StudyActivityService
     }
 
     /**
-     * Monday..Sunday of the current week.
+     * The seven days of the current week (first day set by services.lectures.week_starts_on).
      *
      * @return array<int, array{label: string, date: string, done: bool}>
      */
@@ -159,7 +159,7 @@ class StudyActivityService
         return $days;
     }
 
-    /** Seconds studied since Monday. */
+    /** Seconds studied since the start of the week. */
     public function weekSeconds(User $user): int
     {
         $start = WeeklyGoal::weekStart();

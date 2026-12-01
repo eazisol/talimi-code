@@ -63,4 +63,26 @@ class PaymentsProvider extends AbstractProvider
     {
         return TestResult::make(HealthStatus::UNSUPPORTED, [TestResult::check('configuration', 'skipped', 'Payments are disabled and out of scope.')], null, null, 'Payments are out of scope.');
     }
+
+    public function functionalTests(array $values = []): array
+    {
+        return [[
+            'id' => 'sandbox_readiness', 'title' => 'Sandbox framework readiness (no transaction)', 'kind' => 'server', 'writes' => false, 'trigger' => 'func:pay',
+            'description' => 'Shows what a future gateway needs before any sandbox payment can run. It never contacts a payment provider and never creates a charge, refund or payout.',
+            'limit' => ['attempts' => 20, 'minutes' => 10], 'inputs' => [],
+        ]];
+    }
+
+    public function runFunctional(string $id, TestContext $context, array $input, \App\Models\User $admin): TestResult
+    {
+        if ($id !== 'sandbox_readiness') {
+            return parent::runFunctional($id, $context, $input, $admin);
+        }
+
+        return TestResult::make(HealthStatus::UNSUPPORTED, [
+            TestResult::check('configuration', 'skipped', 'No payment gateway is approved or registered.'),
+            TestResult::check('sandbox', 'skipped', 'Sandbox and production credentials will live in separate configuration versions once a gateway is approved.'),
+            TestResult::check('webhook', 'skipped', 'A signed sandbox webhook test will be added with the approved gateway.'),
+        ], null, null, 'Payments are out of scope.');
+    }
 }

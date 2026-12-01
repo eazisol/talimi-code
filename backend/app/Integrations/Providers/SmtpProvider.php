@@ -153,7 +153,8 @@ class SmtpProvider extends AbstractProvider
                 $from = (string) $context->value('from_address', '');
                 $email = (new Email())->from($from)->to($context->recipient)->subject('Talimi integration test')->text('This is an authorized test message from Talimi Integration Management.');
                 $transport->send($email);
-                $checks[] = TestResult::check('end_to_end', 'ok', 'A test email was sent to the requesting admin.');
+                $checks[] = TestResult::check('provider_accepted', 'ok', 'The SMTP server accepted the message for delivery.');
+                $checks[] = TestResult::check('end_to_end', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm it under Functional tests.');
             } else {
                 $checks[] = TestResult::check('end_to_end', 'skipped', 'No test email was requested.');
             }
@@ -167,5 +168,89 @@ class SmtpProvider extends AbstractProvider
         }
 
         return TestResult::make(HealthStatus::CONNECTED, $checks, $this->ms($start));
+    }
+
+    public function functionalTests(array $values = []): array
+    {
+        return [
+            [
+                'id' => 'send_email', 'title' => 'Send a test e-mail', 'kind' => 'server', 'writes' => true, 'trigger' => 'func:email',
+                'description' => 'Sends one real e-mail through this SMTP configuration to the address you choose. SMTP acceptance is not inbox delivery: confirm receipt below.',
+                'limit' => ['attempts' => 5, 'minutes' => 10],
+                'inputs' => [
+                    ['name' => 'recipient', 'label' => 'Recipient', 'type' => 'email', 'required' => true, 'max' => 190, 'default' => '{admin_email}'],
+                    ['name' => 'subject', 'label' => 'Subject (optional)', 'type' => 'text', 'max' => 120],
+                    ['name' => 'message', 'label' => 'Message (optional)', 'type' => 'textarea', 'max' => 1000],
+                ],
+            ],
+            [
+                'id' => 'confirm_inbox', 'title' => 'Confirm inbox delivery', 'kind' => 'attestation', 'writes' => false, 'proves_end_to_end' => true, 'trigger' => 'func:inbox',
+                'targets' => ['active'], 'limit' => ['attempts' => 10, 'minutes' => 60],
+                'description' => 'After the recipient has seen the e-mail in the inbox, confirm it here. This is a person\'s confirmation, recorded in the audit history; the mail server cannot prove it.',
+                'inputs' => [['name' => 'address', 'label' => 'Address that received it', 'type' => 'email', 'required' => true, 'max' => 190, 'default' => '{admin_email}']],
+            ],
+        ];
+    }
+
+    public function runFunctional(string $id, TestContext $context, array $input, \App\Models\User $admin): TestResult
+    {
+        if ($id === 'confirm_inbox') {
+            return $this->confirmInbox($admin, (string) $input['address'], $context->configVersion);
+        }
+        if ($id !== 'send_email') {
+            return parent::runFunctional($id, $context, $input, $admin);
+        }
+        $mailer = (string) $context->value('mailer', 'log');
+        if ($mailer !== 'smtp') {
+            return TestResult::make(HealthStatus::UNSUPPORTED, [TestResult::check('configuration', 'warning', 'The mailer is "'.$mailer.'": there is no SMTP connection to test.')], null, null, 'Only the smtp mailer can be tested.');
+        }
+        $host = (string) $context->value('host', '');
+        $port = (int) $context->value('port', 587);
+        $errors = $this->extraValidation(['mailer' => 'smtp', 'host' => $host]);
+        if ($host === '' || $errors) {
+            return TestResult::make(HealthStatus::NOT_CONFIGURED, [TestResult::check('configuration', 'failed', $host === '' ? 'The host is missing.' : $errors['host'][0])], null, ErrorCategory::INVALID_CONFIGURATION, $host === '' ? 'The host is missing.' : 'The SMTP host is not approved.');
+        }
+        $context->guard->assertAllowed('https://'.$host.':'.$port, [strtolower($host)], self::PORTS, allowPrivate: true);
+
+        $checks = [TestResult::check('configuration', 'ok', 'Host and port are present.')];
+        $start = microtime(true);
+        try {
+            $transport = new EsmtpTransport($host, $port, ((string) $context->value('scheme', 'smtp')) === 'smtps');
+            if (filled($context->value('username'))) {
+                $transport->setUsername((string) $context->value('username'));
+                $transport->setPassword((string) $context->value('password', ''));
+            }
+            $transport->getStream()->setTimeout((float) $context->value('timeout', 15));
+            $transport->start();
+            $checks[] = TestResult::check('network', 'ok', 'Connected to the SMTP server.');
+            $checks[] = TestResult::check('authentication', filled($context->value('username')) ? 'ok' : 'skipped', filled($context->value('username')) ? 'Authentication succeeded.' : 'No username: anonymous relay.');
+            $email = (new Email())->from((string) $context->value('from_address', ''))->to((string) $input['recipient'])
+                ->subject(($input['subject'] ?? null) ?: 'Talimi e-mail test')
+                ->text((($input['message'] ?? null) ?: 'This is an authorized test message from Talimi Integration Management.')."\n\n(Sent by an administrator from Admin > Integrations.)");
+            $transport->send($email);
+            $transport->stop();
+        } catch (\Throwable $e) {
+            $message = Redactor::clean($e->getMessage(), $context->secretValues, 200);
+            $auth = stripos($message, 'auth') !== false || stripos($message, '535') !== false || stripos($message, 'credentials') !== false;
+            $checks[] = TestResult::check($auth ? 'authentication' : 'network', 'failed', $message);
+
+            return TestResult::make($auth ? HealthStatus::INVALID_CREDENTIALS : HealthStatus::NETWORK_ERROR, $checks, $this->ms($start), $auth ? ErrorCategory::AUTHENTICATION_FAILED : ErrorCategory::NETWORK_ERROR, $auth ? 'The SMTP server rejected the credentials.' : 'The SMTP server could not be reached.');
+        }
+        $checks[] = TestResult::check('provider_accepted', 'ok', 'The SMTP server accepted the message for delivery.');
+        $checks[] = TestResult::check('inbox_delivery', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm below.');
+
+        return TestResult::make(HealthStatus::CONNECTED, $checks, $this->ms($start));
+    }
+
+    /** A person confirms they received the last test message; recorded as end-to-end evidence (audited by the runner). */
+    private function confirmInbox(\App\Models\User $admin, string $address, ?int $version): TestResult
+    {
+        $sent = \App\Models\IntegrationTestResult::where('integration_key', $this->key())->where('trigger', 'func:email')
+            ->where('requested_by', $admin->id)->where('status', HealthStatus::CONNECTED)->where('created_at', '>=', now()->subDay())->where('config_version', $version)->exists();
+        if (! $sent) {
+            return TestResult::make(HealthStatus::NOT_TESTED, [TestResult::check('inbox_delivery', 'failed', 'Send a test e-mail first (within the last 24 hours).')], null, ErrorCategory::INVALID_CONFIGURATION, 'No recent test e-mail was sent by you.');
+        }
+
+        return TestResult::make(HealthStatus::CONNECTED, [TestResult::check('inbox_delivery', 'ok', 'Inbox delivery was confirmed by '.$admin->email.' (a person, not the mail server).')]);
     }
 }

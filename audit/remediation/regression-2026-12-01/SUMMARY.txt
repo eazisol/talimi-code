@@ -1,0 +1,31 @@
+Final A-to-Z regression — 2026-12-01 (local only; not committed / pushed / deployed)
+
+Gates
+- Backend PHPUnit full: 1372 passed / 0 failed (9139 assertions) — backend-full.log
+- TypeScript: clean (TSC_EXIT=0)
+- ESLint: 0 errors (19 react-refresh warnings) — ESLINT_EXIT=0
+- Frontend production build: OK with dummy VITE_REVERB_* (NOT deploy artifact) — frontend-build.log
+- MySQL 8.4 disposable: 82-baseline + 10 new migrations PASS (preserve / rollback --step=10 / re-apply) — mysql-upgrade.log
+- Security regression: 111/111 after vercel.json deploymentEnabled.staging=false — security-regression.log
+
+Playwright
+- Full run (migrated disposable SQLite; initial source lacked Plan/College seed → many pricing/guest/checkout fails):
+  739 passed / 28 failed / 1 skipped in ~183 min — playwright-full.log
+- Genuine fixes (no assertion weakening):
+  1. HE planner markDone string (סמנו כהושלם) — b11-planner-reminders.spec.ts
+  2. AR/HE shell.highlights/replies/cards → ICU plurals matching EN — frontend/src/lib/i18n-app.ts
+  3. WebSocket/Webhook allowed as Latin technical terms — e2e/specs/i18n-parity.spec.ts
+  4. B-19 ask-first uses first name — e2e/specs/b5-mentor-social.spec.ts
+  5. lang-matrix folders honour per-user 60/min 429 — e2e/specs/lang-matrix.spec.ts
+  6. student-day study flashcards tab retries on 429 empty state — e2e/specs/b5-flow-student-day.spec.ts
+  7. E2E source DB re-seeded PlanSeeder + CollegeSeeder (plans=3, colleges=10)
+  8. vercel.json staging:false (C0 security gate; was true)
+- Affected re-runs only (seeded $TEMP/talimi-e2e-source-final.sqlite):
+  - base: b11, guest, mentor-social, checkout, dec1-functional, i18n-parity, lang-matrix
+    → 122 passed / 2 failed (ar+he desktop folders; rate-limit under long matrix) — playwright-affected-rerun.log
+  - after folders/student-day 429 retries: folders×9 + student-day ar mobile → 10/10 — playwright-folders-studentday-rerun.log
+- Net: every previously failing assertion is green on re-run; 1 documented skip unchanged (incremental Google sync not built).
+- Integrations local: Integration* PHPUnit green; E2E_REVERB=1 dec1-reverb 1/1 earlier in session. Live ops: 0/12.
+
+Decision: GO for owner-approved staging commit/push/deploy package. NO-GO for live acceptance, production, Scheduler, WhatsApp activation, payments, CPA.
+HOLD: 33 QA “New scope requiring approval” + OOS tracker.

@@ -67,6 +67,8 @@ return [
         'base_url' => rtrim((string) env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'), '/'),
         // Seconds an interactive (summary/quiz/glossary/Ask AI) generateContent call may take.
         'generate_timeout' => (int) env('GEMINI_GENERATE_TIMEOUT', 300),
+        // Interactive calls (Ask AI, rewrite, graph, quiz, glossary) must end before the web server's own request limit.
+        'interactive_timeout' => (int) env('GEMINI_INTERACTIVE_TIMEOUT', 50),
         // Google retires model ids: `gemini-2.0-flash` now 404s with a pointer to its
         // replacement. Both of these are overridable so a retirement can be handled by
         // changing .env, without waiting on a deploy.
@@ -180,6 +182,8 @@ return [
         'api_key' => env('TALIMI_EMAIL_API_KEY', ''),
         'from' => env('TALIMI_EMAIL_FROM', 'Talimi'),
         'from_name' => env('TALIMI_EMAIL_FROM_NAME', 'Talimi'),
+        // Where public contact-form messages are e-mailed. Empty = they are only stored for the admin inbox.
+        'contact_to' => env('TALIMI_CONTACT_TO', ''),
         'timeout' => (int) env('TALIMI_EMAIL_TIMEOUT', 15),
 
         // Emails send in-process by default so they work with no queue worker.

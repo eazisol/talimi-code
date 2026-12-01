@@ -121,10 +121,11 @@ for (const lang of LANGS.filter((l) => l.code !== "en")) {
       }
       await setAccountLocale(request, student.token, lang.code);
       if (route === "/community") {
-        // Forum posts are user-written content (other specs leave English posts in the shared test DB). Scan the page's own
+        // Provider names, professions and fields left by other specs (e.g. "Wizard Mentor", "Physics, Mechanics") are user-written
+        // data too, so leftover provider profiles are unlisted in this disposable DB. Forum posts: see below. Scan the page's own
         // text against ONE known "E2E" sample post instead, so the cards, badges and buttons are still checked.
         phpEval(
-          `App\\Models\\ForumReport::query()->delete(); App\\Models\\ForumReaction::query()->delete(); App\\Models\\ForumReply::query()->delete(); App\\Models\\ForumThread::query()->delete(); echo json_encode(true);`,
+          `App\\Models\\ForumReport::query()->delete(); App\\Models\\ForumReaction::query()->delete(); App\\Models\\ForumReply::query()->delete(); App\\Models\\ForumThread::query()->delete(); App\\Models\\MentorProfile::query()->update(['is_listed' => false]); echo json_encode(true);`,
         );
         const made = await request.post(`${API_URL}/forum/threads`, {
           headers: authHeaders(student.token),

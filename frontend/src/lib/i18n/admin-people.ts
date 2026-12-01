@@ -6,6 +6,11 @@
  */
 const en = {
   adminPeople: {
+    suspensionReason: "Reason for suspension",
+    suspensionReasonPlaceholder: "Shown to administrators only",
+    suspendedUntil: "Suspended until (optional)",
+    suspendedUntilHint:
+      "Leave empty to keep the account suspended until an administrator lifts it.",
     usersTitle: "Users",
     adminsTitle: "Admins",
     mentorsTitle: "Mentors",
@@ -264,12 +269,16 @@ export type Sections = typeof en;
 
 const ar: Sections = {
   adminPeople: {
+    suspensionReason: "سبب الإيقاف",
+    suspensionReasonPlaceholder: "يظهر للمشرفين فقط",
+    suspendedUntil: "موقوف حتى (اختياري)",
+    suspendedUntilHint: "اتركه فارغًا ليبقى الحساب موقوفًا حتى يرفع المشرف الإيقاف.",
     usersTitle: "المستخدمون",
     adminsTitle: "المشرفون",
-    mentorsTitle: "مزوّدو الخدمة",
+    mentorsTitle: "مقدّمو الخدمة",
     addUser: "إضافة مستخدم",
     addAdmin: "إضافة مشرف",
-    addMentor: "إضافة مزوّد خدمة",
+    addMentor: "إضافة مقدّم خدمة",
     searchPlaceholder: "ابحث بالاسم أو البريد الإلكتروني أو الهاتف…",
     statusPlaceholder: "الحالة",
     allStatuses: "كل الحالات",
@@ -353,13 +362,13 @@ const ar: Sections = {
     resetSuccess: "يمكن لـ {name} التسجيل والتلخيص مجددًا هذا الشهر.",
     resetError: "تعذّر إعادة تعيين استخدام هذا المستخدم.",
     loadError: "تعذّر تحميل هذه القائمة.",
-    providerPlan: "خطة المزوّد",
+    providerPlan: "خطة المقدّم",
     providerPlanOn: "الخطة مفعّلة",
     providerPlanOff: "الخطة غير مفعّلة",
     providerPlanHint:
-      "لا يظهر المزوّدون المعتمدون للطلاب ولا يستقبلون الحجوزات إلا بعد تفعيل خطتهم.",
-    providerPlanSaved: "تم تحديث خطة المزوّد.",
-    providerPlanError: "تعذّر تحديث خطة المزوّد.",
+      "لا يظهر المقدّمون المعتمدون للطلاب ولا يستقبلون الحجوزات إلا بعد تفعيل خطتهم.",
+    providerPlanSaved: "تم تحديث خطة المقدّم.",
+    providerPlanError: "تعذّر تحديث خطة المقدّم.",
   },
   adminVerification: {
     loading: "جارٍ تحميل قائمة التحقق...",
@@ -520,6 +529,10 @@ const ar: Sections = {
 
 const he: Sections = {
   adminPeople: {
+    suspensionReason: "סיבת ההשעיה",
+    suspensionReasonPlaceholder: "מוצג למנהלים בלבד",
+    suspendedUntil: "מושעה עד (אופציונלי)",
+    suspendedUntilHint: "השאירו ריק כדי שהחשבון יישאר מושעה עד שמנהל יבטל את ההשעיה.",
     usersTitle: "משתמשים",
     adminsTitle: "מנהלים",
     mentorsTitle: "נותני שירות",

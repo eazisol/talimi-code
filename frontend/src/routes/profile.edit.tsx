@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { apiRequest, ApiError } from "@/lib/api";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
 import { tx, useAppT } from "@/lib/i18n-app";
+import { eduName } from "@/lib/education-names";
 import {
   Select,
   SelectContent,
@@ -190,7 +191,7 @@ function ProfileEditPage() {
                 <SelectContent>
                   {colleges.map((college) => (
                     <SelectItem key={college.id} value={String(college.id)}>
-                      {college.name}
+                      {eduName(college.name, lang)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -205,7 +206,7 @@ function ProfileEditPage() {
                 <SelectContent>
                   {majors.map((major) => (
                     <SelectItem key={major.id} value={String(major.id)}>
-                      {major.name}
+                      {eduName(major.name, lang)}
                     </SelectItem>
                   ))}
                 </SelectContent>

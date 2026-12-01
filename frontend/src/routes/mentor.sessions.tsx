@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
 import { AppShell } from "@/components/app/AppShell";
+import { ConfirmDialog } from "@/components/app/StateViews";
 import { GoogleCalendarCard } from "@/components/app/GoogleCalendarCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,7 +19,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Video, MessageSquare, Clock, CalendarDays, CheckCircle2, X, Loader2 } from "lucide-react";
+import {
+  Video,
+  MessageSquare,
+  Clock,
+  CalendarDays,
+  CheckCircle2,
+  X,
+  Loader2,
+  Star,
+} from "lucide-react";
 import { ApiError, errorMessage } from "@/lib/api";
 import {
   AVATAR_TINTS,
@@ -25,6 +36,7 @@ import {
   sessionNotStarted,
   initialsOf,
   sessionsApi,
+  studentRatingsApi,
   type SessionDto,
 } from "@/lib/sessions-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
@@ -51,7 +63,7 @@ export const Route = createFileRoute("/mentor/sessions")({
 
 const statusColor: Record<string, string> = {
   upcoming: "bg-chart-1 text-primary-foreground",
-  pending: "bg-chart-4 text-primary-foreground",
+  pending: "bg-amber-500 text-white",
   completed: "bg-success text-primary-foreground",
   cancelled: "bg-secondary text-foreground",
   declined: "bg-secondary text-foreground",
@@ -102,8 +114,17 @@ function SessionsPage() {
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
 
-  async function act(session: SessionDto, action: "accept" | "decline" | "complete" | "cancel") {
-    if (action === "cancel" && !window.confirm(t.mentorB5.sessions.confirmCancel)) return;
+  const [toCancel, setToCancel] = useState<SessionDto | null>(null);
+
+  async function act(
+    session: SessionDto,
+    action: "accept" | "decline" | "complete" | "cancel",
+    confirmed = false,
+  ) {
+    if (action === "cancel" && !confirmed) {
+      setToCancel(session);
+      return;
+    }
     try {
       const updated = await sessionsApi.act(session.id, action);
       setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, ...updated } : s)));
@@ -189,6 +210,49 @@ function SessionsPage() {
       tint: "bg-success",
     },
   ];
+
+  const [rateFor, setRateFor] = useState<SessionDto | null>(null);
+  const [rateValue, setRateValue] = useState(0);
+  const [rateComment, setRateComment] = useState("");
+  const [rateSaving, setRateSaving] = useState(false);
+  const [rateOthers, setRateOthers] = useState<{ avg: number; n: number } | null>(null);
+
+  const openRate = async (session: SessionDto) => {
+    setRateFor(session);
+    setRateValue(0);
+    setRateComment("");
+    setRateOthers(null);
+    studentRatingsApi
+      .forStudent(session.student.id)
+      .then((r) => setRateOthers(r.count > 0 ? { avg: r.average ?? 0, n: r.count } : null))
+      .catch(() => setRateOthers(null));
+    try {
+      const existing = await studentRatingsApi.get(session.id);
+      if (existing) {
+        setRateValue(existing.rating);
+        setRateComment(existing.comment ?? "");
+      }
+    } catch {
+      /* a missing rating is the normal case */
+    }
+  };
+
+  const submitRate = async () => {
+    if (!rateFor || rateValue < 1) return;
+    setRateSaving(true);
+    try {
+      await studentRatingsApi.save(rateFor.id, {
+        rating: rateValue,
+        comment: rateComment.trim() || undefined,
+      });
+      toast.success(t.mentorB5.sessions.rateSaved);
+      setRateFor(null);
+    } catch (cause) {
+      toast.error(errorMessage(cause, t.mentorB5.sessions.rateFailed));
+    } finally {
+      setRateSaving(false);
+    }
+  };
 
   return (
     <AppShell title={t.mentorSessions.pageTitle} role="mentor" activeLabel="Sessions">
@@ -290,6 +354,18 @@ function SessionsPage() {
                       </Button>
                     </>
                   )}
+                  {s.status === "completed" && <PrivateFeedbackDialog aboutUserId={s.student.id} />}
+                  {s.status === "completed" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1"
+                      data-testid="rate-student"
+                      onClick={() => void openRate(s)}
+                    >
+                      <Star className="h-4 w-4" /> {t.mentorB5.sessions.rateStudent}
+                    </Button>
+                  )}
                   {s.status === "upcoming" && (
                     <>
                       {s.meeting_url ? (
@@ -382,6 +458,76 @@ function SessionsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={rateFor !== null} onOpenChange={(open) => !open && setRateFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.mentorB5.sessions.rateTitle}</DialogTitle>
+            <DialogDescription>{t.mentorB5.sessions.ratePrivacy}</DialogDescription>
+            {rateOthers && (
+              <p className="text-sm text-muted-foreground">
+                {fill(t.mentorB5.sessions.rateOthers, {
+                  avg: rateOthers.avg.toFixed(1),
+                  n: String(rateOthers.n),
+                })}
+              </p>
+            )}
+          </DialogHeader>
+          <div className="space-y-3">
+            <div
+              className="flex gap-1"
+              role="radiogroup"
+              aria-label={t.mentorB5.sessions.rateTitle}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={rateValue === n}
+                  aria-label={`${n}`}
+                  onClick={() => setRateValue(n)}
+                  className="rounded p-1"
+                >
+                  <Star
+                    className={`h-6 w-6 ${n <= rateValue ? "fill-warning text-warning" : "text-muted-foreground"}`}
+                  />
+                </button>
+              ))}
+            </div>
+            <label htmlFor="rate-comment" className="text-sm font-medium">
+              {t.mentorB5.sessions.rateComment}
+            </label>
+            <textarea
+              id="rate-comment"
+              maxLength={2000}
+              value={rateComment}
+              onChange={(e) => setRateComment(e.target.value)}
+              className="min-h-24 w-full rounded-md border bg-background p-2 text-sm"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="brand"
+              onClick={() => void submitRate()}
+              disabled={rateSaving || rateValue < 1}
+            >
+              {rateSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{" "}
+              {t.mentorB5.sessions.rateSave}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={!!toCancel}
+        onOpenChange={(open) => !open && setToCancel(null)}
+        title={t.mentorB5.sessions.cancel}
+        description={t.mentorB5.sessions.confirmCancel}
+        destructive
+        onConfirm={() => {
+          if (toCancel) void act(toCancel, "cancel", true);
+          setToCancel(null);
+        }}
+      />
     </AppShell>
   );
 }

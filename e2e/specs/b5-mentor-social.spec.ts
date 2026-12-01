@@ -52,7 +52,8 @@ async function visit(page: Page, route: string) {
   await page.waitForTimeout(1500);
 }
 
-const lastName = (full: string) => full.split(/\s+/).slice(-1)[0];
+/** B-19: ask-first uses the provider's first name (matches mentors.$id). */
+const firstName = (full: string) => full.split(/\s+/)[0] || full;
 
 /** Conversation list entries (left column) as visible text. */
 function convList(page: Page) {
@@ -154,7 +155,7 @@ test.describe("messaging between student and mentor", () => {
     await gotoApp(sp, `/mentors/${mentorA.slug}`);
     await sp
       .getByRole("button", {
-        name: so.providerProfile.askFirst.replace("{name}", lastName(mentorA.name)),
+        name: so.providerProfile.askFirst.replace("{name}", firstName(mentorA.name)),
       })
       .click();
     await expect(sp).toHaveURL(/\/messages\?c=\d+/);

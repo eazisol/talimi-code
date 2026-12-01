@@ -124,11 +124,17 @@ class ChatOfferService
             throw ValidationException::withMessages(['amount_cents' => 'The amount must be greater than zero.']);
         }
 
+        $quantity = isset($data['message_quantity']) ? (int) $data['message_quantity'] : null;
+        if ($quantity !== null && ($quantity < 1 || $quantity > (int) config('chat_packages.max_messages', 1000))) {
+            throw ValidationException::withMessages(['message_quantity' => 'A message package needs between 1 and '.(int) config('chat_packages.max_messages', 1000).' messages.']);
+        }
+
         return $this->persist($provider, $conversation, [
             'kind' => ChatOffer::KIND_PAYMENT,
             'title' => $this->clean($data['title'] ?? null, 160),
             'description' => $this->clean($data['description'] ?? null, 2000),
             'price_cents' => $amount,
+            'message_quantity' => $quantity,
             'currency' => null, // not decided with the client
             'expires_at' => CarbonImmutable::now()->addDays($this->expiryDays()),
         ], $idempotencyKey);
@@ -172,7 +178,7 @@ class ChatOfferService
                 $message = ConversationMessage::create([
                     'conversation_id' => $conversation->id,
                     'sender_id' => $provider->id,
-                    'body' => $offer->kind === ChatOffer::KIND_BOOKING ? 'Booking offer' : 'Payment request',
+                    'body' => $this->offerLabel($offer, \App\Models\User::find($conversation->student_id)?->locale),
                     'chat_offer_id' => $offer->id,
                 ]);
                 $conversation->update(['last_message_at' => now()]);
@@ -237,6 +243,8 @@ class ChatOfferService
 
             $from = $offer->status;
             $offer->forceFill(['status' => ChatOffer::ACCEPTED, 'responded_at' => now()])->save();
+            // A message-package offer only creates a pending_payment package: nothing is granted without a confirmed payment.
+            app(ChatPackageService::class)->createPendingFor($offer);
             $this->record($offer, $student, 'accepted', $from, ChatOffer::ACCEPTED, array_filter([
                 'slot' => $offer->selected_slot, 'session_id' => $offer->session_id,
             ]));
@@ -339,5 +347,18 @@ class ChatOfferService
         $value = trim(strip_tags((string) $value));
 
         return $value === '' ? null : mb_substr($value, 0, $max);
+    }
+
+    /** Short thread label for an offer, in the recipient's language. */
+    private function offerLabel(ChatOffer $offer, ?string $locale): string
+    {
+        $key = $offer->kind === ChatOffer::KIND_BOOKING ? 'booking' : ($offer->message_quantity ? 'package' : 'payment');
+        $labels = [
+            'ar' => ['booking' => 'عرض حجز', 'package' => 'باقة رسائل', 'payment' => 'طلب دفع'],
+            'he' => ['booking' => 'הצעת הזמנה', 'package' => 'חבילת הודעות', 'payment' => 'בקשת תשלום'],
+            'en' => ['booking' => 'Booking offer', 'package' => 'Message package', 'payment' => 'Payment request'],
+        ];
+
+        return ($labels[$locale] ?? $labels['en'])[$key];
     }
 }

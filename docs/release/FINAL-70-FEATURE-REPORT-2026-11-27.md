@@ -1106,3 +1106,9 @@ No independently achievable development or verification task remains: everything
 | 66 | Laravel API on api.talimi.co, nginx/Forge deploy | Blocked | Production deploy, DNS/TLS, CPA isolation and the security gate (currently NO-GO); owner approval. Staging API is live. |
 
 Counts check: 8 Partial + 2 Needs Live Test + 7 Blocked = 17 incomplete; 51 Complete + 17 + 2 Out of scope = 70.
+
+---
+
+## Live acceptance on staging, 2026-11-30 (evidence-based; does not replace the development baselines above)
+
+Backend `e3a071c` verified live. Original 70, live: **24 PASS / 27 PARTIAL / 0 FAIL / 14 BLOCKED / 3 NOT TESTED / 2 OUT OF SCOPE** (24 fully verified live; the earlier 51/8/7/2/2 stays the development view). Meeting 114, live: **38 PASS / 36 PARTIAL / 2 FAIL / 25 BLOCKED / 13 NOT TESTED**. Recorded live tests: 116 (97 PASS, 12 PARTIAL, 3 FAIL, 4 BLOCKED). Per-requirement evidence: `audit/remediation/live-acceptance-2026-11-27/master-matrix.csv` and `FINAL-LIVE-ACCEPTANCE-REPORT-2026-11-30.md`; trackers `audit/remediation/feature-status-2026-11-30-live.csv`, `meeting-114-live-2026-11-30.csv`. New live findings: LB-01 pricing text (open, data step), LB-02 Ask AI timeout/500 (fixed locally, awaiting deployment), LB-03 Drive disabled (resolved), LB-04 frontend built without Reverb variables (open, redeploy). Nothing in this section is production verification (#66 stays outside it).

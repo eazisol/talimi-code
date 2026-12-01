@@ -11,6 +11,15 @@ export type ChatOfferDto = {
   session_type: "zoom" | "chat" | null;
   duration_minutes: number | null;
   amount_cents: number | null;
+  message_quantity: number | null;
+  package: {
+    status: string;
+    total: number;
+    used: number;
+    remaining: number;
+    active: boolean;
+    counting_rule_confirmed: boolean;
+  } | null;
   currency: string | null;
   currency_confirmed: boolean;
   slots: string[] | null;
@@ -64,7 +73,12 @@ export const offersApi = {
     }),
   createPayment: (
     conversationId: number,
-    body: { amount_cents: number; title?: string; description?: string },
+    body: {
+      amount_cents: number;
+      message_quantity?: number;
+      title?: string;
+      description?: string;
+    },
     key: string,
   ) =>
     apiRequest<ChatOfferDto>(`/conversations/${conversationId}/offers`, {

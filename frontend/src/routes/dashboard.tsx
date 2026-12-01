@@ -21,8 +21,10 @@ import {
 } from "@/components/ui/dialog";
 import { UpcomingSessionsCalendar } from "@/components/app/SessionCalendar";
 import { useAuth } from "@/lib/auth";
+import { isFirstVisit } from "@/lib/first-visit";
 import { studentApi, type DashboardDto, type WeeklyGoalDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
+import { AssistantInsightsCard } from "@/components/app/AssistantInsightsCard";
 import { fill, useAppT, weekdayLabel, type AppDict, errorMessage, tx } from "@/lib/i18n-app";
 import {
   Upload,
@@ -122,9 +124,12 @@ function Dashboard() {
         <>
           <div className="mb-6 overflow-hidden rounded-3xl bg-gradient-cta p-5 text-primary-foreground shadow-glow sm:p-8">
             <h1 className="font-display text-xl font-extrabold sm:text-3xl">
-              {fill(t.student.welcome, {
-                name: data?.greeting_name ?? auth.user?.name ?? t.student.studentFallback,
-              })}
+              {fill(
+                isFirstVisit(auth.user?.created_at) ? t.student.welcomeFirst : t.student.welcome,
+                {
+                  name: data?.greeting_name ?? auth.user?.name ?? t.student.studentFallback,
+                },
+              )}
             </h1>
             <p className="mt-2 max-w-xl text-sm text-primary-foreground/85 sm:text-base">
               {t.student.heroBody}
@@ -143,6 +148,9 @@ function Dashboard() {
                 </Card>
               </Link>
             ))}
+          </div>
+          <div className="mb-8">
+            <AssistantInsightsCard />
           </div>
           <div className="mb-8 grid gap-4 lg:grid-cols-2">
             <Card className="min-w-0 border-border/70 p-5 shadow-soft">

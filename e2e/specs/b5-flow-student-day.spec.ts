@@ -93,11 +93,17 @@ test.describe("student day (fake Gemini)", () => {
       const deck = decks.find((d) => String(d.name).includes(lectureTitle));
       expect(deck, "pipeline created a flashcard deck for the lecture").toBeTruthy();
       // decks live on the Flashcards tab of the unified Study workspace (CM-B2-01)
-      await gotoApp(page, "/study?tab=flashcards");
+      // Honour the per-user 60/min API throttle: a cold page load can 429 and show the empty/error state.
       const deckCard = page.locator("main .grid h3", { hasText: lectureTitle });
-      await expect(deckCard).toBeVisible();
-      await deckCard.locator("xpath=following::button[1]").click();
-      await expect(page.getByText("What does photosynthesis convert?").first()).toBeVisible();
+      await expect(async () => {
+        await gotoApp(page, "/study?tab=flashcards");
+        await expect(deckCard).toBeVisible({ timeout: 8_000 });
+      }).toPass({ timeout: 90_000, intervals: [5_000, 12_000, 20_000] });
+      // the click can land on server-rendered markup before hydration (slow phone viewport); retry the click until the deck really opens
+      await expect(async () => {
+        await deckCard.locator("xpath=following::button[1]").click();
+        await expect(page.getByText("What does photosynthesis convert?").first()).toBeVisible({ timeout: 4_000 });
+      }).toPass({ timeout: 30_000, intervals: [1_000, 2_000, 4_000] });
       await page.locator("button.min-h-72").click();
       await expect(page.getByText("Light energy into chemical energy.").first()).toBeVisible();
 

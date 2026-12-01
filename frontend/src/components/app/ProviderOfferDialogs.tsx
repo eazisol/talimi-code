@@ -255,6 +255,7 @@ export function RequestPaymentDialog({
   const { t } = useAppT();
   const o = t.chatOffers;
   const [amount, setAmount] = useState("");
+  const [quantity, setQuantity] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
@@ -264,13 +265,18 @@ export function RequestPaymentDialog({
     if (open) {
       key.current = newKey();
       setAmount("");
+      setQuantity("");
       setTitle("");
       setDescription("");
     }
   }, [open]);
 
   const cents = Math.round(Number(amount.replace(",", ".")) * 100);
-  const valid = Number.isFinite(cents) && cents >= 1;
+  const qty = quantity.trim() === "" ? null : Math.floor(Number(quantity));
+  const valid =
+    Number.isFinite(cents) &&
+    cents >= 1 &&
+    (qty === null || (Number.isFinite(qty) && qty >= 1 && qty <= 1000));
 
   async function submit() {
     if (busy || !valid) return;
@@ -280,6 +286,7 @@ export function RequestPaymentDialog({
         conversationId,
         {
           amount_cents: cents,
+          message_quantity: qty ?? undefined,
           title: title.trim() || undefined,
           description: description.trim() || undefined,
         },
@@ -314,6 +321,20 @@ export function RequestPaymentDialog({
               onChange={(e) => setAmount(e.target.value)}
               dir="ltr"
               data-testid="offer-amount"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted-foreground">{o.packageQuantityLabel}</span>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="1000"
+              step="1"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              dir="ltr"
+              data-testid="offer-message-quantity"
             />
           </label>
           <label className="block text-sm">

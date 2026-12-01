@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiRequest, toList } from "@/lib/api";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Table,
@@ -62,6 +64,11 @@ export type PersonInput = {
   phone?: string;
   country?: string;
   status: "active" | "suspended";
+  /** Only sent when the admin picked a different plan (QA C-07). */
+  plan_code?: string;
+  /** QA B-37: only used when the status is suspended. */
+  suspension_reason?: string;
+  suspended_until?: string;
 };
 
 export function PeopleAdmin({
@@ -235,18 +242,18 @@ export function PeopleAdmin({
           <TableHeader>
             <TableRow>
               <TableHead>{tp.colName}</TableHead>
-              <TableHead className="hidden md:table-cell">{tp.colContact}</TableHead>
+              <TableHead className="hidden lg:table-cell">{tp.colContact}</TableHead>
               {variant === "mentor" && (
-                <TableHead className="hidden lg:table-cell">{tp.colRating}</TableHead>
+                <TableHead className="hidden xl:table-cell">{tp.colRating}</TableHead>
               )}
               {variant === "admin" && (
-                <TableHead className="hidden lg:table-cell">{tp.colPermission}</TableHead>
+                <TableHead className="hidden xl:table-cell">{tp.colPermission}</TableHead>
               )}
-              {showSub && <TableHead className="hidden sm:table-cell">{tp.colPlan}</TableHead>}
+              {showSub && <TableHead className="hidden md:table-cell">{tp.colPlan}</TableHead>}
               {hasQuota && (
-                <TableHead className="hidden lg:table-cell">{tp.colSummaries}</TableHead>
+                <TableHead className="hidden xl:table-cell">{tp.colSummaries}</TableHead>
               )}
-              <TableHead className="hidden sm:table-cell">{tp.colJoined}</TableHead>
+              <TableHead className="hidden md:table-cell">{tp.colJoined}</TableHead>
               {isMentor && <TableHead>{tp.colApproval}</TableHead>}
               <TableHead>{tp.colStatus}</TableHead>
               <TableHead className="text-end">{tp.colActions}</TableHead>
@@ -274,29 +281,29 @@ export function PeopleAdmin({
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="hidden lg:table-cell">
                     <p className="text-sm">{p.email}</p>
                     <p className="text-xs text-muted-foreground">{p.phone}</p>
                   </TableCell>
                   {variant === "mentor" && (
-                    <TableCell className="hidden lg:table-cell">
+                    <TableCell className="hidden xl:table-cell">
                       ⭐ {p.rating} · {p.sessions}
                     </TableCell>
                   )}
                   {variant === "admin" && (
-                    <TableCell className="hidden lg:table-cell">
+                    <TableCell className="hidden xl:table-cell">
                       <Badge variant="secondary">{permissionLabel(t, p.permission ?? "")}</Badge>
                     </TableCell>
                   )}
                   {showSub && (
-                    <TableCell className="hidden sm:table-cell">
+                    <TableCell className="hidden md:table-cell">
                       <Badge className={subColor[p.subscription ?? "Free"]}>
                         {planLabel(t, p.subscription ?? "Free")}
                       </Badge>
                     </TableCell>
                   )}
                   {hasQuota && (
-                    <TableCell className="hidden lg:table-cell">
+                    <TableCell className="hidden xl:table-cell">
                       <span
                         className={`text-sm ${p.uploadsRemaining === 0 ? "font-semibold text-destructive" : "text-muted-foreground"}`}
                       >
@@ -624,6 +631,17 @@ function PersonForm({
   const { t } = useAppT();
   const tp = t.adminPeople;
   const isEdit = !!person;
+  const { data: plans } = useQuery({
+    queryKey: ["plans-for-admin"],
+    queryFn: async () =>
+      toList<{ code: string; name: string }>(
+        (await apiRequest<unknown>("/plans", { auth: false })) as never,
+      ),
+    enabled: showSub && open,
+  });
+  const currentPlanCode = person?.planCode ?? "free";
+  const [planCode, setPlanCode] = useState(currentPlanCode);
+  useEffect(() => setPlanCode(currentPlanCode), [currentPlanCode, open]);
   const [form, setForm] = useState<PersonInput>({
     name: person?.name ?? "",
     email: person?.email ?? "",
@@ -678,14 +696,16 @@ function PersonForm({
           {showSub && (
             <div className="grid gap-1.5">
               <Label>{tp.subscription}</Label>
-              <Select defaultValue={person?.subscription ?? "Free"}>
-                <SelectTrigger>
+              <Select value={planCode} onValueChange={setPlanCode}>
+                <SelectTrigger data-testid="person-plan">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Free">{tp.free}</SelectItem>
-                  <SelectItem value="Pro">{tp.pro}</SelectItem>
-                  <SelectItem value="Premium">{tp.premium}</SelectItem>
+                  {(plans ?? [{ code: "free", name: "Free" }]).map((p) => (
+                    <SelectItem key={p.code} value={p.code}>
+                      {planLabel(t, p.name)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -720,6 +740,31 @@ function PersonForm({
               </SelectContent>
             </Select>
           </div>
+          {isEdit && form.status === "suspended" && (
+            <div className="grid gap-3 sm:col-span-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="suspension-reason">{tp.suspensionReason}</Label>
+                <Textarea
+                  id="suspension-reason"
+                  maxLength={500}
+                  value={form.suspension_reason ?? ""}
+                  placeholder={tp.suspensionReasonPlaceholder}
+                  onChange={(e) => setForm((f) => ({ ...f, suspension_reason: e.target.value }))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="suspended-until">{tp.suspendedUntil}</Label>
+                <Input
+                  id="suspended-until"
+                  type="date"
+                  min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
+                  value={form.suspended_until ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, suspended_until: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">{tp.suspendedUntilHint}</p>
+              </div>
+            </div>
+          )}
           {variant === "mentor" && isEdit && onTogglePlan && (
             <div className="flex items-center justify-between gap-4 rounded-xl border border-border/70 p-3 sm:col-span-2">
               <div className="min-w-0">
@@ -741,7 +786,15 @@ function PersonForm({
           <Button
             variant="hero"
             disabled={!form.name || !form.email}
-            onClick={() => (onSubmit ? onSubmit(form) : onClose())}
+            onClick={() =>
+              onSubmit
+                ? onSubmit(
+                    showSub && isEdit && planCode !== currentPlanCode
+                      ? { ...form, plan_code: planCode }
+                      : form,
+                  )
+                : onClose()
+            }
           >
             {isEdit ? tp.saveChanges : tp.create}
           </Button>

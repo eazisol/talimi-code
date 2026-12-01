@@ -40,6 +40,7 @@ import { fill, errorMessage, tx } from "@/lib/i18n-app";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth";
 import { useAppT } from "@/lib/i18n-app";
+import { dateLocale } from "@/lib/i18n-lang";
 
 export const Route = createFileRoute("/profile/settings")({
   head: () => ({
@@ -443,6 +444,8 @@ function ProfileSettings() {
           </div>
         </Card>
 
+        <SecurityLogCard />
+
         {/* Danger zone */}
         <Card className="mt-6 border-destructive/40 p-6 shadow-soft">
           <div className="flex items-center gap-2">
@@ -540,6 +543,45 @@ function ToggleRow({
 }
 
 /** The same weekly target the dashboard badge edits, kept here for settings. */
+type SecurityLogRow = { id: number; reason: string | null; started_at: string | null };
+
+/** QA B-38: when Talimi support signed in as this person (never which administrator). */
+function SecurityLogCard() {
+  const { t } = useAppT();
+  const s = t.profileSettings;
+  const { data } = useQuery({
+    queryKey: ["profile", "security-log"],
+    queryFn: () => apiRequest<SecurityLogRow[]>("/profile/security-log"),
+  });
+  const rows = data ?? [];
+  return (
+    <Card className="mt-6 border-border/70 p-6 shadow-soft" data-testid="security-log">
+      <h2 className="font-display text-xl font-bold">{s.securityLogTitle}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{s.securityLogHint}</p>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">{s.securityLogEmpty}</p>
+      ) : (
+        <ul className="mt-4 space-y-2 text-sm">
+          {rows.map((row) => (
+            <li key={row.id} className="rounded-lg border border-border/70 p-3">
+              <p className="font-medium">
+                {fill(s.securityLogEntry, {
+                  when: row.started_at ? new Date(row.started_at).toLocaleString(dateLocale()) : "",
+                })}
+              </p>
+              {row.reason && (
+                <p className="text-muted-foreground">
+                  {fill(s.securityLogReason, { reason: row.reason })}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function WeeklyGoalCard() {
   const { t } = useAppT();
   const s = t.profileSettings;

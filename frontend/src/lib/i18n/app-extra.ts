@@ -243,7 +243,7 @@ const ar: Sections = {
     "Advanced AI summaries": "ملخصات متقدمة بالذكاء الاصطناعي",
     "Flashcards & quizzes": "بطاقات تعليمية واختبارات",
     "PDF export": "التصدير بصيغة PDF",
-    "Course archive": "أرشيف المقررات",
+    "Course archive": "أرشيف المساقات",
     "Provider profile": "ملف مقدّم الخدمة",
     "Session management": "إدارة الجلسات",
     "Student messaging": "مراسلة الطلاب",

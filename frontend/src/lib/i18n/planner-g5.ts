@@ -61,16 +61,16 @@ const ar: typeof en = {
 
 const he: typeof en = {
   plannerG5: {
-    markDone: "סמן כהושלם",
-    reopen: "פתח מחדש",
+    markDone: "סמנו כהושלם",
+    reopen: "פתחו מחדש",
     overdue: "באיחור",
     dueToday: "להיום",
     dueSoon: "בקרוב",
     noDueDate: "ללא תאריך יעד",
-    retry: "נסה שוב",
+    retry: "נסו שוב",
     loading: "טוען את המתכנן…",
     updateFailed: "העדכון נכשל.",
-    goalAddProgress: "הוסף התקדמות 1",
+    goalAddProgress: "הוסיפו התקדמות 1",
     goalComplete: "היעד הושג",
     snooze: "דחה",
     snoozeHour: "בעוד שעה",
@@ -81,9 +81,9 @@ const he: typeof en = {
     reminderDue: "עכשיו",
     reminderOverdue: "הוחמצה",
     reminderUpcoming: "קרובה",
-    showDone: "הצג שהושלמו",
+    showDone: "הציגו שהושלמו",
     hideDone: "הסתר שהושלמו",
-    remindAtRequired: "בחר תאריך ושעה לתזכורת.",
+    remindAtRequired: "בחרו תאריך ושעה לתזכורת.",
   },
 };
 

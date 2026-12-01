@@ -15,7 +15,7 @@ const phrases: Array<[string, string, string]> = [
   ],
   [
     "This feature is available to service provider accounts only.",
-    "هذه الميزة متاحة لحسابات مزوّدي الخدمة فقط.",
+    "هذه الميزة متاحة لحسابات مقدّمي الخدمة فقط.",
     "תכונה זו זמינה לחשבונות נותני שירות בלבד.",
   ],
   [
@@ -26,14 +26,14 @@ const phrases: Array<[string, string, string]> = [
   // booking and sessions
   [
     "This provider is not accepting bookings right now.",
-    "هذا المزوّد لا يقبل الحجوزات حاليًا.",
+    "هذا المقدّم لا يقبل الحجوزات حاليًا.",
     "נותן השירות אינו מקבל הזמנות כרגע.",
   ],
   ["You cannot book yourself.", "لا يمكنك حجز جلسة مع نفسك.", "לא ניתן להזמין מפגש עם עצמכם."],
   ["That slot is in the past.", "هذا الموعد في الماضي.", "המועד הזה כבר עבר."],
   [
     "That time overlaps an existing booking for this mentor.",
-    "هذا الوقت يتداخل مع حجز قائم لهذا المزوّد.",
+    "هذا الوقت يتداخل مع حجز قائم لهذا المقدّم.",
     "הזמן הזה חופף להזמנה קיימת אצל נותן השירות.",
   ],
   ["That slot is no longer available.", "هذا الموعد لم يعد متاحًا.", "המועד הזה כבר אינו זמין."],
@@ -162,9 +162,9 @@ const phrases: Array<[string, string, string]> = [
   ["Reply posted", "تم نشر الرد", "התגובה פורסמה"],
   ["Reply deleted", "تم حذف الرد", "התגובה נמחקה"],
   ["Report submitted", "تم إرسال البلاغ", "הדיווח נשלח"],
-  ["Course created", "تم إنشاء المقرر", "הקורס נוצר"],
-  ["Course updated", "تم تحديث المقرر", "הקורס עודכן"],
-  ["Course deleted", "تم حذف المقرر", "הקורס נמחק"],
+  ["Course created", "تم إنشاء المساق", "הקורס נוצר"],
+  ["Course updated", "تم تحديث المساق", "הקורס עודכן"],
+  ["Course deleted", "تم حذف المساق", "הקורס נמחק"],
   ["Book created", "تمت إضافة الكتاب", "הספר נוסף"],
   ["Book updated", "تم تحديث الكتاب", "הספר עודכן"],
   ["Book deleted", "تم حذف الكتاب", "הספר נמחק"],
@@ -190,7 +190,7 @@ const phrases: Array<[string, string, string]> = [
   ["Order already processed", "تمت معالجة الطلب بالفعل", "ההזמנה כבר עובדה"],
   ["Payment confirmed", "تم تأكيد الدفع", "התשלום אושר"],
   ["Payment confirmation failed", "فشل تأكيد الدفع", "אישור התשלום נכשל"],
-  ["Checkout session created", "تم إنشاء جلسة الدفع", "סשן התשלום נוצר"],
+  ["Checkout session created", "تم إنشاء جلسة الدفع", "מפגש התשלום נוצר"],
   ["User not found", "المستخدم غير موجود", "המשתמש לא נמצא"],
   // Batch 8 additions — CM-B8-07 — validation and planner server messages
   ["Reminder created", "تم إنشاء التذكير", "התזכורת נוצרה"],

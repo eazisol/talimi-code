@@ -5,7 +5,7 @@
 const en = {
   documentSummary: {
     tab: "Document / notes",
-    heading: "Summarise a document or your notes",
+    heading: "Summarize a document or your notes",
     intro:
       "No recording needed. Upload a PDF or a text file, or paste your own notes, and Talimi writes the summary.",
     sourcePdf: "PDF",
@@ -16,7 +16,7 @@ const en = {
     pickPdf: "Choose a PDF (up to 50 MB)",
     pickText: "Choose a .txt or .md file (up to 2 MB)",
     notesLabel: "Your notes",
-    notesPlaceholder: "Paste or type the text you want summarised…",
+    notesPlaceholder: "Paste or type the text you want summarized…",
     charsLeft: "{count} characters left",
     courseHint: "The summary is filed under the course selected below.",
     submit: "Create summary",
@@ -54,7 +54,7 @@ const ar: typeof en = {
     notesLabel: "ملاحظاتك",
     notesPlaceholder: "الصق أو اكتب النص الذي تريد تلخيصه…",
     charsLeft: "المتبقي {count} حرفًا",
-    courseHint: "يُحفظ الملخص ضمن المقرر المحدد أدناه.",
+    courseHint: "يُحفظ الملخص ضمن المساق المحدد أدناه.",
     submit: "إنشاء الملخص",
     working: "جارٍ العمل…",
     stageQueued: "في انتظار الدور…",

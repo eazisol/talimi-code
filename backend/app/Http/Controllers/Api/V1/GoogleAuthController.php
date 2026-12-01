@@ -140,6 +140,10 @@ class GoogleAuthController extends Controller
             return redirect()->away($frontend.'/auth/callback?error='.urlencode('Expired or invalid OAuth state. Please try again.'));
         }
 
+        if (($state['intent'] ?? '') === 'diagnostic') {
+            return $this->diagnosticCallback($request, $state);
+        }
+
         $callback = $this->callbackUrl((bool) ($state['mobile'] ?? false));
 
         // The person pressed "Cancel"/"Deny" on Google's consent screen (or Google
@@ -245,6 +249,8 @@ class GoogleAuthController extends Controller
         if ($user->status === 'deactivated') {
             return redirect()->away($callback.'?error='.urlencode('This account has been deactivated.'));
         }
+
+        $user->liftExpiredSuspension();
 
         if ($user->status === 'suspended') {
             return redirect()->away($callback.'?error='.urlencode('Account suspended.'));
@@ -470,5 +476,35 @@ class GoogleAuthController extends Controller
             'is_new' => (bool) $payload['is_new'],
             'needs_onboarding' => $user->role === UserRole::Student->value && (! $user->college_id || ! $user->major_id),
         ]);
+    }
+
+    /** Authorization URL for the Admin > Integrations Google test (sign-in scopes only, nothing is linked). */
+    public function diagnosticUrl(int $adminId): string
+    {
+        return $this->authorizationUrl('diagnostic', $adminId, false);
+    }
+
+    /** Callback branch of the diagnostic test: records only the outcome; the Google user and tokens are discarded. */
+    private function diagnosticCallback(Request $request, array $state)
+    {
+        $back = rtrim(config('app.frontend_url'), '/').'/admin/integrations?tab=google_oauth&diag=';
+        $key = 'google:diag:'.(int) $state['user_id'];
+        if ($request->query('error')) {
+            Cache::put($key, ['ok' => false, 'message' => $request->query('error') === 'access_denied' ? 'Access was denied on the Google consent screen.' : 'Google refused the request.'], 600);
+
+            return redirect()->away($back.'error');
+        }
+        try {
+            $googleUser = $this->driver()->stateless()->user();
+        } catch (\Throwable $e) {
+            Cache::put($key, ['ok' => false, 'message' => 'Google rejected the client credentials or the redirect URI does not match.'], 600);
+
+            return redirect()->away($back.'error');
+        }
+        $scopes = is_array($googleUser->approvedScopes ?? null) ? $googleUser->approvedScopes : explode(' ', (string) ($googleUser->approvedScopes ?? ''));
+        $email = (string) $googleUser->getEmail();
+        Cache::put($key, ['ok' => true, 'domain' => str_contains($email, '@') ? substr(strrchr($email, '@'), 1) : null, 'scopes' => array_values(array_filter($scopes))], 600);
+
+        return redirect()->away($back.'ok');
     }
 }
