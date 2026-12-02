@@ -129,6 +129,8 @@ export type GuideBlock = {
   id: string;
   title: string;
   console_url: string;
+  /** Purpose-specific button label for the console link (translated by the API). */
+  console_label?: string;
   docs_url: string;
   navigation: string[];
   permissions: string[];

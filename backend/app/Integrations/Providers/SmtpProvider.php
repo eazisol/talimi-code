@@ -154,7 +154,7 @@ class SmtpProvider extends AbstractProvider
                 $email = (new Email())->from($from)->to($context->recipient)->subject('Talimi integration test')->text('This is an authorized test message from Talimi Integration Management.');
                 $transport->send($email);
                 $checks[] = TestResult::check('provider_accepted', 'ok', 'The SMTP server accepted the message for delivery.');
-                $checks[] = TestResult::check('end_to_end', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm it under Functional tests.');
+                $checks[] = TestResult::check('end_to_end', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm it under "Try a real test".');
             } else {
                 $checks[] = TestResult::check('end_to_end', 'skipped', 'No test email was requested.');
             }

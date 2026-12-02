@@ -34,6 +34,17 @@ async function confirmPassword(page: Page, password = DEFAULT_PASSWORD) {
   await page.getByTestId("reauth-confirm").click();
 }
 
+/** Accordion sections start collapsed except one; open before asserting on their body. */
+async function openSection(page: Page, sectionTestId: string) {
+  const item = page.getByTestId(sectionTestId);
+  const trigger = item.getByRole("button").first();
+  await expect(trigger).toBeVisible({ timeout: 25_000 });
+  if ((await trigger.getAttribute("data-state")) !== "open") {
+    await trigger.click();
+  }
+  await expect(trigger).toHaveAttribute("data-state", "open");
+}
+
 test.describe("Admin integrations: access", () => {
   test("guests, students, mentors and admins without a grant cannot use the module", async ({ request, page, browser }) => {
     const student = await createStudent(request, "IntStudent");
@@ -92,8 +103,9 @@ test.describe("Admin integrations: dynamic page", () => {
     // deep link
     await gotoApp(page, "/admin/integrations?tab=payments");
     await expect(page.getByTestId("integration-panel-payments")).toBeVisible();
-    await expect(page.getByTestId("schema-form")).toHaveCount(0); // payments: no fields, disabled and out of scope
-    await expect(page.getByTestId("status-badge").first()).toHaveAttribute("data-status", "disabled");
+    await expect(page.getByTestId("schema-form")).toHaveCount(0); // payments: no fields; scope-disabled
+    await expect(page.getByTestId("status-detail")).toHaveAttribute("data-state", "disabled");
+    await expect(page.getByTestId("payments-disabled-note")).toBeVisible();
   });
 
   test("a provider the front end has never heard of renders its tab and form from the registry alone", async ({ request, page }) => {
@@ -126,15 +138,18 @@ test.describe("Admin integrations: dynamic page", () => {
     await gotoApp(page, "/admin/integrations?tab=future_service");
     await expect(page.getByTestId("tab-future_service")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("integration-name")).toHaveText("Future service");
+    await expect(page.getByTestId("section-setup-talimi")).toBeVisible();
     await expect(page.getByTestId("input-label")).toHaveValue("Prod");
     await expect(page.getByTestId("input-retries")).toHaveValue("2");
     await expect(page.getByTestId("input-mode")).toBeVisible();
     await expect(page.getByTestId("input-verbose")).toBeVisible();
-    await expect(page.getByTestId("value-base_endpoint")).toHaveText("https://future.example");
     // the secret is a masked preview plus an EMPTY write-only box
     await expect(page.getByTestId("masked-api_key")).toHaveText("fut_••••••••••9z9z");
     await expect(page.getByTestId("input-api_key")).toHaveValue("");
     await expect(page.getByTestId("input-api_key")).toHaveAttribute("type", "password");
+    // infrastructure fields live under Advanced settings
+    await openSection(page, "section-advanced");
+    await expect(page.getByTestId("value-base_endpoint")).toHaveText("https://future.example");
   });
 });
 
@@ -156,8 +171,9 @@ test.describe("Admin integrations: configuration workflow", () => {
     await expect(page.getByTestId("integration-panel-gemini")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("encryption-missing")).toHaveCount(0);
 
-    // a secret and a normal setting, saved as PENDING
+    // a secret (essential) and a timeout (advanced), saved as PENDING
     await page.getByTestId("input-api_key").fill(SECRET);
+    await openSection(page, "section-advanced");
     await page.getByTestId("input-generate_timeout").fill("120");
     await page.getByTestId("save-pending").click();
 
@@ -173,7 +189,8 @@ test.describe("Admin integrations: configuration workflow", () => {
     expect(await page.content()).not.toContain(SECRET);
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(SECRET);
 
-    // the version history shows version 1 as pending and the audit tab names the changed fields only
+    // version history lives under Activity & history
+    await openSection(page, "section-activity");
     await expect(page.getByTestId("version-1")).toBeVisible();
     await page.getByTestId("tab-audit").click();
     await expect(page.getByTestId("audit-rows")).toContainText("save_pending");
@@ -195,20 +212,25 @@ test.describe("Admin integrations: configuration workflow", () => {
     await gotoApp(page, "/admin/integrations?tab=ai_settings");
     await expect(page.getByTestId("integration-panel-ai_settings")).toBeVisible({ timeout: 20_000 });
 
+    await openSection(page, "section-advanced");
     await page.getByTestId("input-daily_interactive_calls").fill("25");
     await page.getByTestId("save-pending").click();
     await confirmPassword(page);
     await expect(page.getByTestId("pending-banner")).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId("test-pending").click();
-    await expect(page.getByTestId("test-outcome")).toContainText(/configured|skipped|ready/i, { timeout: 15_000 });
+    await expect(page.getByTestId("test-outcome")).toContainText(/configured|skipped|ready|connected/i, {
+      timeout: 15_000,
+    });
 
     await page.getByTestId("activate").click();
     await expect(page.getByTestId("pending-banner")).toHaveCount(0, { timeout: 15_000 });
+    await openSection(page, "section-activity");
     await expect(page.getByTestId("version-1")).toContainText(/active/i);
 
     // reload: the activated value is what the form shows now
     await gotoApp(page, "/admin/integrations?tab=ai_settings");
+    await openSection(page, "section-advanced");
     await expect(page.getByTestId("input-daily_interactive_calls")).toHaveValue("25");
 
     // clearing a credential asks for confirmation first

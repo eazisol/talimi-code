@@ -30,6 +30,23 @@ export type SchemaFormState = {
   clear: Record<string, boolean>;
 };
 
+/** Groups that belong under Advanced settings by default. */
+export const ADVANCED_FIELD_GROUPS = new Set([
+  "limits",
+  "infrastructure",
+  "policy",
+  "queue",
+  "capabilities",
+]);
+
+/** True when a field should stay under Advanced (timeouts, fallbacks, infra, policy). */
+export function isAdvancedField(f: IntegrationFieldDef): boolean {
+  if (ADVANCED_FIELD_GROUPS.has(f.group)) return true;
+  if (/fallback/i.test(f.name)) return true;
+  if (f.group === "models" && /fallback|allow_general|poll/i.test(f.name)) return true;
+  return false;
+}
+
 type Props = {
   integrationKey: string;
   fields: IntegrationFieldDef[];
@@ -38,6 +55,8 @@ type Props = {
   errors?: Record<string, string[]>;
   disabled?: boolean;
   onRequestClear: (field: IntegrationFieldDef) => void;
+  /** essential = everyday fields; advanced = limits/infra/policy/queue; all = everything. */
+  groupsFilter?: "essential" | "advanced" | "all";
 };
 
 function isVisible(field: IntegrationFieldDef, values: Record<string, unknown>) {
@@ -56,6 +75,7 @@ export function SchemaForm({
   errors = {},
   disabled,
   onRequestClear,
+  groupsFilter = "all",
 }: Props) {
   const { t } = useAppT();
   const a = t.integrationsAdmin;
@@ -65,26 +85,31 @@ export function SchemaForm({
   const groups = useMemo(() => {
     const map = new Map<string, IntegrationFieldDef[]>();
     for (const f of fields) {
+      const advanced = isAdvancedField(f);
+      if (groupsFilter === "essential" && advanced) continue;
+      if (groupsFilter === "advanced" && !advanced) continue;
       if (!map.has(f.group)) map.set(f.group, []);
       map.get(f.group)!.push(f);
     }
     return [...map.entries()];
-  }, [fields]);
+  }, [fields, groupsFilter]);
 
   const setValue = (name: string, value: unknown) =>
     onChange({ ...state, values: { ...state.values, [name]: value } });
 
   return (
-    <div className="space-y-6" data-testid="schema-form">
+    <div className="space-y-4" data-testid="schema-form" data-filter={groupsFilter}>
       {groups.map(([group, groupFields]) => {
         const visible = groupFields.filter((f) => isVisible(f, state.values));
         if (visible.length === 0) return null;
         return (
-          <fieldset key={group} className="space-y-4" data-testid={`field-group-${group}`}>
-            <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {a.groups[group] ?? group}
-            </legend>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset key={group} className="space-y-3" data-testid={`field-group-${group}`}>
+            {groups.length > 1 ? (
+              <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {a.groups[group] ?? group}
+              </legend>
+            ) : null}
+            <div className="grid gap-3 sm:grid-cols-2">
               {visible.map((f) => {
                 const id = `${integrationKey}-${f.name}`;
                 const fieldErrors = errors[f.name];
@@ -106,11 +131,6 @@ export function SchemaForm({
                           <span className="ms-1 text-destructive">*</span>
                         ) : null}
                       </Label>
-                      {f.activation !== "runtime" && f.editable ? (
-                        <Badge variant="outline" className="text-[10px]">
-                          {a.activation[f.activation]}
-                        </Badge>
-                      ) : null}
                       {!f.editable ? (
                         <Badge variant="secondary" className="text-[10px]">
                           {a.labels.readOnly}
@@ -120,11 +140,14 @@ export function SchemaForm({
 
                     {renderControl(f, id, state, setValue, onChange, disabled, onRequestClear, a)}
 
-                    {f.description ? (
+                    {(f.help || f.description) && groupsFilter !== "advanced" ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{f.help || f.description}</p>
+                    ) : null}
+                    {f.description && groupsFilter === "advanced" ? (
                       <p className="mt-1 text-xs text-muted-foreground">{f.description}</p>
                     ) : null}
-                    {f.env_var && !f.editable ? (
-                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                    {f.env_var && groupsFilter === "advanced" ? (
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground" dir="ltr">
                         {f.env_var}
                       </p>
                     ) : null}

@@ -20,6 +20,7 @@ class IntegrationTranslationTest extends IntegrationTestCase
         $out = array_merge($out, $guide['scopes'], $guide['internal_steps'], $guide['verification']);
         foreach ($guide['external'] as $b) {
             $out[] = $b['title'];
+            $out[] = $b['console_label'] ?? null;
             $out = array_merge($out, $b['navigation'], $b['permissions'], $b['steps'], $b['verify']);
             foreach ($b['values'] as $v) {
                 $out[] = $v['name'];

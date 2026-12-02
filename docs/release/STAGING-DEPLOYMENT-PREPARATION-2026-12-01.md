@@ -1,6 +1,13 @@
 # Staging deployment preparation, 1 December 2026 (FOR OWNER REVIEW — NOTHING HERE HAS BEEN RUN)
 
 Status: **PREPARED. Nothing was committed, pushed, deployed, migrated or activated.** No CPA, production, Scheduler, WhatsApp or payment change.
+
+## Addendum 2026-12-02 — Admin Integrations UX only (owner-approved final)
+- **Commit:** one local consolidated UX commit (group 21) covering compact Admin Integrations UX + purpose-specific provider console labels. **Owner pushes and deploys manually**; this document does not authorize push/deploy from an agent.
+- **Backend required: yes** (ProviderGuides/`console_label`, MessageCatalog AR/HE, StatusResolver next-action, SMTP/WebXceed wording). **Frontend required: yes** (compact IntegrationPanel/GuidePanel/SchemaForm/FunctionalTests + i18n). **Order: backend first, then frontend.**
+- **New migrations for this delta: 0.** Existing encrypted integration credentials/versions are untouched. **New env / Vercel keys: none.** Do not activate any integration as part of this deploy.
+- **If staging has not yet applied the 10 additive migrations of §3,** use the existing `Deploy-Backend.ps1` + approved-migrations file for those 10 when deploying the larger release; the UX commit alone still needs **no** migrate step.
+- Evidence: `audit/remediation/integrations-ux-2026-12-02/UX-VERIFICATION.md` and focused results in `TALIMI_PROJECT_PROGRESS.md` (no full regression for this delta).
 Revision 2 (owner decisions of 2026-12-01 applied): `/audit` blanket ignore removed (sanitized-only policy, §4b), QA mailbox moved to the environment (`LIVE_QA_MAILBOX`), 16 scratch scripts excluded, two-commit plan with Vercel verification before any push (§6.1), **manual backend deployment through `C:\Talimi-Admin\Deploy-Backend.ps1` only** (§6.2). The GitHub deployment workflow and a raw `php artisan migrate` are **not** used anywhere in this plan.
 No regression was re-run; the evidence used is `audit/remediation/regression-2026-12-01/` and was **not independently re-verified here**.
 

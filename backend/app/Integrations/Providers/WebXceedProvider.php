@@ -96,7 +96,7 @@ class WebXceedProvider extends AbstractProvider
         }
         $checks[] = TestResult::check('authentication', 'ok', 'The CRM accepted the key.');
         $checks[] = TestResult::check('provider_accepted', 'ok', 'The CRM accepted the message for delivery.');
-        $checks[] = TestResult::check('end_to_end', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm it under Functional tests.');
+        $checks[] = TestResult::check('end_to_end', 'warning', 'Inbox delivery is not confirmed: ask the recipient to check the inbox (and spam), then confirm it under "Try a real test".');
 
         return TestResult::make(HealthStatus::CONNECTED, $checks, $ms);
     }

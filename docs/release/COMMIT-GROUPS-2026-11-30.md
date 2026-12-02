@@ -47,6 +47,12 @@ Branch: `staging`, base `e3a071c` (= `origin/staging`). Nothing below has been s
 
 | # | Commit message | Paths |
 |---|---|---|
-| 20 | test/fix: final A-to-Z regression (i18n ICU, HE planner, ask-first, 429 retries) | `frontend/src/lib/i18n-app.ts` (AR/HE shell plurals); `e2e/specs/{b11-planner-reminders,b5-mentor-social,i18n-parity,lang-matrix,b5-flow-student-day}.spec.ts`; evidence `audit/remediation/regression-2026-12-01/`; readiness `docs/release/FINAL-RELEASE-READINESS-2026-12-01.md`, `DEPLOYMENT-PACKAGE` §14, `TALIMI_PROJECT_PROGRESS.md`, `PROJECT_MEMORY.md` |
+| 20 | test/fix: final A-to-Z regression (i18n ICU, HE planner, ask-first, 429 retries) | `frontend/src/lib/i18n-app.ts` (AR/HE shell plurals); `e2e/specs/{b11-planner-reminders,b5-mentor-social,i18n-parity,lang-matrix,b5-flow-student-day}.spec.ts`; evidence `audit/remediation/regression-2026-12-01/`; readiness `docs/release/FINAL-RELEASE-READINESS-2026-12-01.md`, `DEPLOYMENT-PACKAGE` section 14, `TALIMI_PROJECT_PROGRESS.md`, `PROJECT_MEMORY.md` |
 
-Nothing above is staged or committed. Owner approval required before any commit/push.
+## Addendum 2026-12-02 (group 21 - Admin Integrations UX final)
+
+| # | Commit message | Paths |
+|---|---|---|
+| 21 | ui: compact Admin Integrations UX and purpose-specific provider links | `frontend/src/components/admin/integrations/{IntegrationPanel,GuidePanel,FunctionalTests,SchemaForm}.tsx`; `frontend/src/lib/i18n/integrations.ts`; `frontend/src/lib/integrations-api.ts`; `backend/app/Integrations/Guide/{ProviderGuides,MessageCatalog}.php`; `backend/app/Integrations/Services/IntegrationStatusResolver.php`; `backend/app/Integrations/Providers/{SmtpProvider,WebXceedProvider}.php`; `backend/tests/Feature/Integrations/IntegrationTranslationTest.php`; `e2e/specs/{dec1-new-ui,admin-integrations,integrations-ux-screenshots}.spec.ts`; evidence `audit/remediation/integrations-ux-2026-12-02/`; docs `DEPLOYMENT-PACKAGE` section 16, staging addendum, progress, memory |
+
+Owner-approved for local commit. Owner pushes and deploys manually. No automatic push/deploy from agents.

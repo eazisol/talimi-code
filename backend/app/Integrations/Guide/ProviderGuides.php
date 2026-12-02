@@ -11,8 +11,8 @@ namespace App\Integrations\Guide;
  *   where          field => where to obtain that credential
  *   scopes         string[]  permissions / OAuth scopes / API switches the provider needs
  *   internal       string[]  what to do inside Talimi (Admin > Integrations)
- *   external       list of blocks: id, title, console_url, docs_url, navigation[], permissions[], steps[],
- *                  values[] {name, value | secret_field, note?}, verify[]
+ *   external       list of blocks: id, title, console_url, console_label?, docs_url, navigation[],
+ *                  permissions[], steps[], values[] {name, value | secret_field, note?}, verify[]
  *   verify         string[]  end-to-end verification
  *   generate       field[]   secrets Talimi can generate securely (shared with the provider console)
  *   shared_secret  field[]   secrets that must be pasted into an external console; reveal needs re-authentication
@@ -32,7 +32,7 @@ final class ProviderGuides
     {
         return [
             'ai_settings' => [
-                'purpose' => 'Chooses which AI provider answers each Talimi feature (summaries, Ask AI, quizzes, transcription) and which one is the fallback.',
+                'purpose' => 'Picks which AI answers summaries, Ask AI, quizzes and transcription, and which one is the backup.',
                 'where' => [],
                 'scopes' => [],
                 'internal' => [
@@ -45,7 +45,7 @@ final class ProviderGuides
                 'verify' => ['Upload a short lecture or use Ask AI and confirm the answer comes from the chosen provider (the lecture/summary page shows the provider used).'],
             ],
             'gemini' => [
-                'purpose' => 'Google Gemini generates lecture summaries, quizzes, flashcards and document understanding.',
+                'purpose' => 'Google Gemini writes lecture summaries, quizzes and flashcards.',
                 'where' => ['api_key' => 'Google AI Studio > Get API key. The key belongs to a Google Cloud project; billing is attached to that project.'],
                 'scopes' => ['Generative Language API enabled on the key\'s Google Cloud project', 'Billing enabled on the project for production traffic'],
                 'internal' => [
@@ -53,12 +53,12 @@ final class ProviderGuides
                     'Save as pending, press Test connection, then Activate.',
                 ],
                 'external' => [[
-                    'id' => 'ai_studio', 'title' => 'Create the API key', 'console_url' => 'https://aistudio.google.com/app/apikey', 'docs_url' => 'https://ai.google.dev/gemini-api/docs/api-key',
+                    'id' => 'ai_studio', 'title' => 'Create the API key', 'console_url' => 'https://aistudio.google.com/app/apikey', 'console_label' => 'Get Gemini API Key', 'docs_url' => 'https://ai.google.dev/gemini-api/docs/api-key',
                     'navigation' => ['Open Google AI Studio and sign in with the Google account that owns the project.', 'Click "Create API key" and choose (or create) a Google Cloud project.', 'Copy the key once; paste it into Talimi.'],
                     'permissions' => ['Generative Language API must be enabled on the project (AI Studio does this for new keys).'],
                     'steps' => [], 'values' => [], 'verify' => ['The connection test in Talimi lists the models for this key.'],
                 ], [
-                    'id' => 'billing', 'title' => 'Billing and quota', 'console_url' => 'https://console.cloud.google.com/billing', 'docs_url' => 'https://ai.google.dev/gemini-api/docs/rate-limits',
+                    'id' => 'billing', 'title' => 'Billing and quota', 'console_url' => 'https://console.cloud.google.com/billing', 'console_label' => 'Manage Gemini Billing', 'docs_url' => 'https://ai.google.dev/gemini-api/docs/rate-limits',
                     'navigation' => ['Cloud Console > Billing > link a billing account to the project that owns the key.', 'AI Studio > Usage and billing shows the tier and the per-minute/per-day limits.'],
                     'permissions' => ['Billing account administrator (or billing user) on the project.'],
                     'steps' => ['Without billing the free tier limits apply and requests fail with a quota error under load.'], 'values' => [], 'verify' => ['After enabling billing, run Test connection again and upload a real lecture.'],
@@ -66,28 +66,28 @@ final class ProviderGuides
                 'verify' => ['Test connection proves the key and model exist. It does NOT run a generation (that would bill the account): upload a short lecture to prove summaries end to end.'],
             ],
             'openai' => [
-                'purpose' => 'OpenAI is the alternative/fallback AI provider for chat answers and transcription.',
+                'purpose' => 'OpenAI is the backup AI for answers and transcription.',
                 'where' => ['api_key' => 'OpenAI Platform > API keys > Create new secret key (inside the project that should be billed).'],
                 'scopes' => ['A project API key with access to the models you select', 'Billing/credits on the OpenAI organization'],
                 'internal' => ['Paste the API key and organization/project fields if shown, choose the model.', 'Save as pending, Test connection, Activate.', 'Only select OpenAI as active/fallback in AI Settings when you accept its cost.'],
                 'external' => [[
-                    'id' => 'key', 'title' => 'Create the API key', 'console_url' => 'https://platform.openai.com/api-keys', 'docs_url' => 'https://platform.openai.com/docs/quickstart',
+                    'id' => 'key', 'title' => 'Create the API key', 'console_url' => 'https://platform.openai.com/api-keys', 'console_label' => 'Get OpenAI API Key', 'docs_url' => 'https://platform.openai.com/docs/quickstart',
                     'navigation' => ['Open the OpenAI Platform > select the correct Project (top-left).', 'API keys > Create new secret key > permissions "All" or restricted to the models endpoint and chat/transcription.', 'Copy the key once.'],
                     'permissions' => ['Owner or project member allowed to create keys.'], 'steps' => [], 'values' => [], 'verify' => [],
                 ], [
-                    'id' => 'billing', 'title' => 'Project and billing', 'console_url' => 'https://platform.openai.com/settings/organization/billing/overview', 'docs_url' => 'https://platform.openai.com/docs/guides/rate-limits',
+                    'id' => 'billing', 'title' => 'Project and billing', 'console_url' => 'https://platform.openai.com/settings/organization/billing/overview', 'console_label' => 'Manage OpenAI Billing', 'docs_url' => 'https://platform.openai.com/docs/guides/rate-limits',
                     'navigation' => ['Settings > Billing: add a payment method or prepaid credits.', 'Settings > Limits: set a monthly budget so usage cannot run away.'],
                     'permissions' => ['Organization owner.'], 'steps' => [], 'values' => [], 'verify' => ['Run Test connection; then use one OpenAI-backed feature.'],
                 ]],
                 'verify' => ['Test connection checks the key and model. It does not run a billed completion.'],
             ],
             'google_oauth' => [
-                'purpose' => 'Lets people sign in/sign up with Google and is the base for Calendar and Drive.',
+                'purpose' => 'Lets people sign in with Google. Also required for Calendar and Drive.',
                 'where' => ['client_id' => 'Google Cloud Console > APIs & Services > Credentials > your OAuth 2.0 Client ID.', 'client_secret' => 'Same page: the client secret (shown in the client\'s details).'],
                 'scopes' => ['openid', 'email', 'profile'],
                 'internal' => ['Paste Client ID and Client Secret, save as pending, test, activate.', 'Confirm the redirect URI shown below equals the one registered in Google.'],
                 'external' => [[
-                    'id' => 'client', 'title' => 'OAuth client (Web application)', 'console_url' => 'https://console.cloud.google.com/apis/credentials', 'docs_url' => 'https://developers.google.com/identity/protocols/oauth2/web-server',
+                    'id' => 'client', 'title' => 'OAuth client (Web application)', 'console_url' => 'https://console.cloud.google.com/apis/credentials', 'console_label' => 'Configure Google Login', 'docs_url' => 'https://developers.google.com/identity/protocols/oauth2/web-server',
                     'navigation' => ['Cloud Console > APIs & Services > Credentials > Create credentials > OAuth client ID.', 'Application type: Web application.', 'Add the values below under "Authorized JavaScript origins" and "Authorized redirect URIs".', 'Create, then copy Client ID and Client secret into Talimi.'],
                     'permissions' => ['Owner or Editor on the Google Cloud project.'], 'steps' => [],
                     'values' => [
@@ -96,7 +96,7 @@ final class ProviderGuides
                     ],
                     'verify' => ['Use "Continue with Google" on the sign-in page with a test user.'],
                 ], [
-                    'id' => 'consent', 'title' => 'OAuth consent screen', 'console_url' => 'https://console.cloud.google.com/apis/credentials/consent', 'docs_url' => 'https://support.google.com/cloud/answer/10311615',
+                    'id' => 'consent', 'title' => 'OAuth consent screen', 'console_url' => 'https://console.cloud.google.com/apis/credentials/consent', 'console_label' => 'Set up Google Consent Screen', 'docs_url' => 'https://support.google.com/cloud/answer/10311615',
                     'navigation' => ['APIs & Services > OAuth consent screen (or Google Auth Platform > Branding/Audience).', 'User type External; fill app name, support email, authorized domains (your public domain), privacy and terms links.', 'Add the scopes openid, email, profile.', 'While the app is in Testing, add every tester under "Test users"; publish to Production for the public.'],
                     'permissions' => ['Owner or Editor on the project.'], 'steps' => [], 'values' => [
                         ['name' => 'Authorized domain', 'value' => '{frontend_url}', 'note' => 'Use the registrable domain of this host.'],
@@ -106,12 +106,12 @@ final class ProviderGuides
                 'verify' => ['Sign in with Google as a test user and confirm you land on the dashboard with the right account.'],
             ],
             'google_calendar' => [
-                'purpose' => 'Two-way sync between Talimi sessions/events and each person\'s Google Calendar.',
+                'purpose' => 'Keeps Talimi sessions in sync with Google Calendar.',
                 'where' => [],
                 'scopes' => ['https://www.googleapis.com/auth/calendar.events'],
                 'internal' => ['Configure Google OAuth first (this integration depends on it).', 'Enable Calendar here, save as pending, test, activate.', 'Each person connects their own calendar from Settings > Connect Google Calendar.'],
                 'external' => [[
-                    'id' => 'api', 'title' => 'Enable the Calendar API', 'console_url' => 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com', 'docs_url' => 'https://developers.google.com/calendar/api/guides/overview',
+                    'id' => 'api', 'title' => 'Enable the Calendar API', 'console_url' => 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com', 'console_label' => 'Enable Calendar API', 'docs_url' => 'https://developers.google.com/calendar/api/guides/overview',
                     'navigation' => ['Open the API Library page for "Google Calendar API" in the same project as the OAuth client.', 'Click Enable.', 'OAuth consent screen > Scopes > add calendar.events.'],
                     'permissions' => ['Google Calendar API enabled', 'Scope calendar.events on the consent screen'],
                     'steps' => [], 'values' => [
@@ -123,12 +123,12 @@ final class ProviderGuides
                 'verify' => ['Book/accept a session while a test account is connected and confirm the event in Google Calendar; edit it there and confirm the change returns.'],
             ],
             'google_drive' => [
-                'purpose' => 'Lets people import lecture files from their own Google Drive (read-only).',
+                'purpose' => 'Lets people import lecture files from Google Drive.',
                 'where' => [],
                 'scopes' => ['https://www.googleapis.com/auth/drive.readonly'],
                 'internal' => ['Configure Google OAuth first.', 'Enable Drive here, save as pending, test, activate.', 'People connect Drive from the Drive page.'],
                 'external' => [[
-                    'id' => 'api', 'title' => 'Enable the Drive API', 'console_url' => 'https://console.cloud.google.com/apis/library/drive.googleapis.com', 'docs_url' => 'https://developers.google.com/drive/api/guides/about-sdk',
+                    'id' => 'api', 'title' => 'Enable the Drive API', 'console_url' => 'https://console.cloud.google.com/apis/library/drive.googleapis.com', 'console_label' => 'Enable Drive API', 'docs_url' => 'https://developers.google.com/drive/api/guides/about-sdk',
                     'navigation' => ['Open the API Library page for "Google Drive API" in the OAuth client\'s project.', 'Click Enable.', 'OAuth consent screen > Scopes > add drive.readonly (a restricted scope: Google verification is required before public launch).'],
                     'permissions' => ['Google Drive API enabled', 'Scope drive.readonly on the consent screen'],
                     'steps' => [], 'values' => [
@@ -140,7 +140,7 @@ final class ProviderGuides
                 'verify' => ['Import a real file from Drive and confirm it becomes a lecture.'],
             ],
             'smtp' => [
-                'purpose' => 'Sends password-reset and notification e-mail through your own SMTP mailbox when the CRM e-mail is not used.',
+                'purpose' => 'Sends password-reset and notification e-mail from your own mailbox.',
                 'where' => ['host' => 'Your mail provider\'s SMTP settings page.', 'username' => 'The mailbox or API user created at the provider.', 'password' => 'The mailbox password or an app/API password (never your personal login).'],
                 'scopes' => ['A mailbox allowed to send as the sender address', 'Outbound SMTP port open from the server (587 STARTTLS or 465 TLS)'],
                 'internal' => ['Set Mailer = smtp, Host, Port, Encryption, Username, Password, Sender address and name.', 'Save as pending, run Test connection with "send a test e-mail" to your own address, then Activate.'],
@@ -154,19 +154,19 @@ final class ProviderGuides
                 'verify' => ['Test connection with "send a test e-mail": the message must arrive in the admin\'s inbox. Authentication alone does not prove delivery.'],
             ],
             'webxceed' => [
-                'purpose' => 'WebXceed CRM sends every transactional Talimi e-mail (welcome, reset, session and offer notices).',
+                'purpose' => 'Sends Talimi e-mails (welcome, reset, session notices) through WebXceed CRM.',
                 'where' => ['api_key' => 'WebXceed CRM account > API / developer settings > API key.', 'from' => 'A sender address/name approved in your WebXceed account.'],
                 'scopes' => ['API key allowed to call the send-email endpoint', 'Sender approved in the account'],
                 'internal' => ['Paste the API key, set the sender, save as pending, run Test connection (send a test e-mail), then Activate.'],
                 'external' => [[
-                    'id' => 'account', 'title' => 'WebXceed account settings', 'console_url' => 'https://crm.webxceed.com', 'docs_url' => '',
+                    'id' => 'account', 'title' => 'WebXceed account settings', 'console_url' => 'https://crm.webxceed.com', 'console_label' => 'Open WebXceed Settings', 'docs_url' => '',
                     'navigation' => ['Sign in to the WebXceed CRM with the account that owns the Talimi mailbox.', 'Open the API/developer settings and create or copy the API key.', 'Make sure the sender address used in Talimi is approved for sending.'],
                     'permissions' => ['API key with e-mail send access'], 'steps' => [], 'values' => [], 'verify' => ['The test e-mail arrives in the requesting admin\'s inbox.'],
                 ]],
                 'verify' => ['Run Test connection with a test e-mail and check the inbox. A 2xx response means the CRM accepted the message, not that it was delivered.'],
             ],
             'reverb' => [
-                'purpose' => 'Laravel Reverb is the WebSocket server for real-time chat, notifications and message delivery.',
+                'purpose' => 'Powers live chat and instant notifications.',
                 'where' => ['app_id' => 'Your own value: any id, same on the Reverb server and in Talimi.', 'app_key' => 'Your own value: public key, also placed in the web build.', 'app_secret' => 'Your own value: generate a long random string; server-side only.'],
                 'scopes' => ['Reverb process running on the server', 'TLS terminated in front of it (wss://)', 'Reverse-proxy rules for /app and /apps'],
                 'internal' => ['Enter App ID, App key and App secret (same values as on the Reverb server).', 'Save as pending, run Test connection, activate, then restart the Reverb process (changes need a restart).'],
@@ -180,7 +180,7 @@ final class ProviderGuides
                     ],
                     'verify' => ['Open the app in two browsers as two users and send a message: it appears instantly in the other browser.'],
                 ], [
-                    'id' => 'frontend', 'title' => 'Web build (Vercel)', 'console_url' => 'https://vercel.com/dashboard', 'docs_url' => 'https://vercel.com/docs/projects/environment-variables',
+                    'id' => 'frontend', 'title' => 'Web build (Vercel)', 'console_url' => 'https://vercel.com/dashboard', 'console_label' => 'Open Vercel Settings', 'docs_url' => 'https://vercel.com/docs/projects/environment-variables',
                     'navigation' => ['Vercel > project > Settings > Environment Variables.', 'Set VITE_REVERB_APP_KEY, VITE_REVERB_HOST, VITE_REVERB_PORT and VITE_REVERB_SCHEME for the matching environment (Production vs Preview).', 'Redeploy: VITE_* values are baked in at build time.'],
                     'permissions' => ['Vercel project member with environment-variable access'],
                     'steps' => [], 'values' => [
@@ -207,7 +207,7 @@ final class ProviderGuides
                     'Activate only after the test passes. Nothing activates automatically.',
                 ],
                 'external' => [[
-                    'id' => 'console', 'title' => 'Green API console', 'console_url' => 'https://console.green-api.com', 'docs_url' => 'https://green-api.com/en/docs/api/receiving/technology-webhook-endpoint/',
+                    'id' => 'console', 'title' => 'Green API console', 'console_url' => 'https://console.green-api.com', 'console_label' => 'Open Green API Settings', 'docs_url' => 'https://green-api.com/en/docs/api/receiving/technology-webhook-endpoint/',
                     'navigation' => ['Sign in to the Green API console > Instances > open your instance.', 'If the state is not "authorized": scan the QR code with the platform WhatsApp number (WhatsApp > Linked devices).', 'Open the instance Settings (Change settings) and set the webhook fields below. Save and wait about a minute for Green API to restart the instance.'],
                     'permissions' => ['Owner of the Green API instance', 'Incoming webhook switch ON', 'Authorization header (webhookUrlToken) set'],
                     'steps' => [
@@ -239,12 +239,12 @@ final class ProviderGuides
                 'shared_secret' => ['webhook_secret'],
             ],
             'aws_storage' => [
-                'purpose' => 'Amazon S3 object storage for uploaded files (when the application is switched to S3).',
+                'purpose' => 'Stores uploaded files in Amazon S3.',
                 'where' => ['access_key_id' => 'AWS Console > IAM > Users > your user > Security credentials > Create access key.', 'secret_access_key' => 'Shown once when the access key is created.'],
                 'scopes' => ['s3:ListBucket on the bucket', 's3:GetObject, s3:PutObject, s3:DeleteObject on bucket/*'],
                 'internal' => ['Enter region, bucket and the access keys (or leave keys empty when the server has an IAM role).', 'Save as pending, run Test connection, activate.'],
                 'external' => [[
-                    'id' => 'iam', 'title' => 'Bucket, IAM policy and CORS', 'console_url' => 'https://console.aws.amazon.com/s3/', 'docs_url' => 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-policies-s3.html',
+                    'id' => 'iam', 'title' => 'Bucket, IAM policy and CORS', 'console_url' => 'https://console.aws.amazon.com/s3/', 'console_label' => 'Manage AWS Storage', 'docs_url' => 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-policies-s3.html',
                     'navigation' => ['S3 > Create bucket (block all public access ON) in the chosen region.', 'IAM > Policies > Create policy with the permissions listed, restricted to this bucket; attach it to a dedicated IAM user.', 'Only if the browser uploads/downloads directly: S3 > bucket > Permissions > CORS and allow your web origin.'],
                     'permissions' => ['s3:ListBucket', 's3:GetObject', 's3:PutObject', 's3:DeleteObject'],
                     'steps' => [], 'values' => [['name' => 'CORS AllowedOrigins (only for direct browser access)', 'value' => '{frontend_url}']],
@@ -253,7 +253,7 @@ final class ProviderGuides
                 'verify' => ['The connection test does not write an object. Upload and open one file after the application is configured to use S3 to prove storage end to end.'],
             ],
             'payments' => [
-                'purpose' => 'Reusable framework for a payment provider. No gateway is approved or activated: this section only shows what a future provider will need.',
+                'purpose' => 'Placeholder for a future payment provider. Nothing is active yet.',
                 'where' => [],
                 'scopes' => ['A merchant account approved by the owner', 'API credentials for BOTH sandbox and production (kept separate)', 'Webhook signing secret'],
                 'internal' => ['Not available yet: payments stay disabled until the owner approves a gateway and its scope.'],

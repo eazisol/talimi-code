@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, KeyRound, Loader2, Eye, Wand2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, Eye, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
 import { integrationsApi, type IntegrationDetail } from "@/lib/integrations-api";
 import { useAppT } from "@/lib/i18n-app";
@@ -42,31 +41,55 @@ const TONE: Record<string, string> = {
   disabled: "bg-muted text-muted-foreground",
 };
 
-/** The nine-state status plus the exact next action (never a generic error). */
-export function GuideStatusBar({ detail }: { detail: IntegrationDetail }) {
+/** One-line status + optional next action (only when action is needed). */
+export function GuideStatusBar({
+  detail,
+  compact = false,
+}: {
+  detail: IntegrationDetail;
+  compact?: boolean;
+}) {
   const { t } = useAppT();
   const g = t.integrationsAdmin.guide;
   const s = detail.status_detail;
   if (!s) return null;
+  const hasPending = !!detail.pending;
+  const stateLabel =
+    s.state === "pending_configuration" && !hasPending
+      ? g.states.configuredNotTested
+      : ((g.states as Record<string, string>)[s.state] ?? s.state);
+  const showAction =
+    s.state !== "operational" &&
+    !!s.next_action &&
+    !/^No action needed\.?/i.test(s.next_action) &&
+    !/^Nothing to do:/i.test(s.next_action);
   return (
-    <Alert data-testid="status-detail" data-state={s.state} className="border-border/70">
-      <AlertTitle className="flex flex-wrap items-center gap-2">
-        {g.sections.requiredActions}
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[s.state] ?? "bg-muted"}`}
-          data-testid="status-detail-state"
-        >
-          {(g.states as Record<string, string>)[s.state] ?? s.state}
+    <div
+      data-testid="status-detail"
+      data-state={s.state}
+      className={compact ? "flex flex-wrap items-center gap-2" : "space-y-1.5"}
+    >
+      <span
+        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[s.state] ?? "bg-muted"}`}
+        data-testid="status-detail-state"
+      >
+        {stateLabel}
+      </span>
+      {showAction ? (
+        <p className="text-sm text-muted-foreground" data-testid="status-next-action">
+          <span className="font-medium text-foreground">{g.nextAction}: </span>
+          {s.next_action}
+        </p>
+      ) : (
+        <span className="sr-only" data-testid="status-next-action">
+          {s.next_action}
         </span>
-      </AlertTitle>
-      <AlertDescription className="mt-1">
-        <p data-testid="status-next-action">{s.next_action}</p>
-      </AlertDescription>
-    </Alert>
+      )}
+    </div>
   );
 }
 
-function CopyButton({ id, text, label }: { id: string; text: string; label?: string }) {
+function CopyButton({ id, text }: { id: string; text: string }) {
   const { t } = useAppT();
   const c = useCopy();
   return (
@@ -76,7 +99,7 @@ function CopyButton({ id, text, label }: { id: string; text: string; label?: str
       variant="outline"
       className="h-7 gap-1 px-2 text-xs"
       onClick={() => void c.copy(id, text)}
-      aria-label={label ?? t.integrationsAdmin.guide.copy}
+      aria-label={t.integrationsAdmin.guide.copy}
       data-testid={`copy-${id}`}
     >
       {c.done === id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -85,94 +108,8 @@ function CopyButton({ id, text, label }: { id: string; text: string; label?: str
   );
 }
 
-function Steps({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <ol className="list-decimal space-y-1.5 ps-5 text-sm">
-      {items.map((step, i) => (
-        <li key={i} dir="auto">
-          {step}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Internal configuration: purpose, the exact credentials (names, env vars, where to get them) and the in-app steps. */
-export function GuideInternal({ detail }: { detail: IntegrationDetail }) {
-  const { t } = useAppT();
-  const a = t.integrationsAdmin;
-  const g = a.guide;
-  const guide = detail.guide;
-  if (!guide) return null;
-  return (
-    <Card className="border-border/70 p-5 shadow-soft" data-testid="guide-internal">
-      <h3 className="font-bold">{g.sections.internal}</h3>
-      <p className="mt-1 text-sm text-muted-foreground" dir="auto">
-        {guide.purpose}
-      </p>
-
-      {guide.credentials.length > 0 ? (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-start text-sm">
-            <thead className="text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="py-1.5 pe-3 text-start font-semibold">{g.credName}</th>
-                <th className="py-1.5 pe-3 text-start font-semibold">{g.credEnv}</th>
-                <th className="py-1.5 pe-3 text-start font-semibold">{g.credNeed}</th>
-                <th className="py-1.5 text-start font-semibold">{g.credWhere}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {guide.credentials.map((c) => (
-                <tr key={c.field} className="border-t border-border/60 align-top">
-                  <td className="py-2 pe-3 font-medium">
-                    {a.fields[`${detail.key}.${c.field}`] ?? c.label}
-                    {c.sensitive ? (
-                      <KeyRound className="ms-1 inline h-3 w-3 text-muted-foreground" />
-                    ) : null}
-                  </td>
-                  <td className="py-2 pe-3 font-mono text-xs" dir="ltr">
-                    {c.env_var ?? "—"}
-                  </td>
-                  <td className="py-2 pe-3">
-                    <Badge variant={c.required ? "default" : "secondary"}>
-                      {c.required ? g.required : g.optional}
-                    </Badge>
-                  </td>
-                  <td className="py-2 text-muted-foreground" dir="auto">
-                    {c.where ?? "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {guide.scopes.length > 0 ? (
-        <div className="mt-4">
-          <h4 className="text-sm font-semibold">{g.scopes}</h4>
-          <ul className="mt-1 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-            {guide.scopes.map((s) => (
-              <li key={s} dir="auto">
-                {s}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <div className="mt-4">
-        <h4 className="mb-1 text-sm font-semibold">{g.internalSteps}</h4>
-        <Steps items={guide.internal_steps} />
-      </div>
-    </Card>
-  );
-}
-
-/** External configuration: copyable values, console/doc links, navigation, permissions, verification. */
-export function GuideExternal({
+/** Compact copyable provider values + console link (no long prose). */
+export function CompactCopyValues({
   detail,
   canConfigure,
 }: {
@@ -184,11 +121,10 @@ export function GuideExternal({
   const withReauth = useWithReauth();
   const c = useCopy();
   const guide = detail.guide;
-  const key = detail.key;
   const [generated, setGenerated] = useState<string | null>(null);
 
   const generate = useMutation({
-    mutationFn: (field: string) => withReauth(() => integrationsApi.generateSecret(key, field)),
+    mutationFn: (field: string) => withReauth(() => integrationsApi.generateSecret(detail.key, field)),
     onSuccess: (res) => {
       setGenerated(res.value);
       toast.success(g.generatedToast);
@@ -199,7 +135,7 @@ export function GuideExternal({
     },
   });
   const reveal = useMutation({
-    mutationFn: (field: string) => withReauth(() => integrationsApi.revealSecret(key, field)),
+    mutationFn: (field: string) => withReauth(() => integrationsApi.revealSecret(detail.key, field)),
     onSuccess: async (res, field) => {
       await c.copy(`secret-${field}`, res.value);
     },
@@ -209,200 +145,255 @@ export function GuideExternal({
     },
   });
 
-  if (!guide || guide.external.length === 0) {
-    return (
-      <Card className="border-border/70 p-5 shadow-soft" data-testid="guide-external">
-        <h3 className="font-bold">{g.sections.external}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{g.noExternal}</p>
-      </Card>
-    );
-  }
+  if (!guide) return null;
+  const blocks = guide.external.filter((b) => b.values.length > 0 || b.console_url);
+  if (blocks.length === 0) return null;
+
+  // One button per destination URL (first label wins).
+  const seenConsole = new Set<string>();
 
   return (
-    <div className="space-y-4" data-testid="guide-external">
-      <h3 className="font-bold">{g.sections.external}</h3>
-      {guide.external.map((block) => (
-        <Card
-          key={block.id}
-          className="border-border/70 p-5 shadow-soft"
-          data-testid={`external-${block.id}`}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h4 className="font-semibold" dir="auto">
+    <div className="space-y-2" data-testid="guide-external">
+      <h3 className="text-sm font-semibold">{g.copyableTitle}</h3>
+      {blocks.map((block) => {
+        const consoleUrl = (block.console_url ?? "").trim();
+        const showConsole =
+          consoleUrl !== "" && !seenConsole.has(consoleUrl) && (seenConsole.add(consoleUrl), true);
+        const label = block.console_label?.trim() || g.openConsole;
+        return (
+        <div key={block.id} className="space-y-1.5" data-testid={`external-${block.id}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground" dir="auto">
               {block.title}
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {block.console_url ? (
-                <Button asChild size="sm" variant="outline" className="h-8 gap-1">
-                  <a href={block.console_url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" /> {g.openConsole}
-                  </a>
-                </Button>
-              ) : null}
-              {block.docs_url ? (
-                <Button asChild size="sm" variant="ghost" className="h-8 gap-1">
-                  <a href={block.docs_url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" /> {g.openDocs}
-                  </a>
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {block.values.length > 0 ? (
-            <div className="mt-3 space-y-2">
-              <p className="text-xs font-semibold uppercase text-muted-foreground">{g.values}</p>
-              {block.values.map((v) => (
-                <div
-                  key={v.name}
-                  className="rounded-lg border border-border/60 bg-muted/30 p-2.5"
-                  data-testid={`value-${v.name}`}
+            </p>
+            {showConsole ? (
+              <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                <a
+                  href={consoleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid={`console-link-${block.id}`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium" dir="ltr">
-                      {v.name}
-                    </span>
-                    {v.secret_field ? (
-                      <div className="flex flex-wrap gap-2">
-                        {canConfigure && guide.generate.includes(v.secret_field) ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 gap-1 px-2 text-xs"
-                            disabled={generate.isPending}
-                            onClick={() => generate.mutate(v.secret_field!)}
-                            data-testid="generate-secret"
-                          >
-                            {generate.isPending ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Wand2 className="h-3.5 w-3.5" />
-                            )}
-                            {g.generate}
-                          </Button>
-                        ) : null}
-                        {canConfigure ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 gap-1 px-2 text-xs"
-                            disabled={reveal.isPending}
-                            onClick={() => reveal.mutate(v.secret_field!)}
-                            data-testid="reveal-secret"
-                          >
-                            {reveal.isPending ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Eye className="h-3.5 w-3.5" />
-                            )}
-                            {g.copySecret}
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : v.copy && v.value ? (
-                      <CopyButton id={`${block.id}-${v.name}`} text={v.value} />
-                    ) : null}
-                  </div>
-                  {v.value ? (
-                    <code className="mt-1 block break-all text-xs" dir="ltr">
-                      {v.value}
-                    </code>
-                  ) : v.secret_field ? (
-                    <p className="mt-1 text-xs text-muted-foreground">{g.secretHidden}</p>
+                  <ExternalLink className="h-3.5 w-3.5" /> {label}
+                </a>
+              </Button>
+            ) : null}
+          </div>
+          {block.values.map((v) => (
+            <div
+              key={v.name}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5"
+              data-testid={`value-${v.name}`}
+            >
+              <div className="min-w-0 flex-1">
+                <span className="text-sm font-medium" dir="ltr">
+                  {v.name}
+                </span>
+                {v.value ? (
+                  <code className="mt-0.5 block break-all text-xs text-muted-foreground" dir="ltr">
+                    {v.value}
+                  </code>
+                ) : v.secret_field ? (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{g.secretHidden}</p>
+                ) : null}
+              </div>
+              {v.secret_field ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {canConfigure && guide.generate.includes(v.secret_field) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={generate.isPending}
+                      onClick={() => generate.mutate(v.secret_field!)}
+                      data-testid="generate-secret"
+                    >
+                      {generate.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="h-3.5 w-3.5" />
+                      )}
+                      {g.generate}
+                    </Button>
                   ) : null}
-                  {v.note ? (
-                    <p className="mt-1 text-xs text-muted-foreground" dir="auto">
-                      {v.note}
-                    </p>
+                  {canConfigure ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-2 text-xs"
+                      disabled={reveal.isPending}
+                      onClick={() => reveal.mutate(v.secret_field!)}
+                      data-testid="reveal-secret"
+                    >
+                      {reveal.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                      {g.copySecret}
+                    </Button>
                   ) : null}
                 </div>
-              ))}
-              {generated ? (
-                <Alert data-testid="generated-token">
-                  <AlertTitle>{g.generatedTitle}</AlertTitle>
-                  <AlertDescription>
-                    <p className="text-xs">{g.generatedHelp}</p>
-                    <code className="mt-2 block break-all rounded bg-muted p-2 text-xs" dir="ltr">
-                      {generated}
-                    </code>
-                    <div className="mt-2 flex gap-2">
-                      <CopyButton id="generated" text={generated} />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setGenerated(null)}
-                      >
-                        {g.hide}
-                      </Button>
-                    </div>
-                  </AlertDescription>
-                </Alert>
+              ) : v.copy && v.value ? (
+                <CopyButton id={`${block.id}-${v.name}`} text={v.value} />
               ) : null}
             </div>
-          ) : null}
-
-          {block.navigation.length > 0 ? (
-            <div className="mt-4">
-              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                {g.navigation}
-              </p>
-              <Steps items={block.navigation} />
+          ))}
+        </div>
+        );
+      })}
+      {generated ? (
+        <Alert data-testid="generated-token">
+          <AlertTitle>{g.generatedTitle}</AlertTitle>
+          <AlertDescription>
+            <p className="text-xs">{g.generatedHelp}</p>
+            <code className="mt-2 block break-all rounded bg-muted p-2 text-xs" dir="ltr">
+              {generated}
+            </code>
+            <div className="mt-2 flex gap-2">
+              <CopyButton id="generated" text={generated} />
+              <Button type="button" size="sm" variant="ghost" onClick={() => setGenerated(null)}>
+                {g.hide}
+              </Button>
             </div>
-          ) : null}
-          {block.permissions.length > 0 ? (
-            <div className="mt-4">
-              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                {g.permissions}
-              </p>
-              <ul className="list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-                {block.permissions.map((p) => (
-                  <li key={p} dir="auto">
-                    {p}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {block.steps.length > 0 ? (
-            <div className="mt-4">
-              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                {g.notes}
-              </p>
-              <Steps items={block.steps} />
-            </div>
-          ) : null}
-          {block.verify.length > 0 ? (
-            <div className="mt-4">
-              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                {g.howToVerify}
-              </p>
-              <ul className="list-disc space-y-1 ps-5 text-sm">
-                {block.verify.map((p) => (
-                  <li key={p} dir="auto">
-                    {p}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </Card>
-      ))}
-
-      {guide.verification.length > 0 ? (
-        <Card className="border-border/70 p-5 shadow-soft" data-testid="guide-verification">
-          <h4 className="font-semibold">{g.endToEnd}</h4>
-          <ul className="mt-2 list-disc space-y-1 ps-5 text-sm">
-            {guide.verification.map((p) => (
-              <li key={p} dir="auto">
-                {p}
-              </li>
-            ))}
-          </ul>
-        </Card>
+          </AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );
+}
+
+/** Short setup help: 3–5 steps + docs on demand. */
+export function SetupHelp({ detail }: { detail: IntegrationDetail }) {
+  const { t } = useAppT();
+  const g = t.integrationsAdmin.guide;
+  const guide = detail.guide;
+  const [more, setMore] = useState(false);
+  if (!guide) return null;
+
+  const primary = [
+    ...guide.internal_steps.slice(0, 3),
+    ...guide.external.flatMap((b) => b.navigation).slice(0, 2),
+  ].slice(0, 5);
+  const extra = [
+    ...guide.internal_steps.slice(3),
+    ...guide.external.flatMap((b) => [...b.navigation.slice(2), ...b.steps, ...b.verify]),
+    ...guide.verification,
+  ];
+  // Skip docs that duplicate a console destination already shown above.
+  const consoleUrls = new Set(
+    guide.external.map((b) => (b.console_url ?? "").trim()).filter(Boolean),
+  );
+  const docs: { title: string; url: string }[] = [];
+  const seenDocs = new Set<string>();
+  for (const b of guide.external) {
+    const url = (b.docs_url ?? "").trim();
+    if (!url || consoleUrls.has(url) || seenDocs.has(url)) continue;
+    seenDocs.add(url);
+    docs.push({ title: b.title, url });
+  }
+  const metaDocs = (detail.meta.documentation ?? "").trim();
+  if (metaDocs && !consoleUrls.has(metaDocs) && !seenDocs.has(metaDocs)) {
+    docs.push({ title: t.integrationsAdmin.labels.docs, url: metaDocs });
+  }
+
+  return (
+    <div className="space-y-3" data-testid="guide-internal">
+      {guide.credentials.length > 0 ? (
+        <ul className="space-y-1.5 text-sm" data-testid="guide-credentials">
+          {guide.credentials
+            .filter((c) => c.required || c.where)
+            .slice(0, 6)
+            .map((c) => (
+              <li key={c.field} data-testid={`cred-${c.field}`}>
+                <span className="font-medium">
+                  {t.integrationsAdmin.fields[`${detail.key}.${c.field}`] ?? c.label}
+                </span>
+                {c.required ? (
+                  <Badge variant="secondary" className="ms-1 text-[10px]">
+                    {g.required}
+                  </Badge>
+                ) : null}
+                {c.where ? (
+                  <span className="mt-0.5 block text-xs text-muted-foreground" dir="auto">
+                    {c.where}
+                  </span>
+                ) : null}
+                {c.env_var ? (
+                  <code className="mt-0.5 block font-mono text-[10px] text-muted-foreground" dir="ltr">
+                    {c.env_var}
+                  </code>
+                ) : null}
+              </li>
+            ))}
+        </ul>
+      ) : null}
+
+      {primary.length > 0 ? (
+        <ol className="list-decimal space-y-1 ps-5 text-sm">
+          {primary.map((step, i) => (
+            <li key={i} dir="auto">
+              {step}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted-foreground">{g.noExternal}</p>
+      )}
+
+      {docs.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {docs.map((d) => (
+            <Button key={d.url} asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+              <a href={d.url} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-3.5 w-3.5" /> {d.title}
+              </a>
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {extra.length > 0 ? (
+        <div>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0 text-xs"
+            onClick={() => setMore((v) => !v)}
+            data-testid="show-more-steps"
+          >
+            {more ? g.showLess : g.showMore}
+          </Button>
+          {more ? (
+            <ol className="mt-1 list-decimal space-y-1 ps-5 text-sm text-muted-foreground">
+              {extra.map((step, i) => (
+                <li key={i} dir="auto">
+                  {step}
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** @deprecated kept for any residual imports — prefer CompactCopyValues / SetupHelp */
+export function GuideInternal({ detail }: { detail: IntegrationDetail; embedded?: boolean }) {
+  return <SetupHelp detail={detail} />;
+}
+
+/** @deprecated kept for any residual imports */
+export function GuideExternal({
+  detail,
+  canConfigure,
+}: {
+  detail: IntegrationDetail;
+  canConfigure: boolean;
+  embedded?: boolean;
+}) {
+  return <CompactCopyValues detail={detail} canConfigure={canConfigure} />;
 }

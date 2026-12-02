@@ -31,25 +31,28 @@ final class IntegrationStatusResolver
     {
         $status = (string) ($health['status'] ?? HealthStatus::NOT_TESTED);
 
-        if ($isDisabledByScope || $status === HealthStatus::DISABLED || $status === HealthStatus::UNSUPPORTED) {
-            return $this->out(self::DISABLED, 'Nothing to do: this integration is switched off or out of the approved scope.', (string) ($health['reason'] ?? ''));
+        if ($isDisabledByScope || $status === HealthStatus::UNSUPPORTED) {
+            return $this->out(self::DISABLED, 'Nothing to do: this integration is out of the approved scope.', (string) ($health['reason'] ?? 'Out of scope.'));
+        }
+        if ($status === HealthStatus::DISABLED) {
+            return $this->out(self::DISABLED, 'Turn this integration on to configure and test it.', (string) ($health['reason'] ?? 'Disabled by an administrator.'));
         }
         if ($missing !== []) {
             return $hasAnyValue
                 ? $this->out(self::MISSING_CREDENTIALS, 'Enter: '.implode(', ', $missing).'.', 'Required settings are missing.')
-                : $this->out(self::NOT_CONFIGURED, 'Open "Internal configuration" and enter the required settings ('.implode(', ', $missing).').', 'Nothing is configured yet.');
+                : $this->out(self::NOT_CONFIGURED, 'Enter the required settings ('.implode(', ', $missing).').', 'Nothing is configured yet.');
         }
         if ($pendingVersion !== null) {
-            return $this->out(self::PENDING_CONFIGURATION, 'Saved version '.$pendingVersion.' is not active. Run "Test connection", then Activate.', 'A saved configuration is waiting to be tested and activated.');
+            return $this->out(self::PENDING_CONFIGURATION, 'Test the saved changes, then Activate.', 'Saved version '.$pendingVersion.' is waiting to be tested and activated.');
         }
         if (HealthStatus::isFailure($status) || $status === HealthStatus::REAUTHORIZATION_REQUIRED) {
-            return $this->out(self::FAILED, (string) ($health['reason'] ?? 'Open "Recent errors" and fix the reported problem.'), 'The last connection test failed ('.$status.').');
+            return $this->out(self::FAILED, (string) ($health['reason'] ?? 'Open Activity & history and fix the reported problem.'), 'The last connection test failed ('.$status.').');
         }
         if ($status === HealthStatus::EXTERNAL_SETUP_REQUIRED || $status === HealthStatus::RESTART_REQUIRED) {
-            return $this->out(self::EXTERNAL_SETUP_REQUIRED, $status === HealthStatus::RESTART_REQUIRED ? 'Restart the server process, then test again.' : 'Complete the "External configuration" steps, then test again.', (string) ($health['reason'] ?? ''));
+            return $this->out(self::EXTERNAL_SETUP_REQUIRED, $status === HealthStatus::RESTART_REQUIRED ? 'Restart the server process, then test again.' : 'Complete the provider console steps below, then test again.', (string) ($health['reason'] ?? ''));
         }
         if ($status === HealthStatus::NOT_TESTED || ($health['last_tested_at'] ?? null) === null) {
-            return $this->out(self::PENDING_CONFIGURATION, 'Run "Test connection".', 'Configured but never tested for this version.');
+            return $this->out(self::PENDING_CONFIGURATION, 'Run "Test connection".', 'Configured but not tested yet.');
         }
         if ($status === HealthStatus::CONNECTED) {
             $e2e = collect((array) ($health['checks'] ?? []))->firstWhere('name', 'end_to_end');
@@ -57,10 +60,10 @@ final class IntegrationStatusResolver
                 return $this->out(self::OPERATIONAL, 'No action needed.', 'Connected and end-to-end verified.');
             }
             if ($e2e !== null) {
-                return $this->out(self::E2E_PENDING, 'Follow the "Verification" steps: '.($e2e['message'] ?? 'prove the real flow once.'), 'Connection verified; the real flow has not been proven yet.');
+                return $this->out(self::E2E_PENDING, 'Run a real test to prove the full flow.', 'Login worked; end-to-end proof is still needed.');
             }
 
-            return $this->out(self::CONNECTION_VERIFIED, 'Follow the "Verification" steps to prove the real flow.', 'Connection verified.');
+            return $this->out(self::CONNECTION_VERIFIED, 'Run a real test to prove the full flow.', 'Connection verified.');
         }
 
         return $this->out(self::PENDING_CONFIGURATION, 'Run "Test connection".', (string) ($health['reason'] ?? ''));

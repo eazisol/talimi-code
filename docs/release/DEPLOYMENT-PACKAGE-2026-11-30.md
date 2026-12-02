@@ -153,3 +153,13 @@ Rollback is now `php artisan migrate:rollback --step=8 --force` (drops only the 
 - Service state: Queue Worker keeps its existing running state; Reverb and IIS ARR already configured (no change); Scheduler stays Disabled.
 - Commits: (1) `frontend/vercel.json` only; (2) consolidated tested release. Before pushing: verify project `createDeployments=disabled`, both `vercel.json` flags false, and that `vercel ls` shows no new deployment after the push. Frontend is deployed manually from a clean clone.
 - Repository hygiene: `/audit` blanket ignore removed (sanitized trackers/summaries committable; raw logs, screens, terminal dumps, sqlite and live-acceptance evidence ignored); QA mailbox from `LIVE_QA_MAILBOX` (not hard-coded); 16 scratch scripts ignored. Inventory: `COMMIT-GROUPS-2026-12-01-FILES.csv` (250 files, all mapped, 0 unmapped).
+
+## 16. Admin Integrations UX release (2026-12-02) — additive to the package above
+- **Scope (owner-approved):** Admin > Integrations compact professional UX for all 12 providers, plus purpose-specific provider console link labels. No change to save/test/activate/reauth/functional-test business rules; no credential schema change; encrypted configs and versions preserved as-is.
+- **Not frontend-only:** deploy **backend then frontend**.
+  - **Backend:** StatusResolver next-action copy, ProviderGuides (`console_label` + shortened purposes), MessageCatalog EN→AR/HE, SMTP/WebXceed wording.
+  - **Frontend:** compact `IntegrationPanel` / `GuidePanel` / `SchemaForm` / `FunctionalTests`, EN/AR/HE chrome, purpose-specific external links.
+- **New migrations required: 0.** Do not add names to the approved-migrations file for this commit. If staging still needs the earlier 10 from §10/§14, apply those under the existing gate — this UX commit alone needs **no** `migrate`.
+- **New env / Vercel vars: none.** No integration activation, no WhatsApp/payments/Scheduler/CPA change.
+- **Evidence (focused only, no full regression):** `audit/remediation/integrations-ux-2026-12-02/UX-VERIFICATION.md`; results in `TALIMI_PROJECT_PROGRESS.md` (PHPUnit Integration\* 28/28; Playwright `dec1-new-ui` 7/7; `admin-integrations` 9/9; console-label pass on Guide|Translation 13/13 + `dec1-new-ui` 7/7).
+- **Commit group:** 21 in `COMMIT-GROUPS-2026-11-30.md` (one consolidated local commit; **owner pushes and deploys manually**).

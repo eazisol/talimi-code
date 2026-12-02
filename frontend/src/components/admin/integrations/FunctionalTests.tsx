@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleDashed, Loader2, Play, XCircle, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,7 +29,9 @@ const ICON: Record<string, import("react").ReactElement> = {
 function ResultView({ result, label }: { result: FunctionalResult; label: string }) {
   const { t } = useAppT();
   const g = t.integrationsAdmin.guide.functional;
+  const [detailOpen, setDetailOpen] = useState(false);
   const done = result.status === "connected";
+  const failed = result.checks.find((c) => c.status === "failed");
   return (
     <div
       className="mt-3 rounded-lg border border-border/70 bg-muted/30 p-3"
@@ -39,39 +41,60 @@ function ResultView({ result, label }: { result: FunctionalResult; label: string
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant={done ? "default" : "secondary"}>{done ? g.passed : g.notPassed}</Badge>
         <span className="text-xs text-muted-foreground">
-          {label} · {result.latency_ms != null ? `${result.latency_ms} ms · ` : ""}
-          {new Date(result.tested_at).toLocaleString(dateLocale())}
+          {label}
+          {result.latency_ms != null ? ` · ${result.latency_ms} ms` : ""}
         </span>
       </div>
-      <ul className="mt-2 space-y-1.5 text-sm">
-        {result.checks.map((c, i) => (
-          <li
-            key={i}
-            className="flex items-start gap-2"
-            data-check={c.name}
-            data-check-status={c.status}
-          >
-            {ICON[c.status] ?? (
-              <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            )}
-            <span dir="auto">
-              <span className="font-medium">
-                {(g.checks as Record<string, string>)[c.name] ?? c.name}
-              </span>{" "}
-              — {c.message}
-            </span>
-          </li>
-        ))}
-      </ul>
       {result.message ? (
-        <p className="mt-2 text-xs text-muted-foreground" dir="auto">
+        <p className="mt-1 text-sm text-muted-foreground" dir="auto">
           {result.message}
         </p>
       ) : null}
+      {!done && failed ? (
+        <p className="mt-1 text-xs text-muted-foreground" dir="auto">
+          {failed.message}
+        </p>
+      ) : null}
       {result.evidence_recorded ? (
-        <p className="mt-2 text-xs font-medium text-success" data-testid="evidence-recorded">
+        <p className="mt-1 text-xs font-medium text-success" data-testid="evidence-recorded">
           {g.evidence}
         </p>
+      ) : null}
+      {result.checks.length > 0 ? (
+        <div className="mt-1">
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0 text-xs"
+            onClick={() => setDetailOpen((v) => !v)}
+          >
+            {detailOpen
+              ? t.integrationsAdmin.guide.showLess
+              : t.integrationsAdmin.guide.showDetails}
+          </Button>
+          {detailOpen ? (
+            <ul className="mt-1 space-y-1 text-sm">
+              {result.checks.map((c, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-2"
+                  data-check={c.name}
+                  data-check-status={c.status}
+                >
+                  {ICON[c.status] ?? (
+                    <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <span dir="auto">
+                    <span className="font-medium">
+                      {(g.checks as Record<string, string>)[c.name] ?? c.name}
+                    </span>{" "}
+                    — {c.message}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -208,30 +231,23 @@ function TestCard({
   const busy = server.isPending || wsBusy || google.isPending;
 
   return (
-    <Card className="border-border/70 p-5 shadow-soft" data-testid={`functional-${test.id}`}>
+    <div
+      className="rounded-lg border border-border/60 p-3"
+      data-testid={`functional-${test.id}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h4 className="font-semibold" dir="auto">
+        <h4 className="text-sm font-semibold" dir="auto">
           {test.title}
         </h4>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="outline">
-            {(g.kinds as Record<string, string>)[test.kind] ?? test.kind}
+        {test.proves_end_to_end ? (
+          <Badge variant="secondary" className="text-[10px]">
+            {g.provesE2e}
           </Badge>
-          {test.writes ? (
-            <Badge variant="secondary">{g.writes}</Badge>
-          ) : (
-            <Badge variant="outline">{g.readOnly}</Badge>
-          )}
-          {test.proves_end_to_end ? <Badge variant="secondary">{g.provesE2e}</Badge> : null}
-        </div>
+        ) : null}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground" dir="auto">
-        {test.description}
-      </p>
-
       {test.kind === "server" || test.kind === "attestation" ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {test.targets.length > 1 ? (
+          {test.targets.length > 1 && hasPending ? (
             <div className="grid gap-1.5 sm:col-span-2">
               <Label>{g.configuration}</Label>
               <div className="flex gap-2" role="radiogroup">
@@ -330,12 +346,18 @@ function TestCard({
           label={g.targets[result.target as "active" | "pending"] ?? result.target}
         />
       ) : null}
-    </Card>
+    </div>
   );
 }
 
 /** Admin functional testing center: real tests per integration, history and the e-mail / token safety notes. */
-export function FunctionalTests({ detail }: { detail: IntegrationDetail }) {
+export function FunctionalTests({
+  detail,
+  embedded = false,
+}: {
+  detail: IntegrationDetail;
+  embedded?: boolean;
+}) {
   const { t } = useAppT();
   const g = t.integrationsAdmin.guide.functional;
   const queryClient = useQueryClient();
@@ -352,6 +374,7 @@ export function FunctionalTests({ detail }: { detail: IntegrationDetail }) {
 
   // Back from Google's consent screen: read the outcome the server parked and show it
   const [googleResult, setGoogleResult] = useState<FunctionalResult | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
     if (detail.key !== "google_oauth" || typeof window === "undefined") return;
     const diag = new URLSearchParams(window.location.search).get("diag");
@@ -369,13 +392,24 @@ export function FunctionalTests({ detail }: { detail: IntegrationDetail }) {
 
   if (tests.length === 0) return null;
   const rows = (history.data?.data ?? []).filter((r) => r.trigger.startsWith("func")).slice(0, 8);
+  const isMail = detail.key === "smtp" || detail.key === "webxceed";
 
   return (
-    <div className="space-y-4" data-testid="functional-tests">
-      <div>
-        <h3 className="font-bold">{t.integrationsAdmin.guide.sections.functional}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{g.intro}</p>
-      </div>
+    <div className="space-y-3" data-testid="functional-tests">
+      {!embedded ? (
+        <div>
+          <h3 className="font-bold">{t.integrationsAdmin.guide.sections.functional}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{g.intro}</p>
+        </div>
+      ) : null}
+      {isMail ? (
+        <Alert data-testid="mail-spam-note">
+          <AlertDescription className="space-y-1 text-xs text-muted-foreground">
+            <p>{g.spamNote}</p>
+            <p>{g.neverAutoInbox}</p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {tests.map((test) => (
         <TestCard
           key={test.id}
@@ -387,29 +421,39 @@ export function FunctionalTests({ detail }: { detail: IntegrationDetail }) {
           }}
         />
       ))}
-      {googleResult ? (
-        <Card className="border-border/70 p-5 shadow-soft">
-          <ResultView result={googleResult} label={g.targets.active} />
-        </Card>
-      ) : null}
+      {googleResult ? <ResultView result={googleResult} label={g.targets.active} /> : null}
       {rows.length > 0 ? (
-        <Card className="border-border/70 p-5 shadow-soft" data-testid="functional-history">
-          <h4 className="font-semibold">{g.history}</h4>
-          <ul className="mt-2 space-y-1.5 text-sm">
-            {rows.map((r, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-2">
-                <Badge variant={r.status === "connected" ? "default" : "secondary"}>
-                  {r.status === "connected" ? g.passed : g.notPassed}
-                </Badge>
-                <span>{(g.triggers as Record<string, string>)[r.trigger] ?? r.trigger}</span>
-                <span className="text-xs text-muted-foreground">
-                  {r.latency_ms != null ? `${r.latency_ms} ms · ` : ""}
-                  {new Date(r.created_at).toLocaleString(dateLocale())}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div data-testid="functional-history">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs"
+            onClick={() => setHistoryOpen((v) => !v)}
+            data-testid="functional-history-toggle"
+          >
+            {historyOpen ? t.integrationsAdmin.guide.showLess : g.historyToggle}
+          </Button>
+          {historyOpen ? (
+            <div className="mt-2 rounded-md border border-border/60 p-3">
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">{g.history}</h4>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {rows.map((r, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-2">
+                    <Badge variant={r.status === "connected" ? "default" : "secondary"}>
+                      {r.status === "connected" ? g.passed : g.notPassed}
+                    </Badge>
+                    <span>{(g.triggers as Record<string, string>)[r.trigger] ?? r.trigger}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {r.latency_ms != null ? `${r.latency_ms} ms · ` : ""}
+                      {new Date(r.created_at).toLocaleString(dateLocale())}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
