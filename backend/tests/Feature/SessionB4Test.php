@@ -524,6 +524,8 @@ class SessionB4Test extends TestCase
     public function test_earnings_arithmetic_counts_only_completed_and_upcoming_and_rounds_per_session(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00', 'UTC'));
+        // The arithmetic below is written for a 15 % fee; the platform default is now 5 %, so pin the rate explicitly.
+        \App\Models\CommissionSetting::create(['model' => 'percentage', 'percentage_rate' => 0.15, 'fixed_fee_cents' => 0, 'currency' => 'ILS']);
         $p = $this->mentor();
         $mentor = User::find($p->user_id);
         $st = $this->user();

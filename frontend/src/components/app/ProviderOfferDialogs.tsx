@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useN7 } from "@/lib/i18n/n7";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -260,6 +261,8 @@ export function RequestPaymentDialog({
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
+  const n7 = useN7();
+  const [currency, setCurrency] = useState<"" | "USD" | "ILS">("");
 
   useEffect(() => {
     if (open) {
@@ -268,6 +271,7 @@ export function RequestPaymentDialog({
       setQuantity("");
       setTitle("");
       setDescription("");
+      setCurrency("");
     }
   }, [open]);
 
@@ -289,6 +293,7 @@ export function RequestPaymentDialog({
           message_quantity: qty ?? undefined,
           title: title.trim() || undefined,
           description: description.trim() || undefined,
+          currency: currency || undefined,
         },
         key.current,
       );
@@ -322,6 +327,19 @@ export function RequestPaymentDialog({
               dir="ltr"
               data-testid="offer-amount"
             />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-muted-foreground">{n7.billing.currency}</span>
+            <select
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as "" | "USD" | "ILS")}
+              data-testid="offer-currency"
+            >
+              <option value="">—</option>
+              <option value="USD">USD</option>
+              <option value="ILS">ILS</option>
+            </select>
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-muted-foreground">{o.packageQuantityLabel}</span>

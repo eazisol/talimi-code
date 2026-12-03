@@ -1,4 +1,5 @@
 import { useUploadAllowance } from "@/lib/upload-allowance";
+import { PendingRatingsCard } from "@/components/sessions/PendingRatingsCard";
 import { dateLocale } from "@/lib/i18n-lang";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -122,6 +123,7 @@ function Dashboard() {
         </Card>
       ) : (
         <>
+          <PendingRatingsCard />
           <div className="mb-6 overflow-hidden rounded-3xl bg-gradient-cta p-5 text-primary-foreground shadow-glow sm:p-8">
             <h1 className="font-display text-xl font-extrabold sm:text-3xl">
               {fill(

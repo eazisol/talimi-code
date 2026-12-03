@@ -94,7 +94,9 @@ Route::post('/auth/google/signup', [GoogleAuthController::class, 'completeSignup
 Route::get('/colleges', [CollegeController::class, 'index']);
 Route::get('/colleges/{id}/majors', [CollegeController::class, 'majors']);
 Route::get('/majors', [CollegeController::class, 'majorsList']);
+Route::get('/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'index']);
 Route::get('/plans', [PlanController::class, 'index']);
+Route::get('/billing/quote', [\App\Http\Controllers\Api\V1\BillingController::class, 'quote'])->middleware('throttle:60,1');
 Route::get('/blog', [BlogController::class, 'index']);
 Route::get('/blog/{slug}', [BlogController::class, 'show']);
 
@@ -383,6 +385,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Mentor's own profile & availability
     Route::get('/mentor/profile', [MentorProfileController::class, 'show'])->middleware('mentor');
     Route::put('/mentor/profile', [MentorProfileController::class, 'update'])->middleware('mentor');
+    Route::get('/mentor/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'mine'])->middleware('mentor');
+    Route::put('/mentor/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'syncMine'])->middleware('mentor');
+    Route::post('/mentor/subject-requests', [\App\Http\Controllers\Api\V1\SubjectController::class, 'storeRequest'])->middleware('mentor');
     Route::post('/mentor/profile/certificate', [MentorProfileController::class, 'uploadCertificate'])->middleware('mentor');
     Route::get('/mentor/availability', [MentorProfileController::class, 'availability'])->middleware('mentor');
     Route::put('/mentor/availability', [MentorProfileController::class, 'saveAvailability'])->middleware('mentor');
@@ -447,6 +452,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Admin — education reference data
     Route::middleware('admin')->group(function () {
+        Route::get('/admin/subjects', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'index']);
+        Route::post('/admin/subjects', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'storeSubject']);
+        Route::put('/admin/subjects/{id}', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'updateSubject']);
+        Route::put('/admin/subject-categories/{id}', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'updateCategory']);
+        Route::get('/admin/subject-requests', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'requests']);
+        Route::post('/admin/subject-requests/{id}/decide', [\App\Http\Controllers\Api\V1\AdminSubjectController::class, 'decide']);
+        Route::get('/admin/expenses/summary', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'summary']);
+        Route::get('/admin/expenses/records', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'records']);
+        Route::get('/admin/expenses/export', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'export']);
+        Route::get('/admin/expenses/rates', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'rates']);
+        Route::post('/admin/expenses/rates', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'storeRate']);
+        Route::post('/admin/expenses/infrastructure', [\App\Http\Controllers\Api\V1\AdminExpensesController::class, 'storeInfrastructure']);
         Route::get('/admin/colleges', [AdminEducationController::class, 'colleges']);
         Route::post('/admin/colleges', [AdminEducationController::class, 'storeCollege']);
         Route::put('/admin/colleges/{id}', [AdminEducationController::class, 'updateCollege']);
@@ -491,9 +508,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/sessions/{id}', [SessionController::class, 'show']);
     Route::post('/sessions/{id}', [SessionController::class, 'update']);
     Route::post('/sessions/{id}/share-link', [SessionController::class, 'shareLink']);
+    Route::get('/sessions/{id}/materials', [\App\Http\Controllers\Api\V1\SessionMaterialController::class, 'index']);
+    Route::put('/sessions/{id}/materials/{kind}', [\App\Http\Controllers\Api\V1\SessionMaterialController::class, 'save']);
+    Route::post('/sessions/{id}/materials/{kind}/share', [\App\Http\Controllers\Api\V1\SessionMaterialController::class, 'share']);
+    Route::post('/sessions/{id}/materials/{kind}/revoke', [\App\Http\Controllers\Api\V1\SessionMaterialController::class, 'revoke']);
     Route::get('/mentor/students', [SessionController::class, 'students'])->middleware('mentor');
 
     // Reviews
+    Route::get('/ratings/pending', [\App\Http\Controllers\Api\V1\PendingRatingsController::class, 'index']);
     Route::get('/reviews', [SessionReviewController::class, 'index']);
     Route::post('/sessions/{id}/review', [SessionReviewController::class, 'store']);
     Route::put('/reviews/{id}', [SessionReviewController::class, 'update']);
@@ -523,6 +545,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/study/cards/{id}/review', [StudyController::class, 'review'])->middleware('student');
 
     // Checkout
+    Route::get('/subscription', [\App\Http\Controllers\Api\V1\BillingController::class, 'subscription']);
+    Route::post('/subscription/cancel', [\App\Http\Controllers\Api\V1\BillingController::class, 'cancel'])->middleware('not-impersonating');
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('not-impersonating');
     Route::post('/checkout/{id}/confirm', [CheckoutController::class, 'confirm'])->middleware('not-impersonating');
 

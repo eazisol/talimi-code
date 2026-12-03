@@ -60,7 +60,8 @@ class LectureRetry
             return 'This lecture is still being processed. Give it a few more minutes.';
         }
 
-        if (! $lecture->audio_path && ! $lecture->summary) {
+        // PDF/text lectures keep their source in document_path and have no audio at all.
+        if (! $lecture->audio_path && ! $lecture->document_path && ! $lecture->summary) {
             return 'The original recording is no longer available.';
         }
 

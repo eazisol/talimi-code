@@ -147,7 +147,7 @@ function Pricing() {
                   </div>
                   {isStudentPlan && p.verifiedMonthly !== null && !verifiedStudent && (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      {fill(t.pricing.verifiedPriceNote, { price: String(notePrice) })}
+                      {fill(t.pricing.verifiedPriceNote, { price: "$" + String(notePrice) })}
                     </p>
                   )}
                   <ul className="mt-6 space-y-3">

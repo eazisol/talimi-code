@@ -5,7 +5,7 @@
 const en = {
   chatOffers: {
     requestBooking: "Request booking",
-    requestPayment: "Request payment",
+    requestPayment: "Request additional payment",
     bookingOffer: "Booking offer",
     paymentRequest: "Payment request",
     status: {
@@ -78,7 +78,7 @@ const en = {
 const ar: typeof en = {
   chatOffers: {
     requestBooking: "طلب حجز",
-    requestPayment: "طلب دفع",
+    requestPayment: "طلب دفعة إضافية",
     bookingOffer: "عرض حجز",
     paymentRequest: "طلب دفع",
     status: {
@@ -149,7 +149,7 @@ const ar: typeof en = {
 const he: typeof en = {
   chatOffers: {
     requestBooking: "בקשת הזמנה",
-    requestPayment: "בקשת תשלום",
+    requestPayment: "בקשת תשלום נוסף",
     bookingOffer: "הצעת הזמנה",
     paymentRequest: "בקשת תשלום",
     status: {

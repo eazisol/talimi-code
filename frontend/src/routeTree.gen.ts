@@ -53,6 +53,7 @@ import { Route as AdminBlogRouteImport } from './routes/admin.blog'
 import { Route as AdminChatbotRouteImport } from './routes/admin.chatbot'
 import { Route as AdminCollegesRouteImport } from './routes/admin.colleges'
 import { Route as AdminCommunityRouteImport } from './routes/admin.community'
+import { Route as AdminExpensesRouteImport } from './routes/admin.expenses'
 import { Route as AdminFeedbacksRouteImport } from './routes/admin.feedbacks'
 import { Route as AdminIntegrationsRouteImport } from './routes/admin.integrations'
 import { Route as AdminListRouteImport } from './routes/admin.list'
@@ -61,6 +62,7 @@ import { Route as AdminMentorsRouteImport } from './routes/admin.mentors'
 import { Route as AdminOrdersRouteImport } from './routes/admin.orders'
 import { Route as AdminProcessingRouteImport } from './routes/admin.processing'
 import { Route as AdminReviewsRouteImport } from './routes/admin.reviews'
+import { Route as AdminSubjectsRouteImport } from './routes/admin.subjects'
 import { Route as AdminSummariesRouteImport } from './routes/admin.summaries'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AdminWhatsappRouteImport } from './routes/admin.whatsapp'
@@ -308,6 +310,11 @@ const AdminCommunityRoute = AdminCommunityRouteImport.update({
   path: '/community',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminExpensesRoute = AdminExpensesRouteImport.update({
+  id: '/expenses',
+  path: '/expenses',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminFeedbacksRoute = AdminFeedbacksRouteImport.update({
   id: '/feedbacks',
   path: '/feedbacks',
@@ -346,6 +353,11 @@ const AdminProcessingRoute = AdminProcessingRouteImport.update({
 const AdminReviewsRoute = AdminReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSubjectsRoute = AdminSubjectsRouteImport.update({
+  id: '/subjects',
+  path: '/subjects',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSummariesRoute = AdminSummariesRouteImport.update({
@@ -523,6 +535,7 @@ export interface FileRoutesByFullPath {
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
@@ -531,6 +544,7 @@ export interface FileRoutesByFullPath {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -598,6 +612,7 @@ export interface FileRoutesByTo {
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
@@ -606,6 +621,7 @@ export interface FileRoutesByTo {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -678,6 +694,7 @@ export interface FileRoutesById {
   '/admin/chatbot': typeof AdminChatbotRoute
   '/admin/colleges': typeof AdminCollegesRoute
   '/admin/community': typeof AdminCommunityRoute
+  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/feedbacks': typeof AdminFeedbacksRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/list': typeof AdminListRoute
@@ -686,6 +703,7 @@ export interface FileRoutesById {
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -760,6 +778,7 @@ export interface FileRouteTypes {
     | '/admin/chatbot'
     | '/admin/colleges'
     | '/admin/community'
+    | '/admin/expenses'
     | '/admin/feedbacks'
     | '/admin/integrations'
     | '/admin/list'
@@ -768,6 +787,7 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/subjects'
     | '/admin/summaries'
     | '/admin/users'
     | '/admin/whatsapp'
@@ -835,6 +855,7 @@ export interface FileRouteTypes {
     | '/admin/chatbot'
     | '/admin/colleges'
     | '/admin/community'
+    | '/admin/expenses'
     | '/admin/feedbacks'
     | '/admin/integrations'
     | '/admin/list'
@@ -843,6 +864,7 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/subjects'
     | '/admin/users'
     | '/admin/whatsapp'
     | '/auth/callback'
@@ -914,6 +936,7 @@ export interface FileRouteTypes {
     | '/admin/chatbot'
     | '/admin/colleges'
     | '/admin/community'
+    | '/admin/expenses'
     | '/admin/feedbacks'
     | '/admin/integrations'
     | '/admin/list'
@@ -922,6 +945,7 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/subjects'
     | '/admin/summaries'
     | '/admin/users'
     | '/admin/whatsapp'
@@ -1308,6 +1332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCommunityRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/expenses': {
+      id: '/admin/expenses'
+      path: '/expenses'
+      fullPath: '/admin/expenses'
+      preLoaderRoute: typeof AdminExpensesRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/feedbacks': {
       id: '/admin/feedbacks'
       path: '/feedbacks'
@@ -1362,6 +1393,13 @@ declare module '@tanstack/react-router' {
       path: '/reviews'
       fullPath: '/admin/reviews'
       preLoaderRoute: typeof AdminReviewsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/subjects': {
+      id: '/admin/subjects'
+      path: '/subjects'
+      fullPath: '/admin/subjects'
+      preLoaderRoute: typeof AdminSubjectsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/summaries': {
@@ -1568,6 +1606,7 @@ interface AdminRouteChildren {
   AdminChatbotRoute: typeof AdminChatbotRoute
   AdminCollegesRoute: typeof AdminCollegesRoute
   AdminCommunityRoute: typeof AdminCommunityRoute
+  AdminExpensesRoute: typeof AdminExpensesRoute
   AdminFeedbacksRoute: typeof AdminFeedbacksRoute
   AdminIntegrationsRoute: typeof AdminIntegrationsRoute
   AdminListRoute: typeof AdminListRoute
@@ -1576,6 +1615,7 @@ interface AdminRouteChildren {
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminProcessingRoute: typeof AdminProcessingRoute
   AdminReviewsRoute: typeof AdminReviewsRoute
+  AdminSubjectsRoute: typeof AdminSubjectsRoute
   AdminSummariesRoute: typeof AdminSummariesRouteWithChildren
   AdminUsersRoute: typeof AdminUsersRoute
   AdminWhatsappRoute: typeof AdminWhatsappRoute
@@ -1587,6 +1627,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminChatbotRoute: AdminChatbotRoute,
   AdminCollegesRoute: AdminCollegesRoute,
   AdminCommunityRoute: AdminCommunityRoute,
+  AdminExpensesRoute: AdminExpensesRoute,
   AdminFeedbacksRoute: AdminFeedbacksRoute,
   AdminIntegrationsRoute: AdminIntegrationsRoute,
   AdminListRoute: AdminListRoute,
@@ -1595,6 +1636,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminOrdersRoute: AdminOrdersRoute,
   AdminProcessingRoute: AdminProcessingRoute,
   AdminReviewsRoute: AdminReviewsRoute,
+  AdminSubjectsRoute: AdminSubjectsRoute,
   AdminSummariesRoute: AdminSummariesRouteWithChildren,
   AdminUsersRoute: AdminUsersRoute,
   AdminWhatsappRoute: AdminWhatsappRoute,

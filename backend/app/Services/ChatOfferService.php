@@ -135,7 +135,7 @@ class ChatOfferService
             'description' => $this->clean($data['description'] ?? null, 2000),
             'price_cents' => $amount,
             'message_quantity' => $quantity,
-            'currency' => null, // not decided with the client
+            'currency' => isset($data['currency']) ? strtoupper((string) $data['currency']) : null, // USD|ILS when the provider chose one; never converted
             'expires_at' => CarbonImmutable::now()->addDays($this->expiryDays()),
         ], $idempotencyKey);
     }

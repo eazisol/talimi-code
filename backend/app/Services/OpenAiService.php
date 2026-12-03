@@ -101,7 +101,7 @@ class OpenAiService implements AiSummaryProvider
             throw new AiRequestFailedException('OpenAI transcription returned empty text.');
         }
 
-        $this->logRequest($lecture, $this->transcribeModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->transcribeModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         return $text;
     }
@@ -141,7 +141,7 @@ class OpenAiService implements AiSummaryProvider
         );
 
         $tokensUsed = (int) data_get($result, 'usage.total_tokens', 0);
-        $this->logRequest($lecture, $this->summaryModel, $tokensUsed, $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, $tokensUsed, $this->elapsedMs($startTime), $result);
 
         $content = $this->stripCodeFence((string) data_get($result, 'choices.0.message.content', ''));
 
@@ -191,7 +191,7 @@ class OpenAiService implements AiSummaryProvider
             return [];
         }
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = (string) data_get($result, 'choices.0.message.content', '[]');
         $cards = json_decode($raw, true);
@@ -244,7 +244,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = (string) data_get($result, 'choices.0.message.content', '[]');
         $decoded = json_decode($raw, true);
@@ -300,7 +300,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode((string) data_get($result, 'choices.0.message.content', '[]'), true);
 
@@ -353,7 +353,7 @@ class OpenAiService implements AiSummaryProvider
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
 
@@ -391,7 +391,7 @@ class OpenAiService implements AiSummaryProvider
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
         if ($answer === '') {
@@ -415,7 +415,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
         $decoded = json_decode($raw, true);
@@ -443,7 +443,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
         $decoded = json_decode($raw, true);
@@ -639,6 +639,10 @@ class OpenAiService implements AiSummaryProvider
 
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null): never
     {
+        app(AiUsageRecorder::class)->record('openai', 'unknown', (string) (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3)[2]['function'] ?? 'unknown'), $lecture, 0, [
+            'status' => match (true) { $status === 429 => 'rate_limited', in_array($status, [500, 502, 503, 504], true) => 'unavailable', default => 'failed' },
+        ]);
+
         Log::error('OpenAI '.$message, [
             'lecture_id' => $lecture?->id,
             'status' => $status,
@@ -655,14 +659,14 @@ class OpenAiService implements AiSummaryProvider
         };
     }
 
-    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs): void
+    /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
     {
-        AiRequest::create([
-            'lecture_id' => $lecture?->id,
-            'model' => $model,
-            'tokens_used' => $tokensUsed,
-            'duration_ms' => $durationMs,
-            'created_at' => now(),
+        $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';
+        $input = data_get($result, 'usage.input_tokens', data_get($result, 'usage.prompt_tokens')); $output = data_get($result, 'usage.output_tokens', data_get($result, 'usage.completion_tokens'));
+        app(AiUsageRecorder::class)->record('openai', $model, (string) $feature, $lecture, $durationMs, [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output, 'total' => $tokensUsed,
+            'audio_seconds' => str_contains(strtolower((string) $feature), 'transcri') ? $lecture?->duration_seconds : null,
         ]);
     }
 }

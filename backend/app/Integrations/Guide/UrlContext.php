@@ -18,6 +18,16 @@ final class UrlContext
         $scheme = (string) ($reverb['scheme'] ?? 'https');
         $host = (string) ($reverb['host'] ?? '');
 
+        // REVERB_HOST can be the loopback address the API publishes to on the server. The browser (and the VITE_REVERB_*
+        // build values shown to the administrator) must use the public host: the API host that proxies /app to Reverb.
+        if (in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1', '0.0.0.0'], true)) {
+            $publicHost = (string) parse_url($api, PHP_URL_HOST);
+            if ($publicHost !== '' && ! in_array(strtolower($publicHost), ['127.0.0.1', 'localhost', '::1'], true)) {
+                $host = $publicHost;
+                $scheme = (string) (parse_url($api, PHP_URL_SCHEME) ?: 'https');
+            }
+        }
+
         return [
             'api_url' => $api,
             'frontend_url' => $front,

@@ -40,10 +40,10 @@ await test("L-PLAN-REM", "Planner", "Reminder: create, edit, snooze, list and de
   return `created ${r.id}, edited, listed, hidden from another student (${other.status}), deleted`;
 });
 await test("L-PLAN-EXAM", "Planner", "Exam: create with date, list, update, delete", async () => {
-  const c = await post("/assistant/exams", { title: "QA midterm", exam_date: inDays(10).slice(0, 10), subject: "Biology" }, { token: tokS });
+  const c = await post("/assistant/exams", { title: "QA midterm", exam_at: inDays(10), subject: "Biology" }, { token: tokS });
   expect([200, 201].includes(c.status), `create ${c.status} ${c.text.slice(0, 220)}`);
   const e = c.json.exam ?? c.json.data ?? c.json;
-  const u = await put(`/assistant/exams/${e.id}`, { title: "QA midterm edited", exam_date: inDays(11).slice(0, 10), subject: "Biology" }, { token: tokS });
+  const u = await put(`/assistant/exams/${e.id}`, { title: "QA midterm edited", exam_at: inDays(11), subject: "Biology" }, { token: tokS });
   expect(u.status === 200, `update ${u.status} ${u.text.slice(0, 200)}`);
   const d = await del(`/assistant/exams/${e.id}`, { token: tokS });
   expect([200, 204].includes(d.status), `delete ${d.status}`);

@@ -59,6 +59,9 @@ class ChatOfferController extends Controller
     public function store(Request $request, int $id): JsonResponse
     {
         $conversation = $this->conversationFor($request, $id);
+        if (is_string($request->input('currency'))) {
+            $request->merge(['currency' => strtoupper($request->input('currency'))]);
+        }
         $data = $request->validate([
             'kind' => ['required', Rule::in([ChatOffer::KIND_BOOKING, ChatOffer::KIND_PAYMENT])],
             'title' => ['nullable', 'string', 'max:160'],
@@ -69,6 +72,7 @@ class ChatOfferController extends Controller
             'slots.*' => ['string', 'max:20'],
             'amount_cents' => ['required_if:kind,payment', 'nullable', 'integer', 'min:1', 'max:'.ChatOfferService::MAX_AMOUNT_CENTS],
             'message_quantity' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('chat_packages.max_messages', 1000)],
+            'currency' => ['nullable', 'in:USD,ILS'], // buyer currency chosen by the provider; never converted
         ]);
         $key = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
 

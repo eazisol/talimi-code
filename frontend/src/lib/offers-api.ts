@@ -78,6 +78,7 @@ export const offersApi = {
       message_quantity?: number;
       title?: string;
       description?: string;
+      currency?: "USD" | "ILS";
     },
     key: string,
   ) =>

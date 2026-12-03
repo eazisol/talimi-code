@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PendingRatingsCard } from "@/components/sessions/PendingRatingsCard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -255,6 +256,8 @@ function MentorDashboard() {
       {auth.user?.role === "mentor" && auth.user.provider && !auth.user.provider.active && (
         <ProviderStatusCard status={auth.user.provider} compact />
       )}
+
+      <PendingRatingsCard />
 
       {/* Welcome */}
       <div className="mb-6 overflow-hidden rounded-2xl bg-gradient-cta p-6 text-primary-foreground shadow-glow sm:p-8">

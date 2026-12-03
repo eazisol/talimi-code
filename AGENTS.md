@@ -105,3 +105,20 @@ On top of the configuration guide above, every integration MUST declare real fun
 - "operational" requires passing end-to-end evidence from such a test on the active configuration (`proves_end_to_end`);
 - payments only get a sandbox readiness description until an owner-approved gateway exists: no real transaction, refund or payout, ever.
 Tests of this center use mocked providers in the suite (`Http::fake`) and are NEVER reported as live verification.
+
+## Client decisions of 2026-12-02/03 (confirmed by the client; implemented under NEW requirement IDs, separate from the original 70)
+
+- Free plan: 3 lectures per week, 120 minutes per lecture, free community access. Paid plan prices/trial/discounts are NOT decided: never invent them.
+- Buyer currencies: USD or ILS. VAT 18 %. Platform commission default 5 % (the fixed-fee model stays available but is not the default).
+  The buyer pays the payment-processing fee. VAT base (inclusive/exclusive, on commission/processing fee) and the FX source are NOT confirmed:
+  money is calculated in integer minor units with stored snapshots, and no FX conversion is assumed.
+- Cancelling a subscription stops future renewal; no refund. Entitlement after cancellation is unconfirmed. No gateway is activated.
+- Chat packages: the provider sets price and message limit and manually sends a "Request Additional Payment" offer (provider-set amount, optional
+  description). There is NO automatic message counting or restriction, and no entitlement without a verified payment.
+- Two-way ratings after completed meetings (five-star is provisional). Public aggregate provider ratings; complaints are private (admin only).
+  Provider->student ratings stay restricted to authorized providers and admins (earlier confirmed decision wins until the client says otherwise).
+- The provider independently controls whether the meeting summary and recording are shared with the student (consent, notification, revocation).
+  Real Zoom detection needs Zoom credentials; a manual URL is not "complete". No Zoom recording without authorization.
+- AI usage and cost are tracked per request with a cost status (actual/calculated/free_tier/estimated/unknown). Rates are effective-dated; never
+  invent or back-fill rates. The Admin Expenses dashboard is admin-only.
+- Subject categories are database-driven (10 university groups), searchable, EN/AR/HE, with a missing-subject request -> admin approve/reject -> provider notification flow.

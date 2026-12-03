@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PriceBreakdown } from "@/components/billing/PriceBreakdown";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { AppShell } from "@/components/app/AppShell";
@@ -33,6 +34,7 @@ function CheckoutPage() {
   const { t } = useAppT();
   const [plans, setPlans] = useState<PlanDto[]>([]);
   const [selected, setSelected] = useState<string | number | null>(null);
+  const selectedPlan = plans.find((p) => p.id === selected || p.code === selected) ?? null;
   const [status, setStatus] = useState<"idle" | "processing" | "success">("idle");
   const [error, setError] = useState("");
 
@@ -133,6 +135,9 @@ function CheckoutPage() {
                 {status === "processing" ? t.checkout.processing : t.checkout.confirm}
               </Button>
             </Card>
+            {selectedPlan && selectedPlan.price_cents > 0 && (
+              <PriceBreakdown priceMinor={selectedPlan.price_cents} />
+            )}
           </>
         )}
       </div>

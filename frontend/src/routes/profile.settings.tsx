@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SubscriptionCard } from "@/components/billing/SubscriptionCard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
@@ -443,6 +444,10 @@ function ProfileSettings() {
             </Button>
           </div>
         </Card>
+
+        <div className="mt-6">
+          <SubscriptionCard />
+        </div>
 
         <SecurityLogCard />
 

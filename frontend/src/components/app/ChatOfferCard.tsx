@@ -129,6 +129,7 @@ export function ChatOfferCard({
           <dt>{booking ? o.price : o.amount}</dt>
           <dd className="font-medium text-foreground" dir="ltr">
             {money(offer.amount_cents)}
+            {offer.currency ? ` ${offer.currency}` : ""}
           </dd>
         </div>
         {offer.expires_at && pending && (

@@ -35,6 +35,14 @@ class MentorController extends Controller
             }
         }
 
+        // Structured subject filters (database-driven catalog): a subject slug and/or a whole category slug.
+        if ($subject = trim((string) $request->query('subject'))) {
+            $query->whereHas('subjects', fn ($q) => $q->where('subjects.slug', $subject));
+        }
+        if ($category = trim((string) $request->query('subject_category'))) {
+            $query->whereHas('subjects.category', fn ($q) => $q->where('subject_categories.slug', $category));
+        }
+
         // Language is stored in a JSON array; match the exact quoted element.
         if ($language = trim((string) $request->query('language'))) {
             $encoded = substr(json_encode($language, JSON_UNESCAPED_UNICODE), 1, -1);

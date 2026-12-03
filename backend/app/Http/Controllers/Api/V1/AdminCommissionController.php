@@ -21,6 +21,8 @@ class AdminCommissionController extends Controller
         return response()->json(['data' => [
             'active' => CommissionCalculator::fromConfig()->describe(),
             'source' => CommissionSetting::active() ? 'admin' : 'default',
+            'confirmed_policy' => ['model' => 'percentage', 'percentage_rate' => \App\Support\CommissionPolicy::RATE],
+            'differs_from_confirmed_policy' => \App\Support\CommissionPolicy::differs(CommissionCalculator::fromConfig()->describe()),
             'history' => CommissionSetting::query()->with('admin:id,name')->latest('id')->limit(50)->get()->map(fn ($s) => [
                 'id' => $s->id, 'model' => $s->model, 'percentage_rate' => $s->percentage_rate, 'fixed_fee_cents' => $s->fixed_fee_cents,
                 'currency' => $s->currency, 'note' => $s->note, 'changed_by' => $s->admin?->name, 'created_at' => $s->created_at?->toIso8601String(),

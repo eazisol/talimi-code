@@ -1,0 +1,13 @@
+integration,configuration,authentication,connection,functional_test,end_to_end,operational_status,remaining_blocker
+ai_settings,configured (Gemini primary),n/a,connected (stale 2026-11-27),not proven,not proven,NOT OPERATIONAL,Gemini 503/daily quota
+gemini,key stored (masked in UI),accepted 2026-11-27 (stale),65 models listed (stale),LIVE FAIL 2026-12-02: HTTP 503 high demand on gemini-3.6-flash / 3.7-flash / 3.5-flash; lectures also hit daily-quota 429,not proven,NOT OPERATIONAL,Google capacity / quota or paid tier; owner action
+openai,not configured,n/a,n/a,n/a,n/a,NOT CONFIGURED,No key (optional; unapproved paid usage)
+google_oauth,configured,start URL 302 to accounts.google.com (API),connected (stale),consent not completed,not proven,NOT VERIFIED,Authorized Google consent by a QA Google account
+google_calendar,configured,consent URL generated,connected (stale),not run,not proven,NOT VERIFIED,Google consent
+google_drive,external setup required,import refuses cleanly 409 when not connected,n/a,not run,not proven,NOT VERIFIED,Drive API enable + Google consent
+smtp,configured,authentication OK (admin check),connected,LIVE PASS: test e-mail received (owner-confirmed; sender mail@eazisols.com),inbox-vs-spam: SPF/DKIM absent in public DNS,FUNCTIONAL PASS / deliverability pending,DNS SPF+DKIM by owner; password-reset and notification mail still to verify
+webxceed,disabled,not tested,not tested,not run,not run,DISABLED,Rotate exposed key before any enable
+reverb,configured,private-channel auth live (L-WS-2/4),WSS established (L-WS-1),LIVE PASS: message delivered without refresh (L-WS-3) + reconnect (L-WS-5),LIVE PASS (browser WebSocket; server-judged nonce test via Admin not re-run),LIVE PASS (functional) - Admin badge still 'stale',Re-run Admin functional test to refresh badge
+whatsapp_green_api,disabled / not configured,not tested,not tested,webhook refuses without token (503 while disabled),not run,DISABLED,Rotate exposed Green API token; owner activation approval
+aws_s3,not configured,n/a,n/a,not run,not run,NOT CONFIGURED,Bucket + credentials (app does not use S3 yet)
+payments,disabled by design,n/a,n/a,checkout answers 503 (no gateway),n/a,DISABLED (safe),Owner-approved gateway

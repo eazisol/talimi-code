@@ -118,4 +118,29 @@ class ChatMessagePackageTest extends TestCase
         $this->actingAs($this->student)->postJson("/api/v1/offers/{$o['id']}/accept")->assertOk();
         $this->assertSame(0, ChatMessagePackage::count());
     }
+
+    public function test_provider_chosen_currency_is_stored_and_validated_without_conversion(): void
+    {
+        $o = $this->offer(['currency' => 'usd']);
+        $this->assertSame('USD', $o['currency']);
+        $this->assertTrue($o['currency_confirmed']);
+        $this->assertSame(5000, $o['amount_cents']); // amount is never converted
+        $this->assertDatabaseHas('chat_offers', ['id' => $o['id'], 'currency' => 'USD', 'price_cents' => 5000]);
+        $this->actingAs($this->provider)->postJson("/api/v1/conversations/{$this->conversation->id}/offers", [
+            'kind' => 'payment', 'amount_cents' => 5000, 'currency' => 'EUR',
+        ])->assertStatus(422);
+        $this->assertNull($this->offer()['currency']); // optional: unset stays null (not assumed)
+    }
+
+    public function test_no_automatic_restriction_a_pending_package_never_blocks_chatting(): void
+    {
+        $o = $this->offer(['message_quantity' => 1]);
+        $this->actingAs($this->student)->postJson("/api/v1/offers/{$o['id']}/accept")->assertOk();
+        $cid = $this->conversation->id;
+        foreach (range(1, 3) as $i) {
+            $this->actingAs($this->student)->postJson("/api/v1/conversations/{$cid}/messages", ['body' => "hello {$i}"])->assertCreated();
+            $this->actingAs($this->provider)->postJson("/api/v1/conversations/{$cid}/messages", ['body' => "reply {$i}"])->assertCreated();
+        }
+        $this->assertSame(0, ChatMessagePackage::first()->used_messages); // nothing counted, nothing restricted
+    }
 }

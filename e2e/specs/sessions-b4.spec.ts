@@ -81,13 +81,13 @@ test.describe("sessions api journeys", () => {
     expect((await review(student.token, 5)).status()).toBe(201);
     expect((await review(student.token, 4)).status()).toBe(200);
 
-    // Mentor earnings: completed + unpaid -> pending net = 20.00 - 15% = 17.00
+    // Mentor earnings: completed + unpaid -> pending net = 20.00 - 5% (client-confirmed default) = 19.00
     const summary = await request.get(`${API_URL}/mentor/earnings/summary`, {
       headers: authHeaders(mentor.token),
     });
     expect(summary.status()).toBe(200);
     const data = (await summary.json()).data;
-    expect(data.pending).toBe(17);
+    expect(data.pending).toBe(19);
     expect(data.available).toBe(0);
   });
 

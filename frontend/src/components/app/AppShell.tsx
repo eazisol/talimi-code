@@ -139,6 +139,8 @@ const adminNav: NavItem[] = [
   { label: "Blog", to: "/admin/blog", icon: PenSquare },
   { label: "Community", to: "/admin/community", icon: Flag },
   { label: "Assistant bot", to: "/admin/chatbot", icon: Bot },
+  { label: "Expenses", to: "/admin/expenses", icon: DollarSign },
+  { label: "Subjects", to: "/admin/subjects", icon: BookOpen },
   { label: "Integrations", to: "/admin/integrations", icon: Plug },
   { label: "WhatsApp", to: "/admin/whatsapp", icon: MessagesSquare },
 ];

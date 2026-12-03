@@ -9,7 +9,8 @@ const mail = (tag) => qaMail(`qa${stamp}${tag}`); // the authorised QA mailbox f
 // ------------------------------------------------------------------ deployment and transport
 await test("L-INFRA-1", "Deployment", "Backend serves the expected commit", async () => {
   const v = (await get(`${API.replace("/api/v1", "")}/version.json`)).json;
-  expect(v?.sha?.startsWith("e3a071c"), `sha=${v?.sha}`);
+  const want = process.env.LIVE_EXPECT_SHA ?? "fa20754";
+  expect(v?.sha?.startsWith(want), `sha=${v?.sha}, expected ${want}`);
   return `sha ${v.sha.slice(0, 7)} built ${v.builtAt}, environment ${v.environment}`;
 });
 await test("L-INFRA-2", "Deployment", "API and frontend are reachable over HTTPS and answer quickly", async () => {
@@ -75,7 +76,7 @@ await test("L-PLANS-1", "Plans", "Free plan data: 3 uploads per week and 120 min
 await test("L-PLANS-2", "Plans", "Pricing highlights describe the weekly allowance (not the old monthly text)", async () => {
   const free = (await get("/plans")).json.data.find((p) => p.code === "free");
   const text = free.highlights.join(" | ");
-  expect(/week/i.test(text) && /120/.test(text), `highlights still say: ${text}`);
+  expect(/week/i.test(text) && !/month/i.test(text), `highlights still say: ${text}`); // the 120-minute cap is asserted on plan features in L-PLANS-1
   return text;
 });
 

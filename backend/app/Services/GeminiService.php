@@ -175,7 +175,7 @@ class GeminiService implements AiSummaryProvider
             $this->deleteFile($file['name']);
         }
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $text = trim($this->stripCodeFence($this->extractText($result)));
 
@@ -293,7 +293,7 @@ class GeminiService implements AiSummaryProvider
         $this->forgetUpload($lecture);
         $this->deleteFile($file['name']);
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         return $transcript;
     }
@@ -399,7 +399,7 @@ Format in clean Markdown.";
         );
 
         $tokensUsed = $this->tokensUsed($result);
-        $this->logRequest($lecture, $model, $tokensUsed, $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $tokensUsed, $this->elapsedMs($startTime), $result);
 
         $content = $this->stripCodeFence($this->extractText($result));
 
@@ -477,7 +477,7 @@ Rules:
             return [];
         }
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $cards = json_decode($this->extractText($result), true);
 
@@ -554,7 +554,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode($this->extractText($result), true);
 
@@ -620,7 +620,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode($this->extractText($result), true);
 
@@ -664,7 +664,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence($this->extractText($result)));
 
@@ -717,7 +717,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence($this->extractText($result)));
 
@@ -769,7 +769,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $raw = trim($this->stripCodeFence($this->extractText($result)));
         $decoded = json_decode($raw, true);
@@ -816,7 +816,7 @@ Rules:
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $raw = trim($this->stripCodeFence($this->extractText($result)));
         $decoded = json_decode($raw, true);
@@ -1481,6 +1481,10 @@ Rules:
 
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null, array $context = []): never
     {
+        app(AiUsageRecorder::class)->record('gemini', 'unknown', (string) (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3)[2]['function'] ?? 'unknown'), $lecture, 0, [
+            'status' => match (true) { $status === 429 => 'rate_limited', in_array($status, [500, 502, 503, 504], true) => 'unavailable', default => 'failed' },
+        ]);
+
         Log::error('Gemini '.$message, [
             'lecture_id' => $lecture?->id,
             'status' => $status,
@@ -1548,14 +1552,14 @@ Rules:
             );
     }
 
-    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs): void
+    /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
     {
-        AiRequest::create([
-            'lecture_id' => $lecture?->id,
-            'model' => $model,
-            'tokens_used' => $tokensUsed,
-            'duration_ms' => $durationMs,
-            'created_at' => now(),
+        $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';
+        $input = data_get($result, 'usageMetadata.promptTokenCount'); $output = data_get($result, 'usageMetadata.candidatesTokenCount');
+        app(AiUsageRecorder::class)->record('gemini', $model, (string) $feature, $lecture, $durationMs, [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output, 'total' => $tokensUsed,
+            'audio_seconds' => str_contains(strtolower((string) $feature), 'transcri') ? $lecture?->duration_seconds : null,
         ]);
     }
 }

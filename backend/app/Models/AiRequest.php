@@ -12,7 +12,10 @@ class AiRequest extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['lecture_id', 'model', 'tokens_used', 'duration_ms', 'created_at'];
+    protected $fillable = [
+        'lecture_id', 'user_id', 'provider', 'model', 'feature', 'tokens_used', 'input_tokens', 'output_tokens', 'audio_seconds', 'duration_ms',
+        'status', 'attempt', 'cost_micros', 'cost_currency', 'cost_status', 'rate_id', 'created_at',
+    ];
 
     protected function casts(): array
     {

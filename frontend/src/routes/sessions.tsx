@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SessionMaterialsToggle } from "@/components/sessions/SessionMaterials";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
 import { ConfirmDialog } from "@/components/app/StateViews";
@@ -192,6 +193,9 @@ export function MySessions() {
                     </Button>
                   )}
                   {s.status === "completed" && <PrivateFeedbackDialog aboutUserId={s.mentor.id} />}
+                  {s.status === "completed" && (
+                    <SessionMaterialsToggle sessionId={s.id} role="student" />
+                  )}
                   {s.status === "completed" && s.review && (
                     <Badge variant="secondary" className="gap-1">
                       <Star className="h-3 w-3 fill-current" /> {t.sessions.reviewed}

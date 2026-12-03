@@ -120,7 +120,9 @@ const en = {
   commissionAdmin: {
     title: "Commission calculation",
     help: "Choose how provider earnings are calculated. This does not process any payment. Final rates are a pending business decision; until you save a setting, the existing 15% applies.",
-    sourceDefault: "Active: built-in default (15%). No admin setting saved yet.",
+    sourceDefault: "Active: client-confirmed default (5%). No admin setting saved yet.",
+    policyDiffers:
+      "Warning: the active setting differs from the client-confirmed policy (5% percentage). Save 5% to follow the policy.",
     sourceAdmin: "Active: the latest admin setting below.",
     percentage: "Percentage of each session",
     fixed: "Fixed fee per transaction",
@@ -491,7 +493,9 @@ const ar: Sections = {
   commissionAdmin: {
     title: "احتساب العمولة",
     help: "اختر كيفية احتساب أرباح المقدّمين. هذا لا يعالج أي دفعة. النسب النهائية قرار تجاري معلّق؛ إلى أن تحفظ إعدادًا تُطبَّق النسبة الحالية 15%.",
-    sourceDefault: "الفعّال: الافتراضي المدمج (15%). لم يُحفظ إعداد من المشرف بعد.",
+    sourceDefault: "الفعّال: الافتراضي المؤكد من العميل (5%). لم يُحفظ إعداد من المشرف بعد.",
+    policyDiffers:
+      "تنبيه: الإعداد الفعّال يختلف عن السياسة المؤكدة من العميل (نسبة 5%). احفظ 5% لاتباع السياسة.",
     sourceAdmin: "الفعّال: آخر إعداد من المشرف أدناه.",
     percentage: "نسبة مئوية من كل جلسة",
     fixed: "رسوم ثابتة لكل معاملة",
@@ -860,7 +864,9 @@ const he: Sections = {
   commissionAdmin: {
     title: "חישוב עמלה",
     help: "בחרו כיצד מחושבות הכנסות נותני השירות. פעולה זו אינה מעבדת תשלום. השיעורים הסופיים הם החלטה עסקית תלויה ועומדת; עד לשמירת הגדרה חל השיעור הקיים 15%.",
-    sourceDefault: "פעיל: ברירת המחדל המובנית (15%). עדיין לא נשמרה הגדרת מנהל.",
+    sourceDefault: "פעיל: ברירת המחדל שאושרה על ידי הלקוח (5%). עדיין לא נשמרה הגדרת מנהל.",
+    policyDiffers:
+      "אזהרה: ההגדרה הפעילה שונה מהמדיניות שאושרה על ידי הלקוח (אחוז 5%). שמרו 5% כדי לפעול לפי המדיניות.",
     sourceAdmin: "פעיל: הגדרת המנהל האחרונה שלהלן.",
     percentage: "אחוז מכל מפגש",
     fixed: "עמלה קבועה לעסקה",

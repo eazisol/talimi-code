@@ -3,6 +3,7 @@
 // It acts on the dedicated QA accounts only (s, a, h, p created by s01) and READS everything else. It never replaces, revokes or
 // rotates a credential and never prints a secret. NOT YET RUN: no administrator login was available when it was written, so the
 // first run needs triage of selector/shape assumptions before its FAIL lines are treated as application bugs.
+import { readFileSync } from "node:fs";
 import { accounts, call, expect, get, post, put, rec, test } from "./lib.mjs";
 
 const EMAIL = process.env.LIVE_ADMIN_EMAIL;
@@ -50,12 +51,16 @@ await test("L-ADM-4", "Provider", "Provider application: admin approves the QA p
   const m = await get("/admin/mentors?per_page=100", { token: A });
   const row = list(m.json).find((r) => JSON.stringify(r).includes(accounts.p.email.split("@")[0]) || r.user_id === accounts.p.id);
   expect(row, "QA provider not in /admin/mentors");
-  const ap = await post(`/admin/mentors/${row.id ?? row.profile_id}/approve`, {}, { token: A });
+  const cert = new FormData();
+  cert.append("certificate", new Blob([readFileSync(new URL("./.work/notes.pdf", import.meta.url))], { type: "application/pdf" }), "qa-certificate.pdf");
+  const up = await call("POST", "/mentor/profile/certificate", { token: tokP, form: cert });
+  expect(up.status === 200 || up.status === 201, `certificate upload ${up.status} ${up.text.slice(0, 160)}`);
+  const ap = await post(`/admin/mentors/${row.profile_id ?? row.id}/approve`, {}, { token: A });
   expect(ap.status === 200, `approve ${ap.status} ${ap.text.slice(0, 160)}`);
   const plan = await put(`/admin/users/${accounts.p.id}`, { provider_plan_active: true }, { token: A });
   expect(plan.status === 200, `plan ${plan.status} ${plan.text.slice(0, 160)}`);
   const slug = (await get("/mentor/profile", { token: tokP })).json;
-  const s = slug.data?.slug ?? slug.slug;
+  const s = slug.data?.slug ?? slug.slug ?? slug.data?.id ?? slug.id;
   expect(s, "no slug on the provider profile");
   accounts.p.slug = s;
   return `approved (200), plan active (200), profile slug present; public visibility is checked next`;

@@ -36,6 +36,11 @@ class MentorProfile extends Model
         ];
     }
 
+    public function subjects(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'mentor_profile_subject');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

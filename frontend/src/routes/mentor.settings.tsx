@@ -1,4 +1,5 @@
 import { LanguageSelect } from "@/components/ui/language-select";
+import { SubjectPicker } from "@/components/subjects/SubjectPicker";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -409,6 +410,8 @@ function MentorSettings() {
             />
           </div>
         </Card>
+
+        <SubjectPicker />
 
         <div className="flex justify-end">
           <Button

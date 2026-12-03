@@ -34,10 +34,15 @@ export function CommissionSettingsCard() {
   const q = useQuery({
     queryKey: ["admin-commission"],
     queryFn: async () =>
-      await apiRequest<{ active: Active; source: string; history: History[] }>("/admin/commission"),
+      await apiRequest<{
+        active: Active;
+        source: string;
+        history: History[];
+        differs_from_confirmed_policy?: boolean;
+      }>("/admin/commission"),
   });
   const [model, setModel] = useState<"percentage" | "fixed">("percentage");
-  const [percent, setPercent] = useState("15");
+  const [percent, setPercent] = useState("5");
   const [fixed, setFixed] = useState("0");
   const [note, setNote] = useState("");
 
@@ -83,6 +88,15 @@ export function CommissionSettingsCard() {
           <p className="text-sm">
             {q.data?.source === "default" ? c.sourceDefault : c.sourceAdmin}
           </p>
+          {q.data?.differs_from_confirmed_policy && (
+            <p
+              className="rounded-md bg-warning/15 p-2 text-sm"
+              role="alert"
+              data-testid="commission-policy-warning"
+            >
+              {c.policyDiffers}
+            </p>
+          )}
           <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={c.title}>
             <label className="flex items-center gap-2 text-sm">
               <input

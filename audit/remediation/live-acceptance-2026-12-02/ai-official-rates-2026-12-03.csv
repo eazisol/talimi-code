@@ -1,0 +1,10 @@
+provider,model,unit,price_per_1M_units_enter_in_UI,currency,rate_type,effective_from,official_source,verbatim_basis,notes
+gemini,gemini-3.6-flash,input_token,0.75,USD,calculated,2026-12-03,https://aistudio.google.com/docs/pricing,"Input $0.75 through December 31, 2026",Paid tier Standard; page redirected from ai.google.dev; no modality split
+gemini,gemini-3.6-flash,output_token,3.75,USD,calculated,2026-12-03,https://aistudio.google.com/docs/pricing,"Output incl. thinking $3.75 through December 31, 2026",Paid tier Standard
+gemini,gemini-3.6-flash,input_token,1.50,USD,calculated,2027-01-01,https://aistudio.google.com/docs/pricing,"Input $1.50 starting January 1, 2027",Future-dated row; add so the change applies automatically
+gemini,gemini-3.6-flash,output_token,7.50,USD,calculated,2027-01-01,https://aistudio.google.com/docs/pricing,"Output $7.50 starting January 1, 2027",Future-dated row
+gemini,gemini-3.5-transcribe,input_token,2.00,USD,calculated,2026-12-03,https://aistudio.google.com/docs/pricing,"Input $2.00 or $0.003/min (audio)",Paid tier; per-token basis chosen (usage metadata gives tokens)
+gemini,gemini-3.5-transcribe,output_token,12.00,USD,calculated,2026-12-03,https://aistudio.google.com/docs/pricing,"Output $12.00 or $0.002/min (text)",Paid tier
+openai,gpt-4o-mini,input_token,0.15,USD,calculated,2026-12-03,https://developers.openai.com/api/docs/pricing,"gpt-4o-mini $0.15 input",Standard; currency printed as $ (USD by convention)
+openai,gpt-4o-mini,output_token,0.60,USD,calculated,2026-12-03,https://developers.openai.com/api/docs/pricing,"gpt-4o-mini $0.60 output",Standard
+openai,gpt-transcribe,audio_second,75.00,USD,calculated,2026-12-03,https://developers.openai.com/api/docs/pricing,"gpt-transcribe $0.0045 / minute",$0.0045/min = $0.000075/s = $75 per 1,000,000 seconds

@@ -1,0 +1,38 @@
+id,role,page,actions,expected,actual,status
+B-01,guest,/contact,fill all fields + submit,success message and message stored for Admin,success message shown; Admin /admin/contact-messages shows id 1 (email_status=skipped: no TALIMI_CONTACT_TO),PASS
+B-02,guest,/pricing,read plans,3 plans with correct prices,"plans render; defect: 'Verified students pay 20/mo' lacked $ (fixed locally, deploy required)",FIX READY LOCALLY
+B-03,student,/login,wrong password then valid password,error then dashboard,'Invalid credentials' shown; valid login reaches /dashboard,PASS
+B-04,student,/dashboard,read quota and assistant preference controls,0 of 3 used / 120 min / frequency options,matches,PASS
+B-05,student,/mentors,open provider directory,approved providers with per-service prices,2 providers listed with chat/zoom prices,PASS
+B-06,student,/planner,empty save,blocked,dialog stays open nothing saved,PASS
+B-07,student,/planner,create assignment,Saved + listed,Saved toast and listed,PASS
+B-08,student,/planner,reload,persisted,present after reload,PASS
+B-09,student,/planner,mark done,moves to completed with Reopen,moved; Show completed lists it,PASS
+B-10,student,/planner,delete QA assignment (confirm dialog),removed after reload,native confirm froze tab; after confirm override record deleted and original seeded assignment intact,PASS
+B-11,student,/calendar,open week view,Sunday week start and Jerusalem time,29 Nov - 5 Dec 2026 (Sunday start); times in Jerusalem time,PASS
+B-12,student,/profile/subscription,read plan,Free 0 of 3 120 minutes renews 6 Dec,matches,PASS
+B-13,admin,/admin/integrations,open overview,12 tabs honest statuses compact UI,12 providers; statuses not falsely operational; key masked,PASS
+B-14,admin,/admin/integrations?tab=gemini,Run test x3 models,real answer or honest error,HTTP 503 high demand on all 3 models,EXTERNAL DEPENDENCY
+B-15,admin,/admin/orders,enter 60% commission and Save,rejected,Save button disabled; nothing saved,PASS
+B-16,admin,/admin/blog,create published QA article,saved and public,'Article saved'; visible on /blog and /blog/<slug>,PASS
+B-17,admin,/admin/blog,delete QA article then reload,removed and public 404,admin list empty and public 'Article not found',PASS
+B-18,admin,/admin/colleges,add QA college with major,persists and public API lists it,present after reload and in public /colleges,PASS
+B-19,admin,/admin/colleges,delete QA college,removed,removed after reload,PASS
+B-20,admin,/admin/users,approve QA student verification,approved for student pricing,toast + queue empty,PASS
+B-21,admin,/admin/users,suspend QA user with reason,Inactive and login blocked,Inactive; API login 403 ACCOUNT_SUSPENDED,PASS
+B-22,admin,/admin/users,reactivate QA user,Active,Active after save,PASS
+B-23,admin,/admin/users,open Proof of verification,proof opens,no visible result (popup/new window not observed),PARTIAL
+B-24,admin,/admin/community,mark QA thread report reviewed then reload,status persists,Reviewed after reload; others stay Open,PASS
+B-25,admin,/admin/feedbacks (Private feedback & complaints),view QA complaint + general feedback created by QA student,author retained for admins; complaint counts; manual-suspension note,author name shown; Open complaints 1 for provider; note says suspension is manual,PASS
+B-26,admin,/admin/feedbacks,add admin note and set Resolved then reload,persists,Resolved + note after reload,PASS
+B-27,student+provider (API),/feedback and admin APIs,complaint without shared session; non-admin reads admin feedback/ratings,422 / 403 / 404,"422 'needs a shared session'; provider and student 403 on admin feedback and student-ratings; provider 404 on unrelated student's ratings",PASS
+B-28,guest,/pricing in Arabic then Hebrew,switch language,RTL layout and translated plans,both render RTL with $ prices; AR text confirms missing $ in verified note (same defect),PASS
+B-29,admin,/admin/integrations?tab=reverb (Hebrew UI),Run WebSocket functional test,server-recorded pass,'passed' (1234 ms) recorded end-to-end for active configuration,PASS
+B-30,admin,/admin/integrations?tab=reverb,read copyable VITE_REVERB_HOST,public host,showed 127.0.0.1 (server publisher host) - genuine defect; fixed locally (UrlContext) + 2 tests,FIX READY LOCALLY
+B-31,provider,/mentor (Arabic account),login and dashboard,provider dashboard RTL,loads in Arabic with services/availability/earnings widgets,PASS
+B-32,provider,/mentor/earnings,read earnings,gross/fee/net and Pending not Paid,$10.00 - $1.50 = $8.50 Pending; expected $0; nothing marked paid,PASS
+B-33,provider,/mentor/sessions,read sessions,upcoming/completed/cancelled lists + private notes + rate student,lists with cancelled/completed statuses and rate-student action; Google Calendar not linked prompt,PASS
+B-34,provider,/mentor/students,read students,only students with shared sessions,lists students with session counts,PASS
+B-35,provider,/mentor/reviews,read reviews,published reviews with report action,1 review 5.0,PASS
+B-36,admin,/admin/mentors (Hebrew UI),approve QA provider without certificate (checklist ticked),refusal,approve dialog needs checklist; server refused 'A certificate must be uploaded...' - toast shown in English inside Hebrew UI (server messages are English-only),PARTIAL
+B-37,admin,/admin/integrations?tab=gemini,one controlled test prompt,real answer or honest error,HTTP 429 'exceeded your current quota' (460 ms): AI still unavailable,EXTERNAL DEPENDENCY

@@ -11,7 +11,7 @@ class Subscription extends Model
     use HasFactory;
 
     protected $fillable = [
-        'user_id', 'plan_id', 'status', 'started_at', 'ends_at', 'external_ref'
+        'user_id', 'plan_id', 'status', 'started_at', 'ends_at', 'external_ref', 'cancel_requested_at'
     ];
 
     protected function casts(): array
@@ -19,6 +19,7 @@ class Subscription extends Model
         return [
             'started_at' => 'datetime',
             'ends_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
         ];
     }
 

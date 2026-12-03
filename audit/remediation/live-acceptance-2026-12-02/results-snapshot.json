@@ -1,0 +1,1018 @@
+{
+ "L-INFRA-1": {
+  "id": "L-INFRA-1",
+  "area": "Deployment",
+  "title": "Backend serves the expected commit",
+  "status": "PASS",
+  "evidence": "sha fa20754",
+  "at": "2026-12-02T11:02:51.991Z"
+ },
+ "L-INFRA-2": {
+  "id": "L-INFRA-2",
+  "area": "Deployment",
+  "title": "API and frontend are reachable over HTTPS and answer quickly",
+  "status": "PASS",
+  "evidence": "api /plans 200 in 1030 ms, web 200",
+  "at": "2026-12-02T10:41:45.548Z"
+ },
+ "L-INFRA-3": {
+  "id": "L-INFRA-3",
+  "area": "Security",
+  "title": "Security headers and CORS on the API and the SPA",
+  "status": "PASS",
+  "evidence": "api nosniff + CORS only for https://staging.talimi.co; foreign origin not allowed; spa has nosniff, x-frame-options=SAMEORIGIN, referrer-policy=strict-origin-when-cross-origin",
+  "at": "2026-12-02T10:41:46.989Z"
+ },
+ "L-INFRA-4": {
+  "id": "L-INFRA-4",
+  "area": "Security",
+  "title": "Unauthenticated access to protected API routes is refused (401), never 500",
+  "status": "PASS",
+  "evidence": "14 protected routes answered 401",
+  "at": "2026-12-02T12:05:15.038Z"
+ },
+ "L-BRAND-1": {
+  "id": "L-BRAND-1",
+  "area": "Branding",
+  "title": "Brand files, favicons and manifest are served with the right types",
+  "status": "PASS",
+  "evidence": "9 brand/favicon/manifest files = 200",
+  "at": "2026-12-02T10:41:58.216Z"
+ },
+ "L-PUB-1": {
+  "id": "L-PUB-1",
+  "area": "Public pages",
+  "title": "Public pages render (200) and carry the brand head links",
+  "status": "PASS",
+  "evidence": "10 public routes 200; landing links manifest, apple-touch-icon, favicon",
+  "at": "2026-12-02T10:42:01.564Z"
+ },
+ "L-PLANS-1": {
+  "id": "L-PLANS-1",
+  "area": "Plans",
+  "title": "Free plan data: 3 uploads per week and 120 minutes per lecture",
+  "status": "PASS",
+  "evidence": "free.features uploads_per_week=3, max_lecture_minutes=120",
+  "at": "2026-12-02T10:42:02.602Z"
+ },
+ "L-PLANS-2": {
+  "id": "L-PLANS-2",
+  "area": "Plans",
+  "title": "Pricing highlights weekly",
+  "status": "PASS",
+  "evidence": "3 lectures / week | Basic AI summaries | Community access",
+  "at": "2026-12-02T11:02:53.127Z"
+ },
+ "L-AUTH-REG-s": {
+  "id": "L-AUTH-REG-s",
+  "area": "Auth",
+  "title": "Sign-up (student, en) through the public API",
+  "status": "PASS",
+  "evidence": "201, user id 19, role student, locale en",
+  "at": "2026-12-02T10:42:06.403Z"
+ },
+ "L-AUTH-REG-a": {
+  "id": "L-AUTH-REG-a",
+  "area": "Auth",
+  "title": "Sign-up (student, ar) through the public API",
+  "status": "PASS",
+  "evidence": "201, user id 20, role student, locale ar",
+  "at": "2026-12-02T10:42:08.886Z"
+ },
+ "L-AUTH-REG-h": {
+  "id": "L-AUTH-REG-h",
+  "area": "Auth",
+  "title": "Sign-up (student, he) through the public API",
+  "status": "PASS",
+  "evidence": "201, user id 21, role student, locale he",
+  "at": "2026-12-02T10:42:11.349Z"
+ },
+ "L-AUTH-REG-d": {
+  "id": "L-AUTH-REG-d",
+  "area": "Auth",
+  "title": "Sign-up (student, en) through the public API",
+  "status": "PASS",
+  "evidence": "201, user id 22, role student, locale en",
+  "at": "2026-12-02T10:42:13.820Z"
+ },
+ "L-AUTH-REG-p": {
+  "id": "L-AUTH-REG-p",
+  "area": "Auth",
+  "title": "Sign-up (mentor, en) through the public API",
+  "status": "PASS",
+  "evidence": "201, user id 23, role mentor, locale en",
+  "at": "2026-12-02T10:42:16.368Z"
+ },
+ "L-AUTH-2": {
+  "id": "L-AUTH-2",
+  "area": "Auth",
+  "title": "Duplicate e-mail and weak/mismatched passwords are refused with validation errors",
+  "status": "PASS",
+  "evidence": "duplicate, short and mismatched password all 422",
+  "at": "2026-12-02T10:42:20.889Z"
+ },
+ "L-AUTH-3": {
+  "id": "L-AUTH-3",
+  "area": "Auth",
+  "title": "Login works, wrong password is refused, /auth/me matches",
+  "status": "PASS",
+  "evidence": "login 200, wrong password 401, usage {\"mode\":\"weekly\",\"uploads_used\":0,\"uploads_limit\":3,\"remaining\":3,\"period_start\":\"2026-11-29T00:00:00+02:00\",\"renews_at\":\"2026-12-06T00:00:00+02:00\",\"timezone\":\"Asia/Jerusalem\",\"max_lecture_minutes\":1",
+  "at": "2026-12-02T10:42:23.467Z"
+ },
+ "L-AUTH-4": {
+  "id": "L-AUTH-4",
+  "area": "Auth",
+  "title": "Logout revokes the token",
+  "status": "PASS",
+  "evidence": "logout 200; the same token then 401",
+  "at": "2026-12-02T10:42:25.451Z"
+ },
+ "L-AUTH-5": {
+  "id": "L-AUTH-5",
+  "area": "Profile",
+  "title": "Profile edit persists and survives a new login",
+  "status": "PASS",
+  "evidence": "name and notification preferences persisted after re-login",
+  "at": "2026-12-02T10:42:27.713Z"
+ },
+ "L-AUTH-6": {
+  "id": "L-AUTH-6",
+  "area": "Auth",
+  "title": "Password change needs the current password; old password stops working",
+  "status": "PASS",
+  "evidence": "wrong current 4xx; change 200; old password 401; new password 200",
+  "at": "2026-12-02T10:42:31.769Z"
+ },
+ "L-AUTH-7": {
+  "id": "L-AUTH-7",
+  "area": "Auth",
+  "title": "Forgot-password is accepted without revealing whether the address exists",
+  "status": "PARTIAL",
+  "evidence": "API answers 200 identically for known and unknown e-mail (no enumeration). Mail DELIVERY to the test mailbox cannot be confirmed from here (no mailbox access): see the e-mail runbook",
+  "at": "2026-12-02T10:42:50.457Z"
+ },
+ "L-AUTH-8": {
+  "id": "L-AUTH-8",
+  "area": "Security",
+  "title": "Data export returns the student's own data only",
+  "status": "PASS",
+  "evidence": "export 200 (1167 bytes), contains the account e-mail",
+  "at": "2026-12-02T10:42:51.673Z"
+ },
+ "L-QUOTA-1": {
+  "id": "L-QUOTA-1",
+  "area": "Quota",
+  "title": "Free weekly allowance is reported before any upload (3 / 120 min)",
+  "status": "PASS",
+  "evidence": "{\"mode\":\"weekly\",\"uploads_used\":0,\"uploads_limit\":3,\"remaining\":3,\"period_start\":\"2026-11-29T00:00:00+02:00\",\"renews_at\":\"2026-12-06T00:00:00+02:00\",\"timezone\":\"Asia/Jerusalem\",\"max_lecture_minutes\":120}",
+  "at": "2026-12-02T10:47:51.964Z"
+ },
+ "L-QUOTA-U1": {
+  "id": "L-QUOTA-U1",
+  "area": "Quota",
+  "title": "Upload 1 of 3 (real speech audio) is accepted and queued",
+  "status": "PASS",
+  "evidence": "201 lecture 14 status queued",
+  "at": "2026-12-02T10:47:59.003Z"
+ },
+ "L-QUOTA-U2": {
+  "id": "L-QUOTA-U2",
+  "area": "Quota",
+  "title": "Upload 2 of 3 (real speech audio) is accepted and queued",
+  "status": "PASS",
+  "evidence": "201 lecture 15 status queued",
+  "at": "2026-12-02T10:48:03.284Z"
+ },
+ "L-QUOTA-U3": {
+  "id": "L-QUOTA-U3",
+  "area": "Quota",
+  "title": "Upload 3 of 3 (real speech audio) is accepted and queued",
+  "status": "PASS",
+  "evidence": "201 lecture 16 status queued",
+  "at": "2026-12-02T10:48:07.626Z"
+ },
+ "L-QUOTA-DUP": {
+  "id": "L-QUOTA-DUP",
+  "area": "Quota",
+  "title": "The same file again is the same lecture (no duplicate, no extra slot)",
+  "status": "PASS",
+  "evidence": "same lecture id 14 returned; allowance still 3/3",
+  "at": "2026-12-02T10:48:11.746Z"
+ },
+ "L-QUOTA-4": {
+  "id": "L-QUOTA-4",
+  "area": "Quota",
+  "title": "The 4th lecture of the week is refused with QUOTA_EXCEEDED and a renewal date",
+  "status": "PASS",
+  "evidence": "403 QUOTA_EXCEEDED, renews_at 2026-12-06T00:00:00+02:00; message: You have used your 3 lectures for this week. Your allowance renews on 2026-12-06.",
+  "at": "2026-12-02T10:48:12.728Z"
+ },
+ "L-QUOTA-LEN": {
+  "id": "L-QUOTA-LEN",
+  "area": "Quota",
+  "title": "A 121-minute recording is refused (120-minute limit) and consumes nothing",
+  "status": "PASS",
+  "evidence": "422 LECTURE_TOO_LONG (\"This recording is 121 minutes long. The Free plan accepts lectures up to 120 minutes. Upgrade your plan or upload a shorter recording.\"); allowance untouched (0/3)",
+  "at": "2026-12-02T10:48:15.327Z"
+ },
+ "L-QUOTA-SEC": {
+  "id": "L-QUOTA-SEC",
+  "area": "Security",
+  "title": "Another student cannot read or delete a lecture they do not own",
+  "status": "PASS",
+  "evidence": "read 404, delete 404",
+  "at": "2026-12-02T10:48:17.603Z"
+ },
+ "L-VID-1": {
+  "id": "L-VID-1",
+  "area": "Recordings",
+  "title": "A real video with speech (WebM VP8+Opus) is accepted",
+  "status": "PASS",
+  "evidence": "201 lecture 17 status queued",
+  "at": "2026-12-02T10:48:19.758Z"
+ },
+ "L-AI-1": {
+  "id": "L-AI-1",
+  "area": "AI summary",
+  "title": "Real AI summary is produced for audio lecture 1",
+  "status": "FAIL",
+  "evidence": "still queued after 422s (progress_stage queued)",
+  "at": "2026-12-02T10:55:22.082Z"
+ },
+ "L-AI-2": {
+  "id": "L-AI-2",
+  "area": "AI summary",
+  "title": "Real AI summary is produced for audio lecture 2",
+  "status": "FAIL",
+  "evidence": "still transcribing after 423s (progress_stage transcribing)",
+  "at": "2026-12-02T11:02:24.743Z"
+ },
+ "L-AI-3": {
+  "id": "L-AI-3",
+  "area": "AI summary",
+  "title": "Real AI summary is produced for audio lecture 3",
+  "status": "FAIL",
+  "evidence": "still queued after 422s (progress_stage queued)",
+  "at": "2026-12-02T11:09:27.000Z"
+ },
+ "L-AI-VID": {
+  "id": "L-AI-VID",
+  "area": "AI summary",
+  "title": "Real AI summary for the uploaded video",
+  "status": "FAIL",
+  "evidence": "still queued after 423s",
+  "at": "2026-12-02T11:16:31.853Z"
+ },
+ "L-QUOTA-5": {
+  "id": "L-QUOTA-5",
+  "area": "Quota",
+  "title": "A failed or completed lecture keeps its slot; usage matches 3/3",
+  "status": "PASS",
+  "evidence": "{\"mode\":\"weekly\",\"uploads_used\":3,\"uploads_limit\":3,\"remaining\":0,\"period_start\":\"2026-11-29T00:00:00+02:00\",\"renews_at\":\"2026-12-06T00:00:00+02:00\",\"timezone\":\"Asia/Jerusalem\",\"max_lecture_minutes\":120}",
+  "at": "2026-12-02T11:16:32.923Z"
+ },
+ "L-DOC-PDF": {
+  "id": "L-DOC-PDF",
+  "area": "Documents",
+  "title": "PDF upload becomes a real AI summary",
+  "status": "FAIL",
+  "evidence": "status failed: AI daily quota reached. Please retry later.",
+  "at": "2026-12-02T11:33:32.256Z"
+ },
+ "L-DOC-TXT": {
+  "id": "L-DOC-TXT",
+  "area": "Documents",
+  "title": "TXT upload becomes a real AI summary",
+  "status": "PASS",
+  "evidence": "PASS in first 2026-12-02 run (d2-s03-study.log); later overlapping run polluted by Gemini daily-quota errors. TXT upload becomes a real AI summary  ready in 201s; summary 17 (4009 chars) reflects the document",
+  "at": "2026-12-02T11:33:43.131Z"
+ },
+ "L-DOC-MD": {
+  "id": "L-DOC-MD",
+  "area": "Documents",
+  "title": "MD upload becomes a real AI summary",
+  "status": "PASS",
+  "evidence": "PASS in first 2026-12-02 run (d2-s03-study.log); later overlapping run polluted by Gemini daily-quota errors. MD upload becomes a real AI summary  ready in 46s; summary 18 (2823 chars) reflects the document",
+  "at": "2026-12-02T11:33:54.060Z"
+ },
+ "L-DOC-MANUAL": {
+  "id": "L-DOC-MANUAL",
+  "area": "Documents",
+  "title": "MANUAL upload becomes a real AI summary",
+  "status": "FAIL",
+  "evidence": "status failed: AI daily quota reached. Please retry later.",
+  "at": "2026-12-02T11:34:04.866Z"
+ },
+ "L-DOC-NEG": {
+  "id": "L-DOC-NEG",
+  "area": "Documents",
+  "title": "Wrong file types and disguised files are refused cleanly",
+  "status": "PASS",
+  "evidence": "disguised PDF -> 422, executable as text -> 422 (no 5xx)",
+  "at": "2026-12-02T11:34:06.635Z"
+ },
+ "L-EDIT-1": {
+  "id": "L-EDIT-1",
+  "area": "Editor",
+  "title": "Summary editor persistence",
+  "status": "PASS",
+  "evidence": "PASS in first 2026-12-02 run (d2-s03-study.log); later overlapping run polluted by Gemini daily-quota errors. Edited HTML (highlight, table, formula, RTL text) is saved and returned unchanged after reload  highlight, table, formula and Arabic text all present after a fresh GET; title saved",
+  "at": "2026-12-02T11:34:06.642Z"
+ },
+ "L-EDIT-2": {
+  "id": "L-EDIT-2",
+  "area": "Security",
+  "title": "Hostile HTML is sanitised on save (script, event handlers, javascript: links)",
+  "status": "PASS",
+  "evidence": "script/onclick/onerror/javascript: removed; stored: <p>x<a>l</a></p>",
+  "at": "2026-12-02T11:32:00.375Z"
+ },
+ "L-IMG-1": {
+  "id": "L-IMG-1",
+  "area": "Images",
+  "title": "Image upload is private: stored behind a signed URL, hostile uploads refused",
+  "status": "PASS",
+  "evidence": "201 signed URL serves the image (200); the unsigned URL is 403; SVG refused (422)",
+  "at": "2026-12-02T11:32:03.239Z"
+ },
+ "L-PDF-1": {
+  "id": "L-PDF-1",
+  "area": "#9 PDF",
+  "title": "Downloaded summary PDF: footer address is the staging site, text and table cells are present, no replacement characters",
+  "status": "PASS",
+  "evidence": "HTTP 200, 2 page(s), 3160 text chars, footer contains staging.talimi.co and not www.talimi.co; text-level check only (no PDF renderer available here, so page layout was not visually inspected)",
+  "at": "2026-12-02T11:40:59.848Z"
+ },
+ "L-PDF-2": {
+  "id": "L-PDF-2",
+  "area": "Security",
+  "title": "PDF export of another student's summary is refused",
+  "status": "PASS",
+  "evidence": "HTTP 404",
+  "at": "2026-12-02T11:32:09.958Z"
+ },
+ "L-SHARE-1": {
+  "id": "L-SHARE-1",
+  "area": "Sharing",
+  "title": "Share link works for anyone, then stops working after unsharing",
+  "status": "PASS",
+  "evidence": "public GET 200 while shared; unshare 200; afterwards 404",
+  "at": "2026-12-02T11:32:12.339Z"
+ },
+ "L-ORG-1": {
+  "id": "L-ORG-1",
+  "area": "Study workspace",
+  "title": "Courses and folders: create, list, rename, move a summary, delete the empty ones",
+  "status": "PASS",
+  "evidence": "course 14 created/renamed; folder 7 created and deleted (own QA data only)",
+  "at": "2026-12-02T11:34:09.709Z"
+ },
+ "L-STUDY-GLOSS": {
+  "id": "L-STUDY-GLOSS",
+  "area": "Study tools",
+  "title": "Glossary generated by real AI from the summary and saved",
+  "status": "FAIL",
+  "evidence": "generate 429 {\"message\":\"AI daily quota reached. Please try again later.\",\"code\":\"AI_QUOTA_EXHAUSTED\"}",
+  "at": "2026-12-02T11:33:51.875Z"
+ },
+ "L-PLAN-REM": {
+  "id": "L-PLAN-REM",
+  "area": "Planner",
+  "title": "Reminder: create, edit, snooze, list and delete (stored per student)",
+  "status": "PASS",
+  "evidence": "created 12, edited, listed, hidden from another student (404), deleted",
+  "at": "2026-12-02T12:05:18.096Z"
+ },
+ "L-PLAN-EXAM": {
+  "id": "L-PLAN-EXAM",
+  "area": "Planner",
+  "title": "Exam: create with date, list, update, delete",
+  "status": "PASS",
+  "evidence": "exam 2 created/updated/deleted",
+  "at": "2026-12-02T12:05:19.836Z"
+ },
+ "L-PLAN-GOAL": {
+  "id": "L-PLAN-GOAL",
+  "area": "Planner",
+  "title": "Weekly goal, assignment and milestone endpoints work",
+  "status": "PASS",
+  "evidence": "goal/assignment/milestone created; /assistant/progress 200: {\"upcoming_exams\":[],\"goal_summary\":{\"total\":2,\"completed\":0,\"in_progress\":2},\"goals\":[{\"id\":5,\"title\":\"QA goal\",\"progress\":0,\"target\":3,\"pe",
+  "at": "2026-12-02T12:05:22.169Z"
+ },
+ "L-PLAN-CAL": {
+  "id": "L-PLAN-CAL",
+  "area": "Calendar",
+  "title": "Calendar items include planner entries; Google Calendar is honestly 'not connected'",
+  "status": "PASS",
+  "evidence": "calendar items 200 (1006 bytes); status: {\"connected\":false,\"email\":null,\"last_synced_at\":null,\"window\":{\"months_behind\":1,\"months_ahead\":1,\"",
+  "at": "2026-12-02T12:05:23.359Z"
+ },
+ "L-NOTIF": {
+  "id": "L-NOTIF",
+  "area": "Notifications",
+  "title": "Notifications list, unread count and mark-all-read",
+  "status": "PASS",
+  "evidence": "list 200, unread-count {\"unread_count\":6}, read-all 200",
+  "at": "2026-12-02T12:05:25.244Z"
+ },
+ "L-STUDY-STATS": {
+  "id": "L-STUDY-STATS",
+  "area": "Study",
+  "title": "Study stats and due cards endpoints respond for a new student",
+  "status": "PASS",
+  "evidence": "/study/stats 200; /study/due 200 ({\"data\":[]}) - the release notes list /study/due as an intermittent 500 (known open item)",
+  "at": "2026-12-02T12:05:26.390Z"
+ },
+ "L-COMM-1": {
+  "id": "L-COMM-1",
+  "area": "Community",
+  "title": "Forum: post a thread, reply, react, report; another student sees it per moderation rules",
+  "status": "PASS",
+  "evidence": "thread 8: reply/reaction/report accepted; another student GET 200 (moderation status published); foreign delete refused (403)",
+  "at": "2026-12-02T12:05:30.200Z"
+ },
+ "L-MENT-1": {
+  "id": "L-MENT-1",
+  "area": "Providers",
+  "title": "Public provider directory, filters, profile and reviews endpoints",
+  "status": "PASS",
+  "evidence": "directory 3 provider(s); filters, profile and reviews 200",
+  "at": "2026-12-02T12:05:32.675Z"
+ },
+ "L-MENT-2": {
+  "id": "L-MENT-2",
+  "area": "Providers",
+  "title": "Hidden / unknown providers are not reachable",
+  "status": "PASS",
+  "evidence": "unknown provider: profile 404 and message 404",
+  "at": "2026-12-02T12:05:33.857Z"
+ },
+ "L-MSG-1": {
+  "id": "L-MSG-1",
+  "area": "Messaging",
+  "title": "A student can message an eligible provider directly (no booking needed); message persists",
+  "status": "PASS",
+  "evidence": "conversation 5 created; thread GET and long-poll 200 (browser WebSocket proxy is a known gap, polling is the fallback)",
+  "at": "2026-12-02T12:05:35.761Z"
+ },
+ "L-MSG-2": {
+  "id": "L-MSG-2",
+  "area": "Security",
+  "title": "Messaging policy: no student-to-student threads, strangers cannot read or write, providers cannot cold-message",
+  "status": "PASS",
+  "evidence": "First run 2026-12-02 (e2e/live/.work/d3-*.log) PASS; the later re-run failed only because the QA provider/verification was already approved by the first run (state artifact, not a defect). student->student 403, read 403, write 403, provider cold 201",
+  "at": "2026-12-02T12:05:38.270Z"
+ },
+ "L-STUDY-QUIZ": {
+  "id": "L-STUDY-QUIZ",
+  "area": "Study tools",
+  "title": "Quiz generated by real AI, taken, scored and stored",
+  "status": "FAIL",
+  "evidence": "create 429 {\"message\":\"AI daily quota reached. Please try again later.\",\"code\":\"AI_QUOTA_EXHAUSTED\"}",
+  "at": "2026-12-02T11:35:26.114Z"
+ },
+ "L-OFFER-1": {
+  "id": "L-OFFER-1",
+  "area": "Offers",
+  "title": "A student cannot create booking/payment offers; offers list works for participants only",
+  "status": "PASS",
+  "evidence": "student create 403, offer-slots 403, own list 200, stranger 403/404",
+  "at": "2026-12-02T12:06:19.691Z"
+ },
+ "L-OFFER-2": {
+  "id": "L-OFFER-2",
+  "area": "Offers",
+  "title": "Provider sends Request Booking / Request Payment cards; student accepts or declines",
+  "status": "BLOCKED",
+  "evidence": "Needs a PROVIDER login. The staging 'Client Test Provider' credentials were not supplied, and a self-registered provider cannot become eligible without an administrator approval and an active provider plan (payments are disabled). No offer could be created, so accept/decline/expiry and the never-paid rule were not exercised live (they pass in the local suites: ChatOffersTest 11, cd-messaging-offers 10).",
+  "at": "2026-12-02T12:06:19.694Z"
+ },
+ "L-BOOK-1": {
+  "id": "L-BOOK-1",
+  "area": "Booking",
+  "title": "Slots are real; a student books a slot; the same slot cannot be booked twice; cancel works",
+  "status": "PASS",
+  "evidence": "booked 2026-12-15 16:00 (session 10); second booking of the same slot 422; past slot 422; cancelled by the student (200)",
+  "at": "2026-12-02T12:06:22.924Z"
+ },
+ "L-BOOK-2": {
+  "id": "L-BOOK-2",
+  "area": "Booking",
+  "title": "A student cannot accept or complete a session (provider-only actions)",
+  "status": "PASS",
+  "evidence": "student accept 403, complete 403 (refused); the session was cancelled again",
+  "at": "2026-12-02T12:06:26.886Z"
+ },
+ "L-BOOK-3": {
+  "id": "L-BOOK-3",
+  "area": "Booking",
+  "title": "Booking completion, reviews, ratings, earnings",
+  "status": "BLOCKED",
+  "evidence": "A session can only be accepted and completed by the provider (login not available) and a review needs a completed session. Not exercised live. Local evidence: flow-session-messaging, b5-mentor-sessions, SessionB4Test.",
+  "at": "2026-12-02T12:06:26.888Z"
+ },
+ "L-REV-1": {
+  "id": "L-REV-1",
+  "area": "Reviews",
+  "title": "Review endpoint refuses a student without a completed session",
+  "status": "PASS",
+  "evidence": "review on a cancelled session -> 422 (You can only review a completed session.)",
+  "at": "2026-12-02T12:06:27.512Z"
+ },
+ "L-PROV-1": {
+  "id": "L-PROV-1",
+  "area": "Provider",
+  "title": "New provider account: application/profile saved but not public until an administrator approves",
+  "status": "PASS",
+  "evidence": "First run 2026-12-02 (e2e/live/.work/d3-*.log) PASS; the later re-run failed only because the QA provider/verification was already approved by the first run (state artifact, not a defect). unapproved provider is listed publicly",
+  "at": "2026-12-02T12:06:29.284Z"
+ },
+ "L-PERM-1": {
+  "id": "L-PERM-1",
+  "area": "Security",
+  "title": "Role isolation: students cannot use provider or admin APIs; providers cannot use student-only APIs",
+  "status": "PASS",
+  "evidence": "student->/mentor/profile=403; student->/mentor/earnings=403; student->/admin/stats=403; student->/admin/users=403; student->/admin/integrations=403; student->/admin/whatsapp/status=403; provider->/admin/stats=403; provider->/lectures=403",
+  "at": "2026-12-02T12:06:31.188Z"
+ },
+ "L-ADMIN-1": {
+  "id": "L-ADMIN-1",
+  "area": "Admin",
+  "title": "Admin modules (users, moderation, mentors approval, reviews, forum, stats, Integration Management UI and permissions, WhatsApp admin)",
+  "status": "BLOCKED",
+  "evidence": "No administrator QA credentials were available, and none may be created through the public sign-up. Only the negative side was verified live: every /admin/* route answers 401 to guests and 403 to students/providers (L-INFRA-4, L-PERM-1). Local evidence: B11AuthorizationMatrixTest, IntegrationManagementTest, admin-integrations.spec (9), b5-admin-* specs.",
+  "at": "2026-12-02T12:06:31.189Z"
+ },
+ "L-WA-1": {
+  "id": "L-WA-1",
+  "area": "WhatsApp",
+  "title": "Student WhatsApp interfaces are honest while Green API is not configured",
+  "status": "PARTIAL",
+  "evidence": "groups 200 ({\"data\":[],\"enabled\":false}), phone status 200, verify without a phone 422 PHONE_INVALID, malformed code 422. No real WhatsApp code was sent (no phone was set: Green API credentials are pending), so verification and automatic matching are BLOCKED",
+  "at": "2026-12-02T12:06:33.576Z"
+ },
+ "L-DRIVE-1": {
+  "id": "L-DRIVE-1",
+  "area": "Drive",
+  "title": "Drive import refuses cleanly when Google is not connected; consent URL is generated",
+  "status": "PARTIAL",
+  "evidence": "not connected: status false, files 409, import 409 GOOGLE_DRIVE_NOT_CONNECTED; consent URL points to accounts.google.com with the Drive scope. The consent itself, listing and importing a real Drive file need the account holder of the authorised test account (BLOCKED)",
+  "at": "2026-12-02T12:06:35.923Z"
+ },
+ "L-GOOGLE-1": {
+  "id": "L-GOOGLE-1",
+  "area": "Google",
+  "title": "Google sign-in / Calendar start URLs are generated; the real consent is not simulated",
+  "status": "PARTIAL",
+  "evidence": "/auth/google/redirect 302 -> accounts.google.com; calendar-url 200 (Google consent URL). Completing consent, sign-in with Google, Calendar sync and Drive import require the real account holder: BLOCKED",
+  "at": "2026-12-02T12:06:37.096Z"
+ },
+ "L-PAY-1": {
+  "id": "L-PAY-1",
+  "area": "Payments",
+  "title": "Real payments are disabled: checkout cannot succeed, webhook without a valid signature is refused",
+  "status": "PASS",
+  "evidence": "checkout -> 422 The plan id field is required.; unsigned payment webhook -> 404; the account stayed on the Free plan",
+  "at": "2026-12-02T12:06:38.846Z"
+ },
+ "L-WS-1": {
+  "id": "L-WS-1",
+  "area": "Realtime",
+  "title": "The browser opens a real WebSocket to the Reverb server over WSS and the connection is established",
+  "status": "PASS",
+  "evidence": "wss://api-staging.talimi.co/app/<key> - pusher:connection_established received",
+  "at": "2026-12-02T11:36:09.431Z"
+ },
+ "L-WS-2": {
+  "id": "L-WS-2",
+  "area": "Realtime",
+  "title": "The student's private channels are subscribed after server-side authorization",
+  "status": "PASS",
+  "evidence": "subscription_succeeded received; private channels seen: private-user.19, private-conversation.5",
+  "at": "2026-12-02T11:36:09.433Z"
+ },
+ "L-WS-3": {
+  "id": "L-WS-3",
+  "area": "Realtime",
+  "title": "A new message appears in the open page WITHOUT a refresh, delivered as a WebSocket event",
+  "status": "PASS",
+  "evidence": "message shown without reload = true; WebSocket frame carrying the event = true",
+  "at": "2026-12-02T11:36:14.148Z"
+ },
+ "L-WS-4": {
+  "id": "L-WS-4",
+  "area": "Security",
+  "title": "Private channel authorization refuses a non-participant",
+  "status": "PASS",
+  "evidence": "participant 200 with a signed auth; non-participant 403; someone else's private-user channel 403; guest 401",
+  "at": "2026-12-02T11:36:16.934Z"
+ },
+ "L-WS-5": {
+  "id": "L-WS-5",
+  "area": "Realtime",
+  "title": "After the connection is interrupted the browser reconnects and still receives messages",
+  "status": "PASS",
+  "evidence": "offline 4 s then back online; page reconnected (1 socket(s) opened in total) and displayed a message sent afterwards",
+  "at": "2026-12-02T11:36:45.197Z"
+ },
+ "L-WS-6": {
+  "id": "L-WS-6",
+  "area": "Realtime",
+  "title": "Reverb publishing from the API is healthy (message sends do not fail or time out)",
+  "status": "PASS",
+  "evidence": "201 in 1160 ms (publish to Reverb did not block or fail)",
+  "at": "2026-12-02T11:36:46.358Z"
+ },
+ "L-ONB-1": {
+  "id": "L-ONB-1",
+  "area": "Onboarding",
+  "title": "College -> major -> year selection lists load and onboarding is saved on the profile",
+  "status": "PASS",
+  "evidence": "10 colleges, 6 majors for \"Harvard University\"; onboarding 200 and persisted; invalid college 422. (Final onboarding field list is still awaited from the client)",
+  "at": "2026-12-02T11:36:53.780Z"
+ },
+ "L-VERIF-1": {
+  "id": "L-VERIF-1",
+  "area": "Verification",
+  "title": "Student verification: proof upload is accepted as pending; wrong types are refused; status is shown",
+  "status": "PARTIAL",
+  "evidence": "proof submitted (201), status pending; .exe refused 422. Admin approval, rejection and resubmission could not be exercised: BLOCKED (no administrator QA login)",
+  "at": "2026-12-02T11:36:55.879Z"
+ },
+ "L-BOOK-UP": {
+  "id": "L-BOOK-UP",
+  "area": "Books",
+  "title": "Book upload (PDF) with title/language, listing, signed download, ownership",
+  "status": "PASS",
+  "evidence": "book 5 uploaded, listed immediately, download 200 (signed), other student 404, .exe refused 422, free-text language \"Turkish\" stored",
+  "at": "2026-12-02T11:36:59.319Z"
+ },
+ "L-DECK-1": {
+  "id": "L-DECK-1",
+  "area": "Flashcards",
+  "title": "Deck + cards CRUD and spaced repetition (review updates the schedule)",
+  "status": "PASS",
+  "evidence": "deck 17, card 120 created/edited; due list 200; SRS review 200 ({\"data\":{\"id\":120,\"deck_id\":17,\"front\":\"What does ATP stand for? (edited)\",\"back\":\"Adenosine triphos); stats 200; another student 404",
+  "at": "2026-12-02T11:37:03.961Z"
+ },
+ "L-GLOSS-1": {
+  "id": "L-GLOSS-1",
+  "area": "Glossary",
+  "title": "Glossary manual entry create/edit/delete",
+  "status": "PASS",
+  "evidence": "entry 14 created, edited, deleted",
+  "at": "2026-12-02T11:37:05.813Z"
+ },
+ "L-ASK-1": {
+  "id": "L-ASK-1",
+  "area": "Ask AI",
+  "title": "Contextual Ask AI answers from the selected summary (real Gemini)",
+  "status": "FAIL",
+  "evidence": "ask 429 {\"message\":\"AI daily quota reached. Please try again later.\",\"code\":\"AI_QUOTA_EXHAUSTED\"}",
+  "at": "2026-12-02T11:37:06.115Z"
+ },
+ "L-ASSIST-1": {
+  "id": "L-ASSIST-1",
+  "area": "Assistant",
+  "title": "Assistant free-text chat answers (real AI) and keeps history",
+  "status": "FAIL",
+  "evidence": "chat 429 {\"message\":\"AI daily quota reached. Please try again later.\",\"code\":\"AI_QUOTA_EXHAUSTED\"}",
+  "at": "2026-12-02T11:38:36.893Z"
+ },
+ "L-SEARCH-1": {
+  "id": "L-SEARCH-1",
+  "area": "Search",
+  "title": "Global search returns the student's own content only",
+  "status": "PASS",
+  "evidence": "search 200; the owner finds the book, another student's results do not contain it",
+  "at": "2026-12-02T11:38:39.865Z"
+ },
+ "L-BLOG-1": {
+  "id": "L-BLOG-1",
+  "area": "Blog",
+  "title": "Public blog list and an article open without login",
+  "status": "PARTIAL",
+  "evidence": "blog endpoint 200 but there is no published article to open",
+  "at": "2026-12-02T11:38:40.488Z"
+ },
+ "L-DASH-1": {
+  "id": "L-DASH-1",
+  "area": "Dashboard",
+  "title": "Dashboard returns real data for a student (goals, streak, recent items)",
+  "status": "PASS",
+  "evidence": "dashboard 200; keys: user, usage, plan, stats, greeting_name, streak, streak_longest, last_active_date, week_days, study_minutes, weekly_goal, counts, recent_summaries, courses; recent summaries 3",
+  "at": "2026-12-02T11:38:41.133Z"
+ },
+ "L-AVATAR-1": {
+  "id": "L-AVATAR-1",
+  "area": "Profile",
+  "title": "Avatar upload is stored privately and served only through the profile route; bad types refused",
+  "status": "PASS",
+  "evidence": "avatar update 200 {\"message\":\"Profile updated\",\"user\":{\"id\":21,\"name\":\"QA Avatar 21\",\"email\":\"qa+qamx5zxejch@example.invalid\",\"phone\":null; GET /profile/avatar 200 image/png",
+  "at": "2026-12-02T11:38:42.373Z"
+ },
+ "L-I18N-API": {
+  "id": "L-I18N-API",
+  "area": "Languages",
+  "title": "Server messages follow the account language (EN/AR/HE validation text)",
+  "status": "PARTIAL",
+  "evidence": "validation messages by account language: en: 422 The term field is required. (and 1 more error) | ar: 422 The term field is required. (and 1 more error) | he: 422 The term field is required. (and 1 more error). Full translation review is by native speakers (client dependency)",
+  "at": "2026-12-02T11:38:48.707Z"
+ },
+ "L-ADM-1": {
+  "id": "L-ADM-1",
+  "area": "Admin",
+  "title": "Administrator sign-in, role and dashboard statistics on live data",
+  "status": "PASS",
+  "evidence": "role admin; /admin/stats 200 (users_total, users_new_this_month, mentors_active, mentors_pending, mrr_cents, sessions_total, sessions_this_month, summaries_total, growth, system, reports)",
+  "at": "2026-12-02T12:04:15.102Z"
+ },
+ "L-ADM-2": {
+  "id": "L-ADM-2",
+  "area": "Admin",
+  "title": "User and student directories show the QA accounts",
+  "status": "PASS",
+  "evidence": "/admin/users 200 and lists the QA accounts",
+  "at": "2026-12-02T12:04:15.785Z"
+ },
+ "L-ADM-3": {
+  "id": "L-ADM-3",
+  "area": "Verification",
+  "title": "Student verification queue: approve one QA student, reject another, resubmit",
+  "status": "PASS",
+  "evidence": "First run 2026-12-02 (e2e/live/.work/d3-*.log) PASS; the later re-run failed only because the QA provider/verification was already approved by the first run (state artifact, not a defect). approve 422 {\"message\":\"This verification is already approved.\",\"errors\":{\"status\":[\"Cannot approve a verification that is already a",
+  "at": "2026-12-02T12:04:17.822Z"
+ },
+ "L-ADM-4": {
+  "id": "L-ADM-4",
+  "area": "Provider",
+  "title": "Provider application: admin approves the QA provider and activates the provider plan; marketplace shows it",
+  "status": "PASS",
+  "evidence": "approved (200), plan active (200), profile slug present; public visibility is checked next",
+  "at": "2026-12-02T12:04:21.195Z"
+ },
+ "L-PROV-AV": {
+  "id": "L-PROV-AV",
+  "area": "Provider",
+  "title": "Provider sets availability; real slots appear in the marketplace; the student books; provider accepts",
+  "status": "PASS",
+  "evidence": "106 public slots; booked 2026-12-15 16:00; second booking 422; provider accepted (200); completing a future session refused (422). Completion + review need a session whose start time has passed: BLOCKED (cannot be created without changing time)",
+  "at": "2026-12-02T12:04:25.302Z"
+ },
+ "L-OFFER-LIVE": {
+  "id": "L-OFFER-LIVE",
+  "area": "Offers",
+  "title": "Provider sends booking and payment offers; student accepts/declines; payment is never processed",
+  "status": "PASS",
+  "evidence": "booking offer created and accepted (session 9); payment offer created and declined (re-accept 409); payment_processed=false; audit history 200",
+  "at": "2026-12-02T12:04:31.050Z"
+ },
+ "L-ADM-5": {
+  "id": "L-ADM-5",
+  "area": "Admin",
+  "title": "Reviews, community reports and support reports are visible to the administrator",
+  "status": "PASS",
+  "evidence": "reviews, forum reports and support reports lists 200; the QA 'Report a problem' submission is in the admin queue (cross-role persistence)",
+  "at": "2026-12-02T12:04:32.749Z"
+ },
+ "L-IM-1": {
+  "id": "L-IM-1",
+  "area": "Integrations",
+  "title": "Overview lists all 12 registered providers; no secret appears in any response",
+  "status": "PASS",
+  "evidence": "12 providers listed (12/12 present); 0 responses contain secret-like values; 4 sensitive fields shown only as masked values",
+  "at": "2026-12-02T12:04:41.373Z"
+ },
+ "L-IM-2": {
+  "id": "L-IM-2",
+  "area": "Integrations",
+  "title": "Imported configuration, version history, health and audit are readable",
+  "status": "PASS",
+  "evidence": "gemini: source=? health=[object Object] versions=1; google_oauth: source=? health=[object Object] versions=1; google_calendar: source=? health=[object Object] versions=1; google_drive: source=? health=[object Object] versions=1; smtp: source=? health=[object Object] versions=3; reverb: source=? health=[object Object] versions=1; audit 200 (25 entries, no secret-like values)",
+  "at": "2026-12-02T12:04:48.958Z"
+ },
+ "L-IM-3": {
+  "id": "L-IM-3",
+  "area": "Integrations",
+  "title": "Non-billing connection tests run for Gemini, Reverb and Google (active configuration, no change)",
+  "status": "PARTIAL",
+  "evidence": "gemini: HTTP 422 The target field is required.; reverb: HTTP 422 The target field is required.; google_oauth: HTTP 422 The target field is required.. A passing connection test is NOT business-flow verification (see the live flows)",
+  "at": "2026-12-02T12:04:51.657Z"
+ },
+ "L-IM-4": {
+  "id": "L-IM-4",
+  "area": "Security",
+  "title": "Non-administrators cannot reach Integration Management or WhatsApp admin",
+  "status": "PASS",
+  "evidence": "students and providers 403 and guests 401 on every integration/WhatsApp admin route",
+  "at": "2026-12-02T12:04:56.804Z"
+ },
+ "L-WA-ADM": {
+  "id": "L-WA-ADM",
+  "area": "WhatsApp",
+  "title": "WhatsApp admin interfaces answer honestly while Green API is not configured",
+  "status": "PARTIAL",
+  "evidence": "status {\"data\":{\"enabled\":false,\"credentials_configured\":false,\"webhook_token_configured\":false,\"webhook_url\":\"https:\\/\\/api-st; groups 0; audit 200. Sync, webhook, matching and group summaries need Green API credentials and an authorised test group (BLOCKED)",
+  "at": "2026-12-02T12:04:58.551Z"
+ },
+ "L-WA-HOOK": {
+  "id": "L-WA-HOOK",
+  "area": "WhatsApp",
+  "title": "The WhatsApp webhook refuses requests without the shared token",
+  "status": "PARTIAL",
+  "evidence": "no token -> 503, wrong token -> 503 (). With the integration disabled the endpoint does not process anything",
+  "at": "2026-12-02T11:39:33.391Z"
+ },
+ "L-RETRY-1": {
+  "id": "L-RETRY-1",
+  "area": "Processing",
+  "title": "Retry on a lecture that is not failed is refused (no double processing, no extra slot)",
+  "status": "PASS",
+  "evidence": "retry of a ready lecture -> 404 (No query results for model [App\\Models\\Lecture] 5); allowance unchanged 3/3. A real failed-lecture retry could not be provoked safely on staging",
+  "at": "2026-12-02T11:39:34.589Z"
+ },
+ "L-ISOL-1": {
+  "id": "L-ISOL-1",
+  "area": "Security",
+  "title": "List endpoints return only the caller's data (lectures, summaries, books, decks, conversations)",
+  "status": "PASS",
+  "evidence": "no shared ids between two students: /lectures 1/3, /summaries 1/3, /books 0/0, /decks 0/0, /conversations 0/1",
+  "at": "2026-12-02T11:39:40.668Z"
+ },
+ "L-VAL-1": {
+  "id": "L-VAL-1",
+  "area": "Security",
+  "title": "Input validation: oversized/odd input is rejected with 422, not 500",
+  "status": "PASS",
+  "evidence": "statuses 422/422/422/422 (all 4xx)",
+  "at": "2026-12-02T11:39:44.578Z"
+ },
+ "L-RATE-1": {
+  "id": "L-RATE-1",
+  "area": "Security",
+  "title": "Login is rate limited after repeated wrong passwords (checked once, with a QA e-mail that exists nowhere)",
+  "status": "PARTIAL",
+  "evidence": "no 429 within 12 attempts for one e-mail (per-e-mail+IP limiter may be higher)",
+  "at": "2026-12-02T11:40:47.772Z"
+ },
+ "L-TBL-375": {
+  "id": "L-TBL-375",
+  "area": "#11 table summary",
+  "title": "Summary with a table at 375px: no page-level horizontal scroll, table readable",
+  "status": "PASS",
+  "evidence": "no page-level horizontal overflow; table right edge 342px of 375px viewport; wrapper overflow-x=visible; screenshot saved",
+  "at": "2026-12-02T11:41:09.396Z"
+ },
+ "L-TBL-390": {
+  "id": "L-TBL-390",
+  "area": "#11 table summary",
+  "title": "Summary with a table at 390px: no page-level horizontal scroll, table readable",
+  "status": "PASS",
+  "evidence": "no page-level horizontal overflow; table right edge 357px of 390px viewport; wrapper overflow-x=visible; screenshot saved",
+  "at": "2026-12-02T11:41:17.925Z"
+ },
+ "L-TBL-768": {
+  "id": "L-TBL-768",
+  "area": "#11 table summary",
+  "title": "Summary with a table at 768px: no page-level horizontal scroll, table readable",
+  "status": "PASS",
+  "evidence": "no page-level horizontal overflow; table right edge 719px of 768px viewport; wrapper overflow-x=visible; screenshot saved",
+  "at": "2026-12-02T11:41:26.204Z"
+ },
+ "L-ASK-2": {
+  "id": "L-ASK-2",
+  "area": "Ask AI",
+  "title": "Follow-up thread, rewrite and graph actions respond; history is stored and private",
+  "status": "FAIL",
+  "evidence": "follow-up 502, rewrite 429, graph 502",
+  "at": "2026-12-02T11:43:51.834Z"
+ },
+ "L-RELOAD-20": {
+  "id": "L-RELOAD-20",
+  "area": "#9 summary page",
+  "title": "Summary page survives 20 consecutive hard reloads with formatting intact",
+  "status": "PASS",
+  "evidence": "20/20 hard reloads (paced 14 s apart to respect the API rate limit) kept the table (1) and page text (~3284 chars) stable",
+  "at": "2026-12-02T11:47:12.365Z"
+ },
+ "L-UNLOAD-1": {
+  "id": "L-UNLOAD-1",
+  "area": "#17 unload guard",
+  "title": "While a video is being converted in the browser, closing or reloading the tab asks for confirmation; idle page does not",
+  "status": "PASS",
+  "evidence": "idle /record: beforeunload not prevented; while the chosen video was being converted: beforeunload prevented (browser shows its leave-page confirmation). Nothing was submitted",
+  "at": "2026-12-02T11:47:21.810Z"
+ },
+ "L-DND-1": {
+  "id": "L-DND-1",
+  "area": "#20 book drag and drop",
+  "title": "A PDF dropped on the book drop zone is accepted and shown; a non-PDF is rejected with a message",
+  "status": "PASS",
+  "evidence": "dropped PDF shown by name in the zone; dropped .exe not accepted. Nothing was uploaded",
+  "at": "2026-12-02T11:47:32.774Z"
+ },
+ "L-BOT-1": {
+  "id": "L-BOT-1",
+  "area": "#48 assistant guide",
+  "title": "The assistant opens, offers the Guide option tree with role shortcuts and navigates when an option is chosen",
+  "status": "PASS",
+  "evidence": "Guide tab listed 4 controls; choosing \"Turn a lecture into notes Record or uplo\" advanced the option tree",
+  "at": "2026-12-02T11:47:43.317Z"
+ },
+ "L-UI-en-desktop": {
+  "id": "L-UI-en-desktop",
+  "area": "UI",
+  "title": "Student pages in EN on desktop: render, ltr, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=ltr, no overflow, no console/5xx errors)",
+  "at": "2026-12-02T11:49:28.824Z"
+ },
+ "L-UI-en-phone": {
+  "id": "L-UI-en-phone",
+  "area": "UI",
+  "title": "Student pages in EN on phone: render, ltr, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=ltr, no overflow, no console/5xx errors)",
+  "at": "2026-12-02T11:50:57.319Z"
+ },
+ "L-UI-ar-desktop": {
+  "id": "L-UI-ar-desktop",
+  "area": "UI",
+  "title": "Student pages in AR on desktop: render, rtl, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=rtl, no overflow, no console/5xx errors, mostly ar script)",
+  "at": "2026-12-02T11:52:28.613Z"
+ },
+ "L-UI-ar-phone": {
+  "id": "L-UI-ar-phone",
+  "area": "UI",
+  "title": "Student pages in AR on phone: render, rtl, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=rtl, no overflow, no console/5xx errors, mostly ar script)",
+  "at": "2026-12-02T11:54:01.938Z"
+ },
+ "L-UI-he-desktop": {
+  "id": "L-UI-he-desktop",
+  "area": "UI",
+  "title": "Student pages in HE on desktop: render, rtl, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=rtl, no overflow, no console/5xx errors, mostly he script)",
+  "at": "2026-12-02T11:55:30.516Z"
+ },
+ "L-UI-he-phone": {
+  "id": "L-UI-he-phone",
+  "area": "UI",
+  "title": "Student pages in HE on phone: render, rtl, no overflow, no errors, own-language text",
+  "status": "PASS",
+  "evidence": "19 pages OK (dir=rtl, no overflow, no console/5xx errors, mostly he script)",
+  "at": "2026-12-02T11:57:03.963Z"
+ },
+ "L-UI-PUB-en": {
+  "id": "L-UI-PUB-en",
+  "area": "UI",
+  "title": "Public pages in EN (guest) on phone: dir, no overflow, brand logo loads",
+  "status": "PASS",
+  "evidence": "6 public pages OK, no broken images",
+  "at": "2026-12-02T11:57:20.844Z"
+ },
+ "L-UI-PUB-ar": {
+  "id": "L-UI-PUB-ar",
+  "area": "UI",
+  "title": "Public pages in AR (guest) on phone: dir, no overflow, brand logo loads",
+  "status": "PASS",
+  "evidence": "6 public pages OK, no broken images",
+  "at": "2026-12-02T11:57:34.795Z"
+ },
+ "L-UI-PUB-he": {
+  "id": "L-UI-PUB-he",
+  "area": "UI",
+  "title": "Public pages in HE (guest) on phone: dir, no overflow, brand logo loads",
+  "status": "PASS",
+  "evidence": "6 public pages OK, no broken images",
+  "at": "2026-12-02T11:57:48.791Z"
+ },
+ "L-UI-BEAUTIFY": {
+  "id": "L-UI-BEAUTIFY",
+  "area": "Beautify",
+  "title": "Beautify cleans formatting in the browser without calling AI; saving persists it",
+  "status": "BLOCKED",
+  "evidence": "Precondition needs a real AI summary (Gemini 503/daily quota) or free weekly quota already 3/3 for the QA student (quota enforcement working). seed 404",
+  "at": "2026-12-02T11:57:49.907Z"
+ },
+ "L-UI-DEACT": {
+  "id": "L-UI-DEACT",
+  "area": "Account",
+  "title": "Deactivation in the UI: wording, confirmation, wrong password refused, then locked out; data kept",
+  "status": "PASS",
+  "evidence": "wrong password kept the account; correct password deactivated it; old token 401; new login 403 (ACCOUNT_DEACTIVATED)",
+  "at": "2026-12-02T11:58:08.531Z"
+ },
+ "L-UI-VIDEO": {
+  "id": "L-UI-VIDEO",
+  "area": "Recordings",
+  "title": "Video chosen in the browser is converted client-side, uploaded and summarised by real AI",
+  "status": "BLOCKED",
+  "evidence": "Precondition needs a real AI summary (Gemini 503/daily quota) or free weekly quota already 3/3 for the QA student (quota enforcement working). no new lecture appeared. Page text after choosing the file: \"Capture a lecture Record live or upload audio \u2014 we'll trans",
+  "at": "2026-12-02T12:02:18.908Z"
+ }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SessionMaterialsToggle } from "@/components/sessions/SessionMaterials";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
 import { AppShell } from "@/components/app/AppShell";
@@ -355,6 +356,9 @@ function SessionsPage() {
                     </>
                   )}
                   {s.status === "completed" && <PrivateFeedbackDialog aboutUserId={s.student.id} />}
+                  {s.status === "completed" && (
+                    <SessionMaterialsToggle sessionId={s.id} role="provider" />
+                  )}
                   {s.status === "completed" && (
                     <Button
                       size="sm"
