@@ -119,7 +119,7 @@ const en = {
   },
   commissionAdmin: {
     title: "Commission calculation",
-    help: "Choose how provider earnings are calculated. This does not process any payment. Final rates are a pending business decision; until you save a setting, the existing 15% applies.",
+    help: "Choose how provider earnings are calculated. This does not process any payment. The client-confirmed default is 5%; it applies until an administrator saves a different setting.",
     sourceDefault: "Active: client-confirmed default (5%). No admin setting saved yet.",
     policyDiffers:
       "Warning: the active setting differs from the client-confirmed policy (5% percentage). Save 5% to follow the policy.",
@@ -492,7 +492,7 @@ const ar: Sections = {
   },
   commissionAdmin: {
     title: "احتساب العمولة",
-    help: "اختر كيفية احتساب أرباح المقدّمين. هذا لا يعالج أي دفعة. النسب النهائية قرار تجاري معلّق؛ إلى أن تحفظ إعدادًا تُطبَّق النسبة الحالية 15%.",
+    help: "اختر كيفية احتساب أرباح المقدّمين. هذا لا يعالج أي دفعة. النسبة الافتراضية التي أكّدها العميل هي 5%؛ وتُطبَّق إلى أن يحفظ المسؤول إعدادًا مختلفًا.",
     sourceDefault: "الفعّال: الافتراضي المؤكد من العميل (5%). لم يُحفظ إعداد من المشرف بعد.",
     policyDiffers:
       "تنبيه: الإعداد الفعّال يختلف عن السياسة المؤكدة من العميل (نسبة 5%). احفظ 5% لاتباع السياسة.",
@@ -863,7 +863,7 @@ const he: Sections = {
   },
   commissionAdmin: {
     title: "חישוב עמלה",
-    help: "בחרו כיצד מחושבות הכנסות נותני השירות. פעולה זו אינה מעבדת תשלום. השיעורים הסופיים הם החלטה עסקית תלויה ועומדת; עד לשמירת הגדרה חל השיעור הקיים 15%.",
+    help: "בחרו כיצד מחושבות הכנסות נותני השירות. פעולה זו אינה מעבדת תשלום. ברירת המחדל שאושרה על ידי הלקוח היא 5%; היא חלה עד שמנהל שומר הגדרה אחרת.",
     sourceDefault: "פעיל: ברירת המחדל שאושרה על ידי הלקוח (5%). עדיין לא נשמרה הגדרת מנהל.",
     policyDiffers:
       "אזהרה: ההגדרה הפעילה שונה מהמדיניות שאושרה על ידי הלקוח (אחוז 5%). שמרו 5% כדי לפעול לפי המדיניות.",

@@ -531,6 +531,29 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/conversations/{id}/poll', [MessageController::class, 'poll']);
     Route::post('/conversations/{id}/messages', [MessageController::class, 'send'])->middleware('throttle:messages-send');
     // Provider booking offers and payment requests inside a conversation (no payment is ever processed)
+    // Zoom video meetings inside a chat (participants only). Join/start links come from their own no-store endpoints.
+    Route::get('/conversations/{id}/meetings/options', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'options']);
+    Route::get('/conversations/{id}/meetings', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'index']);
+    Route::post('/conversations/{id}/meetings', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/zoom-meetings/{meeting}', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'show']);
+    Route::get('/zoom-meetings/{meeting}/history', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'history']);
+    Route::post('/zoom-meetings/{meeting}/approve', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'approve'])->middleware('throttle:20,1');
+    Route::post('/zoom-meetings/{meeting}/decline', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'decline']);
+    Route::post('/zoom-meetings/{meeting}/reschedule', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'reschedule'])->middleware('throttle:20,1');
+    Route::post('/zoom-meetings/{meeting}/cancel', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'cancel']);
+    Route::get('/zoom-meetings/{meeting}/recording', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'show']);
+    Route::post('/zoom-meetings/{meeting}/recording/request-consent', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'requestConsent'])->middleware('throttle:10,1');
+    Route::post('/zoom-meetings/{meeting}/recording/consent', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'respond'])->middleware('throttle:20,1');
+    Route::post('/zoom-meetings/{meeting}/recording/share', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'share']);
+    Route::post('/zoom-meetings/{meeting}/recording/revoke', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'revoke']);
+    Route::get('/zoom-meetings/{meeting}/recording/files/{file}/link', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'link'])->middleware('throttle:60,1');
+    Route::get('/zoom-meetings/{meeting}/summary', [\App\Http\Controllers\Api\V1\ZoomSummaryController::class, 'show']);
+    Route::post('/zoom-meetings/{meeting}/summary/generate', [\App\Http\Controllers\Api\V1\ZoomSummaryController::class, 'generate'])->middleware('throttle:6,1');
+    Route::put('/zoom-meetings/{meeting}/summary', [\App\Http\Controllers\Api\V1\ZoomSummaryController::class, 'update']);
+    Route::post('/zoom-meetings/{meeting}/summary/share', [\App\Http\Controllers\Api\V1\ZoomSummaryController::class, 'share']);
+    Route::post('/zoom-meetings/{meeting}/summary/revoke', [\App\Http\Controllers\Api\V1\ZoomSummaryController::class, 'revoke']);
+    Route::post('/zoom-meetings/{meeting}/join', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'join'])->middleware('throttle:30,1');
+    Route::post('/zoom-meetings/{meeting}/start', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'start'])->middleware('throttle:30,1');
     Route::get('/conversations/{id}/offers', [ChatOfferController::class, 'index']);
     Route::get('/conversations/{id}/offer-slots', [ChatOfferController::class, 'slots']);
     Route::post('/conversations/{id}/offers', [ChatOfferController::class, 'store'])->middleware('throttle:20,1');
@@ -602,6 +625,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])
     ->middleware('throttle:60,1')
     ->name('webhooks.whatsapp');
+
+// Signed, short-lived recording stream (bound to the person it was issued to; re-authorized on every request).
+Route::get('/zoom-recordings/{file}/stream', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'stream'])
+    ->middleware(['signed', 'throttle:120,1'])
+    ->name('zoom.recording.stream');
+
+// Zoom webhooks (signature verified by the controller; outside auth on purpose).
+Route::post('/webhooks/zoom', [\App\Http\Controllers\Api\V1\ZoomWebhookController::class, 'receive'])
+    ->middleware('throttle:120,1')
+    ->name('webhooks.zoom');
 
 // Signed, short-lived attachment download (the link is minted for an authorized member; the controller re-checks
 // the membership when the file is requested).

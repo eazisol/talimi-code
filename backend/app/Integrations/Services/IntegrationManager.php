@@ -724,6 +724,7 @@ class IntegrationManager
             'openai.base_url' => config('services.openai.base_url'),
             'webxceed.endpoint' => config('services.talimi_email.endpoint'),
             'whatsapp_green_api.api_url' => config('services.whatsapp.api_url'),
+            'zoom.api_url' => config('services.zoom.api_url'),
             default => null,
         };
     }

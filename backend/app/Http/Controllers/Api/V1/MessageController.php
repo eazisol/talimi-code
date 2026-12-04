@@ -108,7 +108,7 @@ class MessageController extends Controller
         $limit = $request->query('limit') !== null
             ? min(200, max(1, (int) $request->query('limit')))
             : \App\Support\ListCap::max();
-        $query = $conversation->messages()->with(['sender', 'offer']);
+        $query = $conversation->messages()->with(['sender', 'offer', 'meeting']);
         if ($before = (int) $request->query('before_id', 0)) {
             $query->where('id', '<', $before);
         }
@@ -147,7 +147,7 @@ class MessageController extends Controller
 
         do {
             $messages = $conversation->messages()
-                ->with(['sender', 'offer'])
+                ->with(['sender', 'offer', 'meeting'])
                 ->where('id', '>', $afterId)
                 ->orderBy('id')
                 ->get();

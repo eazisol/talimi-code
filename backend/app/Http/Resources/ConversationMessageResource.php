@@ -17,6 +17,7 @@ class ConversationMessageResource extends JsonResource
             'body' => $this->body,
             'read_at' => $this->read_at?->toIso8601String(),
             'offer' => $this->relationLoaded('offer') && $this->offer ? (new ChatOfferResource($this->offer))->resolve() : null,
+            'meeting' => $this->relationLoaded('meeting') && $this->meeting ? (new ZoomMeetingResource($this->meeting->loadMissing(['provider', 'student'])))->resolve() : null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

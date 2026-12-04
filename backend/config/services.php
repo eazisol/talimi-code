@@ -238,6 +238,26 @@ return [
     ],
 
     /*
+     | Zoom (Server-to-Server OAuth) for chat video meetings. Managed in Admin > Integrations; business code reads
+     | config('services.zoom.*') only. Credentials stay in the encrypted settings store (never commit real values):
+     |   ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET_TOKEN
+     | Live use is BLOCKED until the owner supplies a Zoom app, licensed hosts and the webhook secret token.
+     */
+    'zoom' => [
+        'enabled'              => (bool) env('ZOOM_INTEGRATION_ENABLED', false),
+        'account_id'           => env('ZOOM_ACCOUNT_ID', ''),
+        'client_id'            => env('ZOOM_CLIENT_ID', ''),
+        'client_secret'        => env('ZOOM_CLIENT_SECRET', ''),
+        'webhook_secret_token' => env('ZOOM_WEBHOOK_SECRET_TOKEN', ''),
+        'host_emails'          => env('ZOOM_HOST_EMAILS', ''),
+        'max_duration_minutes' => (int) env('ZOOM_MAX_DURATION_MINUTES', 60),
+        'recording_enabled'    => (bool) env('ZOOM_RECORDING_ENABLED', false),
+        'timeout'              => (int) env('ZOOM_TIMEOUT', 20),
+        'api_url'              => env('ZOOM_API_URL', 'https://api.zoom.us/v2'),
+        'oauth_url'            => env('ZOOM_OAUTH_URL', 'https://zoom.us/oauth/token'),
+    ],
+
+    /*
      | Batch 9 / G5–G6 assistant architecture flags (credentials configured after staging).
      | - personal_context: when true, chat may append the student's private planner context
      |   (assignments, goals, calendar, sessions) to the model prompt only.

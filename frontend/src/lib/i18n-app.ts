@@ -27,6 +27,7 @@ import { integrationsSections } from "@/lib/i18n/integrations";
 import { whatsappModuleSections } from "@/lib/i18n/whatsapp-module";
 import { uploadQuotaSections } from "@/lib/i18n/upload-quota";
 import { chatOffersSections } from "@/lib/i18n/chat-offers";
+import { zoomMeetingsSections } from "@/lib/i18n/zoom-meetings";
 
 /**
  * Translations for the signed-in app shell and the three dashboards.
@@ -839,6 +840,7 @@ const en = {
   ...whatsappModuleSections.en,
   ...uploadQuotaSections.en,
   ...chatOffersSections.en,
+  ...zoomMeetingsSections.en,
   ...profileSubscriptionB6Sections.en,
 };
 
@@ -868,6 +870,7 @@ const ar: AppDict = {
   ...whatsappModuleSections.ar,
   ...uploadQuotaSections.ar,
   ...chatOffersSections.ar,
+  ...zoomMeetingsSections.ar,
   ...profileSubscriptionB6Sections.ar,
 };
 
@@ -895,6 +898,7 @@ const he: AppDict = {
   ...whatsappModuleSections.he,
   ...uploadQuotaSections.he,
   ...chatOffersSections.he,
+  ...zoomMeetingsSections.he,
   ...profileSubscriptionB6Sections.he,
 };
 

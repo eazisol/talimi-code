@@ -47,7 +47,7 @@ const PUBLIC_PAGES = ["/", "/pricing", "/features", "/login", "/signup", "/app-i
 
 for (const [lang, dir] of LANGS) {
   if (process.env.LIVE_LANG && process.env.LIVE_LANG !== lang) continue;
-  for (const [vpName, vp] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+  for (const [vpName, vp] of [["desktop", { width: 1280, height: 800 }], ["tablet", { width: 768, height: 1024 }], ["phone", { width: 390, height: 844 }]]) {
     if (process.env.LIVE_VP && process.env.LIVE_VP !== vpName) continue;
     const id = `L-UI-${lang}-${vpName}`;
     await test(id, "UI", `Student pages in ${lang.toUpperCase()} on ${vpName}: render, ${dir}, no overflow, no errors, own-language text`, async () => {

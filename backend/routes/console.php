@@ -35,3 +35,8 @@ Schedule::command('lectures:recover-stalled')
 Schedule::job(new \App\Jobs\DispatchDueRemindersJob)
     ->everyMinute()
     ->withoutOverlapping();
+
+// Zoom video meeting reminders (24 h and 15 min before). Registering this does not start the Scheduler.
+Schedule::job(new \App\Jobs\DispatchZoomMeetingRemindersJob)
+    ->everyMinute()
+    ->withoutOverlapping();

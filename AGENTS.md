@@ -122,3 +122,11 @@ Tests of this center use mocked providers in the suite (`Http::fake`) and are NE
 - AI usage and cost are tracked per request with a cost status (actual/calculated/free_tier/estimated/unknown). Rates are effective-dated; never
   invent or back-fill rates. The Admin Expenses dashboard is admin-only.
 - Subject categories are database-driven (10 university groups), searchable, EN/AR/HE, with a missing-subject request -> admin approve/reject -> provider notification flow.
+
+## Zoom integration (owner-approved 2026-12-04, new scope separate from the original 70 and the four modules)
+
+- Zoom is the 13th registered provider (`ZoomProvider`), managed only in Admin > Integrations; real Zoom meetings are created from the Student/Provider chat video button. Setup: `docs/integrations/ZOOM_SETUP.md`; tracker: `audit/remediation/zoom-2026-12-04/zoom-requirements-tracker.csv`.
+- Never store or return the host `start_url` (fetch it on demand for the authorised host); the join URL is encrypted and only returned by the authorised join endpoint, never in chat payloads or logs.
+- Webhooks must verify `x-zm-signature` (HMAC-SHA256 of `v0:{timestamp}:{raw body}`, 5-minute window, idempotent); never mark an unattended meeting completed.
+- No recording without consent; the provider independently controls sharing of recording and summary (revocable). Tests use mocked Zoom (`Http::fake`) and are never reported as live verification.
+- No Scheduler activation is part of this scope; the reminder job is registered but the Scheduler stays off until the owner approves.

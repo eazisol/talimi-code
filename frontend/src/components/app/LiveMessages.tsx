@@ -16,12 +16,15 @@ import {
   WifiOff,
   CalendarClock,
   HandCoins,
+  Video,
 } from "lucide-react";
 import { useAppT, errorMessage } from "@/lib/i18n-app";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ChatOfferCard } from "@/components/app/ChatOfferCard";
 import { RequestBookingDialog, RequestPaymentDialog } from "@/components/app/ProviderOfferDialogs";
+import { ZoomMeetingCard } from "@/components/app/ZoomMeetingCard";
+import { ZoomMeetingDialog } from "@/components/app/ZoomMeetingDialog";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
   AVATAR_TINTS,
@@ -106,6 +109,7 @@ export function LiveMessages({
   const isProvider = auth.me?.user.role === "mentor";
   const [bookingOpen, setBookingOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const { loadFailed, openFailed } = t.messages;
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -545,6 +549,16 @@ export function LiveMessages({
                   {active.subject ?? active.counterpart.role ?? ""}
                 </p>
               </div>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t.zoomMeetings.button}
+                title={t.zoomMeetings.button}
+                data-testid="chat-video-button"
+                onClick={() => setMeetingOpen(true)}
+              >
+                <Video className="h-4 w-4" />
+              </Button>
             </div>
 
             {!socketReady && (
@@ -579,6 +593,25 @@ export function LiveMessages({
                 messages.map((m) => {
                   const mine =
                     meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
+                  if (m.meeting) {
+                    const meeting = m.meeting;
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn("flex", mine ? "justify-end" : "justify-start")}
+                      >
+                        <ZoomMeetingCard
+                          meeting={meeting}
+                          meId={meId}
+                          onChange={(next) =>
+                            setMessages((prev) =>
+                              prev.map((x) => (x.meeting?.id === next.id ? { ...x, meeting: next } : x)),
+                            )
+                          }
+                        />
+                      </div>
+                    );
+                  }
                   if (m.offer) {
                     return (
                       <div
@@ -684,6 +717,14 @@ export function LiveMessages({
           </div>
         )}
       </Card>
+      {activeId !== null && (
+        <ZoomMeetingDialog
+          conversationId={activeId}
+          open={meetingOpen}
+          onOpenChange={setMeetingOpen}
+          onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+        />
+      )}
       {isProvider && activeId !== null && (
         <>
           <RequestBookingDialog

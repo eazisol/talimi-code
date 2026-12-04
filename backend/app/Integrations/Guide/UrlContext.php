@@ -35,6 +35,8 @@ final class UrlContext
             'ws_url' => $host !== '' ? ($scheme === 'https' ? 'wss' : 'ws').'://'.$host : '',
             'google_callback' => rtrim((string) config('services.google.redirect'), '/') ?: $api.'/api/v1/auth/google/callback',
             'webhook_whatsapp' => $api.'/api/v1/webhooks/whatsapp',
+            'webhook_zoom' => $api.'/api/v1/webhooks/zoom',
+            'zoom_oauth_callback' => $api.'/api/v1/zoom/oauth/callback',
             'webhook_payments' => $api.'/api/v1/public/webhooks/payments',
         ];
     }

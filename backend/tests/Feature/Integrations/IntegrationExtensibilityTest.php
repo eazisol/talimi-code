@@ -110,7 +110,7 @@ class IntegrationExtensibilityTest extends IntegrationTestCase
             $fresh->register(new $provider());
         }
         $this->assertFalse($fresh->has('demo_service'));
-        $this->assertSame(12, count($fresh->all()));
+        $this->assertSame(13, count($fresh->all()));
     }
 
     public function test_a_provider_that_reads_a_new_settings_block_must_be_registered(): void
@@ -125,14 +125,14 @@ class IntegrationExtensibilityTest extends IntegrationTestCase
                 }
             }
         }
-        $integrationBlocks = ['services.gemini', 'services.openai', 'services.google', 'services.talimi_email', 'services.whatsapp'];
+        $integrationBlocks = ['services.gemini', 'services.openai', 'services.google', 'services.talimi_email', 'services.whatsapp', 'services.zoom'];
         foreach ($integrationBlocks as $block) {
             $this->assertNotEmpty(array_filter($registered, fn ($p) => str_starts_with($p, $block)), "{$block} has no registered integration");
         }
 
         // anything else under config('services.*') used by app code must be a known non-integration setting
         $known = ['lectures', 'summary', 'summary_model', 'ai_limits', 'messaging', 'assistant', 'payments', 'postmark', 'resend', 'ses', 'slack',
-            'gemini', 'openai', 'google', 'talimi_email', 'whatsapp', 'offers' /* chat offer expiry: an application rule, not a third party */, 'ai_capabilities' /* managed by the ai_settings provider */];
+            'gemini', 'openai', 'google', 'talimi_email', 'whatsapp', 'zoom', 'offers' /* chat offer expiry: an application rule, not a third party */, 'ai_capabilities' /* managed by the ai_settings provider */];
         $unregistered = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {

@@ -93,4 +93,12 @@ class AdminExpensesTest extends TestCase
         $this->assertSame(1, (int) $r->json('data.by_provider.0.unpriced'));
         $this->assertSame([], (array) $r->json('data.cost_by_currency')); // no fake 0.00 total
     }
+
+    public function test_malformed_date_filters_are_refused(): void
+    {
+        $this->actingAs($this->admin(), 'sanctum');
+        $this->getJson('/api/v1/admin/expenses/summary?from=garbage')->assertStatus(422);
+        $this->getJson('/api/v1/admin/expenses/records?to=2026-13-45')->assertStatus(422);
+        $this->getJson('/api/v1/admin/expenses/summary?from=2026-12-01&to=2026-12-03')->assertOk();
+    }
 }

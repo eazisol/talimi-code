@@ -22,6 +22,7 @@ class AdminExpensesController extends Controller
 {
     private function filtered(Request $request): Builder
     {
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']]);
         $q = AiRequest::query();
         if ($from = $request->query('from')) {
             $q->where('created_at', '>=', $from.' 00:00:00');

@@ -70,6 +70,8 @@ export type MessageDto = {
   broadcasted?: boolean;
   /** A provider's booking offer or payment request shown as a card (the body is only a short label). */
   offer?: import("@/lib/offers-api").ChatOfferDto | null;
+  /** A Zoom video meeting card (never contains a join or host link). */
+  meeting?: import("@/lib/meetings-api").MeetingDto | null;
 };
 
 export type DueCardDto = {

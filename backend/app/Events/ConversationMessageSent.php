@@ -38,6 +38,7 @@ class ConversationMessageSent implements ShouldBroadcastNow
                 'sender_name' => $this->message->sender?->name,
                 'body' => $this->message->body,
                 'read_at' => $this->message->read_at?->toIso8601String(),
+                'meeting' => $this->message->zoom_meeting_id && $this->message->meeting ? (new \App\Http\Resources\ZoomMeetingResource($this->message->meeting->loadMissing(['provider', 'student'])))->resolve() : null,
                 'created_at' => $this->message->created_at?->toIso8601String(),
             ],
         ];

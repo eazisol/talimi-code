@@ -97,9 +97,10 @@ class B11ReverbConfigTest extends TestCase
 
         $payload = $event->broadcastWith()['message'];
         $this->assertEqualsCanonicalizing(
-            ['id', 'conversation_id', 'sender_id', 'sender_name', 'body', 'read_at', 'created_at'],
+            ['id', 'conversation_id', 'sender_id', 'sender_name', 'body', 'read_at', 'meeting', 'created_at'],
             array_keys($payload),
         );
+        $this->assertNull($payload['meeting'], 'a plain message carries no meeting card');
         $json = json_encode($payload);
         foreach (['email', 'password', 'token', 'remember'] as $leak) {
             $this->assertStringNotContainsString($leak, strtolower($json));

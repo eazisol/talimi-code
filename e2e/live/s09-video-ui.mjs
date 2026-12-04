@@ -2,10 +2,13 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { OUT, WEB, WORK, accounts, expect, get, post, sleep, test } from "./lib.mjs";
+import { OUT, WEB, WORK, accounts, expect, get, post, put, sleep, test } from "./lib.mjs";
 const { chromium } = createRequire(import.meta.url)("C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
 const SHOTS = path.join(OUT, "screens"); mkdirSync(SHOTS, { recursive: true });
 const t = (await post("/auth/login", { email: accounts.s.email, password: accounts.s.password })).json.token;
+await put("/profile", { locale: "en" }, { token: t });
+const courseName = `QA Course ${Date.now().toString(36)}`;
+const cr = await post("/courses", { name: courseName }, { token: t }); expect([200, 201].includes(cr.status), `course ${cr.status} ${cr.text.slice(0, 160)}`);
 await test("L-UI-VIDEO", "Recordings", "Video chosen in the browser is converted client-side, uploaded and summarised by real AI", async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(([k, v]) => { localStorage.setItem(k, v); localStorage.setItem("talimi-lang", "en"); }, ["talimi.auth.token", t]);
@@ -20,6 +23,7 @@ await test("L-UI-VIDEO", "Recordings", "Video chosen in the browser is converted
   await p.waitForTimeout(8000);
   await p.screenshot({ path: path.join(SHOTS, "record-video-selected.png") });
   const body = await p.locator("main").innerText();
+  await p.getByRole("combobox").first().click().catch(() => {}); await p.getByRole("option", { name: courseName }).first().click().catch(() => {}); await p.waitForTimeout(800);
   const btn = p.getByRole("button", { name: /transcribe & summarize/i }).first();
   if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
   await p.waitForTimeout(15000);

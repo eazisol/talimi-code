@@ -1162,7 +1162,7 @@ final class MessageCatalog
         if ($lang === 'en' || $text === '') {
             return $text;
         }
-        $exact = self::EXACT[$lang][$text] ?? null;
+        $exact = self::EXACT[$lang][$text] ?? ZoomMessages::EXACT[$lang][$text] ?? null;
         if ($exact !== null) {
             return $exact;
         }

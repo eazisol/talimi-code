@@ -16,10 +16,35 @@ use Throwable;
  */
 class AiUsageRecorder
 {
+    /** @var array{feature?: string, user_id?: int}|null Attribution of the calls made inside {@see self::attributed()}. */
+    private static ?array $attribution = null;
+
+    /**
+     * Runs $work and labels every AI call it makes with a feature name and an owner (used by features that call a generic AI method,
+     * e.g. meeting summaries), so the Admin Expenses dashboard shows the REAL usage and cost under the right feature.
+     *
+     * @template T
+     * @param  array{feature: string, user_id?: int}  $attribution
+     * @param  \Closure(): T  $work
+     * @return T
+     */
+    public static function attributed(array $attribution, \Closure $work): mixed
+    {
+        $previous = self::$attribution;
+        self::$attribution = $attribution;
+        try {
+            return $work();
+        } finally {
+            self::$attribution = $previous;
+        }
+    }
+
     /** @param array{input?:?int,output?:?int,total?:?int,audio_seconds?:?int,status?:string,attempt?:int,user_id?:?int} $usage */
     public function record(string $provider, string $model, string $feature, ?Lecture $lecture, int $durationMs, array $usage = []): void
     {
         try {
+            $feature = self::$attribution['feature'] ?? $feature;
+            $usage['user_id'] ??= self::$attribution['user_id'] ?? null;
             $input = $usage['input'] ?? null;
             $output = $usage['output'] ?? null;
             $total = (int) ($usage['total'] ?? (($input ?? 0) + ($output ?? 0)));
