@@ -67,7 +67,48 @@ class AssistantRecommendationPreferencesTest extends TestCase
         $this->assertCount(2, $this->actingAs($u)->getJson('/api/v1/assistant/insights')->json('data.providers'));
 
         config(['assistant_matching.sensitive_filters_enabled' => true]);
+        MentorProfile::query()->update(['gender_consent_at' => now()]);
         $this->assertSame(['alice'], collect($this->actingAs($u)->getJson('/api/v1/assistant/insights')->json('data.providers'))->pluck('slug')->all());
+    }
+
+    public function test_a_provider_without_consent_is_never_matched_by_gender_and_consent_is_revocable_and_private(): void
+    {
+        config(['assistant_matching.sensitive_filters_enabled' => true]);
+        $u = $this->student();
+        $this->provider('Alice', 3000, 'female');
+        $m = User::where('email', 'alice@example.com')->first();
+        $this->actingAs($u)->putJson('/api/v1/assistant/recommendation-preferences', ['expertise' => 'anxiety', 'gender_preference' => 'female'])->assertOk();
+        $slugs = fn () => collect($this->actingAs($u)->getJson('/api/v1/assistant/insights')->json('data.providers'))->pluck('slug')->all();
+
+        $this->assertSame([], $slugs(), 'no consent: the provider must not be matched on the sensitive detail');
+
+        $this->actingAs($m)->putJson('/api/v1/mentor/profile', ['gender_recommendation_consent' => true])->assertOk()
+            ->assertJsonPath('privacy.gender_recommendation_consent', true);
+        $this->assertSame(['alice'], $slugs());
+
+        // the student's own request is respected, but nothing sensitive is returned to the student or public
+        $payload = json_encode($this->actingAs($u)->getJson('/api/v1/assistant/insights')->json());
+        $this->assertStringNotContainsString('female', $payload);
+        $this->assertStringNotContainsString('gender', json_encode($this->getJson('/api/v1/mentors/alice')->json()));
+
+        $this->actingAs($m)->putJson('/api/v1/mentor/profile', ['gender_recommendation_consent' => false])->assertOk();
+        $this->assertSame([], $slugs(), 'revoked consent takes effect immediately');
+
+        // clearing the detail also withdraws consent; consent without a detail is refused
+        $this->actingAs($m)->putJson('/api/v1/mentor/profile', ['gender_recommendation_consent' => true])->assertOk();
+        $this->actingAs($m)->putJson('/api/v1/mentor/profile', ['gender' => null])->assertOk()->assertJsonPath('privacy.gender_recommendation_consent', false);
+        $this->actingAs($m)->putJson('/api/v1/mentor/profile', ['gender_recommendation_consent' => true])->assertStatus(422);
+    }
+
+    public function test_without_a_student_request_the_sensitive_detail_is_never_used_even_with_consent(): void
+    {
+        config(['assistant_matching.sensitive_filters_enabled' => true]);
+        $u = $this->student();
+        $this->provider('Alice', 3000, 'female');
+        $this->provider('Bob', 3000, 'male');
+        MentorProfile::query()->update(['gender_consent_at' => now()]);
+        $this->actingAs($u)->putJson('/api/v1/assistant/recommendation-preferences', ['expertise' => 'anxiety'])->assertOk();
+        $this->assertCount(2, $this->actingAs($u)->getJson('/api/v1/assistant/insights')->json('data.providers'));
     }
 
     public function test_opt_out_and_erase(): void

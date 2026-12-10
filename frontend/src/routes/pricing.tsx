@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { fill, tx, useAppT } from "@/lib/i18n-app";
+import { usePricingFaqText } from "@/lib/i18n/pricing-faq";
+import { formatMoney, useSiteSettings } from "@/lib/site-settings";
 
 export const Route = createFileRoute("/pricing")({
   head: () => ({
@@ -48,14 +50,22 @@ type PlanDto = {
   interval: string;
   highlights?: string[];
   featured?: boolean;
+  translations?: Record<
+    string,
+    { name?: string | null; description?: string | null; highlights?: string[] }
+  > | null;
+  annual_discount_percent?: number;
+  trial_days?: number;
+  verified_student_discount_percent?: number;
 };
 
 function Pricing() {
   const [yearly, setYearly] = useState(false);
-  const { t: mt } = useI18n();
+  const { t: mt, lang } = useI18n();
   const { t } = useAppT();
   const { me } = useAuth();
-  const billingFaqs = t.pricing.faqs;
+  const site = useSiteSettings();
+  const faqText = usePricingFaqText();
   const verifiedStudent = me?.student_verification?.status === "approved";
   const { data, isLoading } = useQuery({
     queryKey: ["plans"],
@@ -63,18 +73,51 @@ function Pricing() {
       toList<PlanDto>((await apiRequest<PlanDto[]>("/plans", { auth: false })) as never),
   });
 
+  // Text per language comes from the administrator-managed translations; the stored English text is the fallback.
+  const tr = (p: PlanDto) => (lang !== "en" ? p.translations?.[lang] : undefined);
+  // The yearly switch and its discount are administrator settings (Admin > Plans): hidden while no plan has an annual discount.
+  const maxDiscount = Math.max(
+    0,
+    ...(data ?? []).map((p) => Number(p.annual_discount_percent ?? 0)),
+  );
   const plans = (data ?? []).map((p) => ({
-    name: tx(p.name),
+    name: tr(p)?.name || tx(p.name),
+    discount: Number(p.annual_discount_percent ?? 0),
     code: p.code,
     monthly: p.price_cents / 100,
     verifiedMonthly: p.verified_price_cents ? p.verified_price_cents / 100 : null,
-    desc: tx(p.description ?? ""),
-    features: (p.highlights ?? []).map((h) => tx(h)),
+    desc: tr(p)?.description || tx(p.description ?? ""),
+    features: tr(p)?.highlights?.length
+      ? tr(p)!.highlights!
+      : (p.highlights ?? []).map((h) => tx(h)),
     featured: !!p.featured,
     variant: (p.featured ? "hero" : "outline") as "hero" | "outline",
     cta:
       p.price_cents === 0 ? t.pricing.startFree : fill(t.pricing.choosePlan, { name: tx(p.name) }),
   }));
+
+  // FAQ answers come from the real plan settings (Admin > Plans), never from fixed promises.
+  const paid = (data ?? []).filter((p) => p.price_cents > 0);
+  const maxTrial = Math.max(0, ...paid.map((p) => Number(p.trial_days ?? 0)));
+  const maxVerified = Math.max(
+    0,
+    ...paid.map((p) => Number(p.verified_student_discount_percent ?? 0)),
+  );
+  const trialAnswer =
+    paid.length === 0
+      ? faqText.noPaid
+      : maxTrial > 0
+        ? fill(faqText.trialYes, { days: String(maxTrial) })
+        : faqText.trialNo;
+  const discountAnswer =
+    maxVerified > 0
+      ? fill(faqText.discountVerified, { pct: String(maxVerified) })
+      : maxDiscount > 0
+        ? fill(faqText.discountAnnual, { pct: String(maxDiscount) })
+        : faqText.discountNone;
+  const billingFaqs = t.pricing.faqs.map((f, i) =>
+    i === 0 ? { ...f, a: trialAnswer } : i === 2 ? { ...f, a: discountAnswer } : f,
+  );
 
   const compare = Array.from(new Set(plans.flatMap((p) => p.features))).map((label) => ({
     label,
@@ -84,26 +127,28 @@ function Pricing() {
   return (
     <MarketingShell>
       <PageHeader eyebrow={mt.pricing.tag} title={mt.pricing.title} subtitle={mt.pricing.subtitle}>
-        <div className="inline-flex items-center gap-3 rounded-full border border-border bg-background p-1 shadow-soft">
-          <button
-            onClick={() => setYearly(false)}
-            className={cn(
-              "rounded-full px-5 py-2 text-sm font-medium transition-colors",
-              !yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-            )}
-          >
-            {t.pricing.monthly}
-          </button>
-          <button
-            onClick={() => setYearly(true)}
-            className={cn(
-              "rounded-full px-5 py-2 text-sm font-medium transition-colors",
-              yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-            )}
-          >
-            {t.pricing.yearly} <span className="text-accent">−20%</span>
-          </button>
-        </div>
+        {maxDiscount > 0 && (
+          <div className="inline-flex items-center gap-3 rounded-full border border-border bg-background p-1 shadow-soft">
+            <button
+              onClick={() => setYearly(false)}
+              className={cn(
+                "rounded-full px-5 py-2 text-sm font-medium transition-colors",
+                !yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              {t.pricing.monthly}
+            </button>
+            <button
+              onClick={() => setYearly(true)}
+              className={cn(
+                "rounded-full px-5 py-2 text-sm font-medium transition-colors",
+                yearly ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              {t.pricing.yearly} <span className="text-accent">−{maxDiscount}%</span>
+            </button>
+          </div>
+        )}
       </PageHeader>
 
       <section className="pb-16">
@@ -116,7 +161,9 @@ function Pricing() {
               const isStudentPlan = p.code === "student";
               const effectiveMonthly =
                 verifiedStudent && p.verifiedMonthly ? p.verifiedMonthly : p.monthly;
-              const price = yearly ? Math.round(effectiveMonthly * 12 * 0.8) : effectiveMonthly;
+              const price = yearly
+                ? Math.round(effectiveMonthly * 12 * (1 - p.discount / 100))
+                : effectiveMonthly;
               const notePrice = p.verifiedMonthly ?? 0;
               return (
                 <Card
@@ -136,7 +183,9 @@ function Pricing() {
                   <h3 className="text-lg font-semibold">{p.name}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
                   <div className="mt-4 flex items-end gap-1">
-                    <span className="font-display text-4xl font-extrabold">${price}</span>
+                    <span className="font-display text-4xl font-extrabold">
+                      {formatMoney(price, site)}
+                    </span>
                     <span className="mb-1 text-sm text-muted-foreground">
                       {effectiveMonthly === 0
                         ? mt.pricing.forever

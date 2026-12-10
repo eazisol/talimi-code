@@ -38,7 +38,7 @@ class ContactMessageController extends Controller
             'email_status' => 'skipped',
         ]);
 
-        $to = config('services.talimi_email.contact_to');
+        $to = config('services.talimi_email.contact_to') ?: config('platform.communication.support_email');
         if (filled($to) && $email->isConfigured()) {
             try {
                 $body = '<p><strong>'.e($record->name).'</strong> &lt;'.e($record->email).'&gt;</p><p>'.nl2br(e($record->message)).'</p>';

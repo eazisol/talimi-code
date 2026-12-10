@@ -26,6 +26,7 @@ class MentorProfileController extends Controller
 
         return response()->json([
             'data' => new MentorResource($profile->load(['user', 'availability'])),
+            'privacy' => $this->privacy($profile),
         ]);
     }
 
@@ -34,7 +35,17 @@ class MentorProfileController extends Controller
         $profile = $this->profileFor($request);
 
         $data = $request->validate([
-            'profession' => ['sometimes', 'nullable', 'string', 'max:120'],
+            // D-2: choose from the administrator-managed profession list (enabled ones). The value already saved, and the neutral
+            // "Provider" default, are always accepted so existing profiles are never broken.
+            'profession' => ['sometimes', 'nullable', 'string', 'max:120', function ($attr, $value, $fail) use ($profile) {
+                if ($value === null || $value === '' || $value === 'Provider' || mb_strtolower((string) $value) === mb_strtolower((string) $profile->profession)) {
+                    return;
+                }
+                $allowed = \App\Models\ProviderProfession::where('enabled', true)->get()->flatMap(fn ($p) => [$p->name_en, $p->name_ar, $p->name_he])->filter()->map(fn ($n) => mb_strtolower($n));
+                if ($allowed->isNotEmpty() && ! $allowed->contains(mb_strtolower((string) $value))) {
+                    $fail('Please choose a profession from the list.');
+                }
+            }],
             'field' => ['sometimes', 'nullable', 'string', 'max:120'],
             'major_id' => ['sometimes', 'nullable', 'integer', 'exists:majors,id'],
             'university' => ['sometimes', 'nullable', 'string', 'max:160'],
@@ -50,7 +61,8 @@ class MentorProfileController extends Controller
             'zoom_price' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
             'timezone' => ['sometimes', 'string', 'max:64', 'timezone:all'],
             'is_listed' => ['sometimes', 'boolean'],
-            'gender' => ['sometimes', 'nullable', 'in:female,male'], // voluntary; never public, used only if the sensitive-filter policy is approved
+            'gender' => ['sometimes', 'nullable', 'in:female,male'], // voluntary; never public; used for a recommendation ONLY with the consent below
+            'gender_recommendation_consent' => ['sometimes', 'boolean'], // specific, revocable consent to let the assistant use `gender` when a student asks
         ]);
 
         if (array_key_exists('chat_price', $data)) {
@@ -78,7 +90,20 @@ class MentorProfileController extends Controller
             ]);
         }
 
+        // Consent is specific and revocable: it exists only while a gender value exists, is granted explicitly, and clearing the value withdraws it.
+        $consent = $data['gender_recommendation_consent'] ?? null;
+        unset($data['gender_recommendation_consent']);
         $profile->fill($data);
+        if (array_key_exists('gender', $data) && $data['gender'] === null) {
+            $profile->gender_consent_at = null;
+        } elseif ($consent === true) {
+            if (! $profile->gender) {
+                throw ValidationException::withMessages(['gender_recommendation_consent' => 'Add the detail first, then give consent to use it.']);
+            }
+            $profile->gender_consent_at ??= now();
+        } elseif ($consent === false) {
+            $profile->gender_consent_at = null;
+        }
 
         // A rejected provider who edits their profile is resubmitting: put them
         // back in the admin queue. Approved profiles keep their status.
@@ -92,7 +117,24 @@ class MentorProfileController extends Controller
 
         return response()->json([
             'data' => new MentorResource($profile->fresh()->load(['user', 'availability'])),
+            'privacy' => $this->privacy($profile->fresh()),
         ]);
+    }
+
+    public function privacyShow(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->privacy($this->profileFor($request))]);
+    }
+
+    /** Only the provider sees this block: it is never part of a public or AI payload. */
+    private function privacy(MentorProfile $profile): array
+    {
+        return [
+            'gender' => $profile->gender,
+            'gender_recommendation_consent' => $profile->gender_consent_at !== null,
+            'gender_consent_at' => $profile->gender_consent_at?->toIso8601String(),
+            'sensitive_filters_enabled' => (bool) config('assistant_matching.sensitive_filters_enabled', false),
+        ];
     }
 
     public function uploadCertificate(Request $request): JsonResponse

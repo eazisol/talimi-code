@@ -11,6 +11,7 @@ import { fill, tx, useAppT } from "@/lib/i18n-app";
 import { meetingsApi, type MeetingDto } from "@/lib/meetings-api";
 import { ZoomRecordingPanel } from "@/components/app/ZoomRecordingPanel";
 import { ZoomSummaryPanel } from "@/components/app/ZoomSummaryPanel";
+import { ChatMeetingRating } from "@/components/app/ChatMeetingRating";
 
 const LIVE = ["requested", "scheduled", "ready", "in_progress"];
 
@@ -109,7 +110,10 @@ export function ZoomMeetingCard({
   const opensAt = meeting.join_opens_at ? new Date(meeting.join_opens_at) : null;
   const tooEarly = opensAt !== null && opensAt.getTime() > Date.now();
   const canReschedule =
-    isProvider && ["scheduled", "ready"].includes(meeting.status) && meeting.kind === "scheduled" && !meeting.session_id;
+    isProvider &&
+    ["scheduled", "ready"].includes(meeting.status) &&
+    meeting.kind === "scheduled" &&
+    !meeting.session_id;
   const canCancel = joinable && meeting.status !== "in_progress";
 
   return (
@@ -167,7 +171,9 @@ export function ZoomMeetingCard({
             variant="hero"
             disabled={busy !== null || tooEarly}
             data-testid="zoom-join"
-            onClick={() => void run("join", () => openTab(async () => (await meetingsApi.join(meeting.id)).url))}
+            onClick={() =>
+              void run("join", () => openTab(async () => (await meetingsApi.join(meeting.id)).url))
+            }
           >
             {busy === "join" ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : null}
             {z.join}
@@ -179,7 +185,11 @@ export function ZoomMeetingCard({
             variant="outline"
             disabled={busy !== null || tooEarly}
             data-testid="zoom-start"
-            onClick={() => void run("start", () => openTab(async () => (await meetingsApi.start(meeting.id)).url))}
+            onClick={() =>
+              void run("start", () =>
+                openTab(async () => (await meetingsApi.start(meeting.id)).url),
+              )
+            }
           >
             {busy === "start" ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : null}
             {z.start}
@@ -258,7 +268,11 @@ export function ZoomMeetingCard({
 
       {rescheduling && (
         <div className="mt-3 flex items-center gap-2">
-          <Input type="datetime-local" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
+          <Input
+            type="datetime-local"
+            value={newTime}
+            onChange={(e) => setNewTime(e.target.value)}
+          />
           <Button
             size="sm"
             disabled={!newTime || busy !== null}
@@ -285,6 +299,8 @@ export function ZoomMeetingCard({
         </Link>
       )}
 
+      <ChatMeetingRating meeting={meeting} isProvider={isProvider} />
+
       <ZoomRecordingPanel meeting={meeting} isProvider={isProvider} />
       <ZoomSummaryPanel meeting={meeting} isProvider={isProvider} />
 
@@ -293,7 +309,11 @@ export function ZoomMeetingCard({
         className="mt-3 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         onClick={() => {
           setShowHistory((v) => !v);
-          if (!history) void meetingsApi.history(meeting.id).then(setHistory).catch(() => undefined);
+          if (!history)
+            void meetingsApi
+              .history(meeting.id)
+              .then(setHistory)
+              .catch(() => undefined);
         }}
       >
         {showHistory ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}

@@ -53,7 +53,9 @@ export function ZoomRecordingPanel({
       if (ok) toast.success(ok);
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
-      toast.error((code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : z.failed));
+      toast.error(
+        (code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : z.failed),
+      );
     } finally {
       setBusy(null);
     }
@@ -78,16 +80,40 @@ export function ZoomRecordingPanel({
       <div className="space-y-2">
         <p>{fill(r.requested, { name: meeting.provider_name ?? "" })}</p>
         <div className="flex gap-2">
-          <Button size="sm" variant="hero" disabled={busy !== null} data-testid="recording-allow" onClick={() => void act("grant", () => meetingsApi.answerRecordingConsent(meeting.id, "grant"), r.done)}>
+          <Button
+            size="sm"
+            variant="hero"
+            disabled={busy !== null}
+            data-testid="recording-allow"
+            onClick={() =>
+              void act(
+                "grant",
+                () => meetingsApi.answerRecordingConsent(meeting.id, "grant"),
+                r.done,
+              )
+            }
+          >
             {r.allow}
           </Button>
-          <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act("deny", () => meetingsApi.answerRecordingConsent(meeting.id, "deny"), r.done)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy !== null}
+            onClick={() =>
+              void act("deny", () => meetingsApi.answerRecordingConsent(meeting.id, "deny"), r.done)
+            }
+          >
             {r.decline}
           </Button>
         </div>
       </div>
     );
-  } else if (state.consent === "granted" && state.status !== "available" && state.status !== "blocked" && state.status !== "removed") {
+  } else if (
+    state.consent === "granted" &&
+    state.status !== "available" &&
+    state.status !== "blocked" &&
+    state.status !== "removed"
+  ) {
     body = (
       <div className="space-y-2">
         <p className="flex items-center gap-1 font-medium">
@@ -95,7 +121,18 @@ export function ZoomRecordingPanel({
           {state.status === "processing" ? r.processing : isProvider ? r.granted : r.grantedStudent}
         </p>
         {!isProvider && (
-          <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act("withdraw", () => meetingsApi.answerRecordingConsent(meeting.id, "withdraw"), r.done)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy !== null}
+            onClick={() =>
+              void act(
+                "withdraw",
+                () => meetingsApi.answerRecordingConsent(meeting.id, "withdraw"),
+                r.done,
+              )
+            }
+          >
             {r.withdraw}
           </Button>
         )}
@@ -110,10 +147,21 @@ export function ZoomRecordingPanel({
         {media.map((f) => (
           <div key={f.id} className="flex flex-wrap items-center gap-2">
             <span className="text-muted-foreground">{f.type}</span>
-            <Button size="sm" variant="outline" disabled={busy !== null} data-testid="recording-play" onClick={() => void open(f.id, false)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy !== null}
+              data-testid="recording-play"
+              onClick={() => void open(f.id, false)}
+            >
               <Play className="me-1 h-3 w-3" /> {r.play}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void open(f.id, true)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy !== null}
+              onClick={() => void open(f.id, true)}
+            >
               <Download className="me-1 h-3 w-3" /> {r.download}
             </Button>
           </div>
@@ -123,18 +171,35 @@ export function ZoomRecordingPanel({
             {state.shared ? (
               <>
                 <span className="text-muted-foreground">{r.shared}</span>
-                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act("revoke", () => meetingsApi.revokeRecording(meeting.id), r.done)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void act("revoke", () => meetingsApi.revokeRecording(meeting.id), r.done)
+                  }
+                >
                   {r.revoke}
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline" disabled={busy !== null} data-testid="recording-share" onClick={() => void act("share", () => meetingsApi.shareRecording(meeting.id), r.done)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy !== null}
+                data-testid="recording-share"
+                onClick={() =>
+                  void act("share", () => meetingsApi.shareRecording(meeting.id), r.done)
+                }
+              >
                 {r.share}
               </Button>
             )}
           </div>
         )}
-        {isProvider && state.external_share_warning && <p className="text-xs text-amber-600">{r.externalShare}</p>}
+        {isProvider && state.external_share_warning && (
+          <p className="text-xs text-amber-600">{r.externalShare}</p>
+        )}
       </div>
     );
   } else if (state.status === "blocked") {
@@ -143,7 +208,15 @@ export function ZoomRecordingPanel({
     body = <p>{r.removed}</p>;
   } else if (isProvider && preStart && state.enabled) {
     body = (
-      <Button size="sm" variant="outline" disabled={busy !== null} data-testid="recording-ask" onClick={() => void act("ask", () => meetingsApi.requestRecordingConsent(meeting.id), r.askedToast)}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy !== null}
+        data-testid="recording-ask"
+        onClick={() =>
+          void act("ask", () => meetingsApi.requestRecordingConsent(meeting.id), r.askedToast)
+        }
+      >
         {busy === "ask" ? <Loader2 className="me-1 h-3 w-3 animate-spin" /> : null}
         {r.ask}
       </Button>
@@ -152,7 +225,10 @@ export function ZoomRecordingPanel({
   if (!body) return null;
 
   return (
-    <div className="mt-3 rounded-lg border border-border/60 bg-secondary/40 p-3 text-xs" data-testid="zoom-recording-panel">
+    <div
+      className="mt-3 rounded-lg border border-border/60 bg-secondary/40 p-3 text-xs"
+      data-testid="zoom-recording-panel"
+    >
       <p className="mb-1 font-semibold">{r.title}</p>
       {body}
     </div>

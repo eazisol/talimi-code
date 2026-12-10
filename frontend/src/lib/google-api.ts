@@ -83,6 +83,7 @@ export function completeGoogleSignup(body: {
   role: "student" | "mentor";
   phone?: string;
   locale?: string;
+  age_confirmed: boolean;
 }): Promise<GoogleAuthResult> {
   return apiRequest<GoogleAuthResult>("/auth/google/signup", { method: "POST", auth: false, body });
 }

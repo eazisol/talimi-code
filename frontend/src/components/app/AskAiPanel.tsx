@@ -188,7 +188,7 @@ function buildGraphHtml(p: GraphProposal): string {
 function UserBubble({ msg, t }: { msg: ChatMessage; t: ReturnType<typeof useAppT>["t"] }) {
   return (
     <div className="flex items-end justify-end gap-2">
-      <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">
+      <div className="max-w-[80%] rounded-2xl rounded-ee-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">
         {msg.selection && (
           <p className="mb-1.5 border-b border-primary-foreground/30 pb-1.5 text-xs italic opacity-80">
             "{msg.selection.length > 100 ? msg.selection.slice(0, 100) + "…" : msg.selection}"
@@ -228,7 +228,7 @@ function AiBubble({
         <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           {t.aiPanel.ai}
         </span>
-        <div className="rounded-2xl rounded-bl-sm bg-secondary/70 px-4 py-2.5 text-sm">
+        <div className="rounded-2xl rounded-es-sm bg-secondary/70 px-4 py-2.5 text-sm">
           {/* Rewrite proposal */}
           {msg.action === "rewrite" && msg.proposal && "original" in msg.proposal ? (
             <div className="space-y-2">
@@ -624,7 +624,7 @@ export function AskAiPanel({
               void send();
             }}
           >
-            <RefreshCw className="mr-1 h-3 w-3" /> {t.aiPanel.retry}
+            <RefreshCw className="me-1 h-3 w-3" /> {t.aiPanel.retry}
           </Button>
         </div>
       )}
@@ -683,7 +683,7 @@ export function AskAiPanel({
         {threadId !== null && (
           <p className="mt-1.5 text-[10px] text-muted-foreground">
             <ChevronDown className="inline h-3 w-3" /> {t.aiPanel.followUp}
-            <button className="ml-1 underline hover:no-underline" onClick={startNewConversation}>
+            <button className="ms-1 underline hover:no-underline" onClick={startNewConversation}>
               {t.aiPanel.newChat}
             </button>
           </p>
@@ -700,8 +700,8 @@ export function AskAiPanel({
       {/* Desktop: fixed right rail */}
       <div
         className={cn(
-          "fixed inset-y-0 right-0 z-[70] hidden w-96 flex-col border-l border-border bg-background shadow-2xl transition-transform duration-200 lg:flex",
-          open ? "translate-x-0" : "translate-x-full",
+          "fixed inset-y-0 end-0 z-[70] hidden w-96 flex-col border-s border-border bg-background shadow-2xl transition-transform duration-200 lg:flex",
+          open ? "translate-x-0" : "translate-x-full rtl:-translate-x-full",
         )}
         role="complementary"
         aria-label={t.aiPanel.title}

@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { marketingCoreSections } from "@/lib/i18n/marketing-core";
 import { marketingContentSections } from "@/lib/i18n/marketing-content";
 import { authSections } from "@/lib/i18n/auth";
+import { englishDateLocale, fetchSiteSettings, firstVisitLang } from "@/lib/site-settings";
+import { setEnglishDateLocale } from "@/lib/i18n-lang";
 
 export type Lang = "en" | "ar" | "he";
 
@@ -31,7 +33,7 @@ const base = {
     titleHighlight: "capture, summarize",
     titleB: "and study your lectures",
     subtitle:
-      "With Talimi, every class is automatically recorded, summarized, and saved as a polished PDF — helping you study smarter and stay ahead.",
+      "Record or upload your lectures. Talimi turns them into AI summaries, flashcards and a PDF you can export — so you can study smarter.",
     ctaPrimary: "Start for free",
     ctaSecondary: "Contact sales",
     note: "No credit card required · Free plan available",
@@ -254,7 +256,7 @@ const baseAr: BaseDict = {
     titleHighlight: "لتسجيل وتلخيص",
     titleB: "ودراسة محاضراتك",
     subtitle:
-      "مع تلِلمي، تُسجَّل كل محاضرة وتُلخَّص تلقائيًا وتُحفظ كملف PDF أنيق — لتدرس بذكاء وتبقى في المقدمة.",
+      "سجّل محاضراتك أو ارفعها. تحوّلها المنصة إلى ملخصات بالذكاء الاصطناعي وبطاقات مراجعة وملف PDF قابل للتصدير — لتدرس بذكاء أكبر.",
     ctaPrimary: "ابدأ مجانًا",
     ctaSecondary: "تواصل معنا",
     note: "بدون بطاقة ائتمان · خطة مجانية متاحة",
@@ -430,7 +432,7 @@ const baseHe: BaseDict = {
     titleHighlight: "להקליט, לסכם",
     titleB: "וללמוד את ההרצאות שלכם",
     subtitle:
-      "עם Talimi, כל שיעור מוקלט, מסוכם ונשמר אוטומטית כקובץ PDF מלוטש — כדי שתלמדו חכם יותר ותישארו מובילים.",
+      "הקליטו או העלו את ההרצאות שלכם. המערכת הופכת אותן לסיכומי בינה מלאכותית, כרטיסיות וקובץ PDF לייצוא — כדי ללמוד חכם יותר.",
     ctaPrimary: "התחילו בחינם",
     ctaSecondary: "דברו עם מכירות",
     note: "ללא כרטיס אשראי · תוכנית חינמית זמינה",
@@ -630,6 +632,23 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = (typeof window !== "undefined" &&
       window.localStorage.getItem(STORAGE_KEY)) as Lang | null;
     if (stored && dictionaries[stored]) setLangState(stored);
+    // Administrator settings: numeric date order, and the language of a first-time visitor (never overrides a saved choice).
+    fetchSiteSettings()
+      .then((site) => {
+        setEnglishDateLocale(englishDateLocale(site.localization?.date_format));
+        // Only a genuine first visit: nothing saved, no signed-in account (its own language wins), and nobody changed the
+        // language while the settings were loading.
+        const savedNow = window.localStorage.getItem(STORAGE_KEY);
+        const signedIn = !!window.localStorage.getItem("talimi.auth.token");
+        if (!stored && !savedNow && !signedIn) {
+          setLangState((current) =>
+            current === "en" ? firstVisitLang(site.localization) : current,
+          );
+        }
+      })
+      .catch(() => {
+        /* settings unavailable: built-in defaults stay */
+      });
   }, []);
 
   const dir = LANGUAGES.find((l) => l.code === lang)?.dir ?? "ltr";

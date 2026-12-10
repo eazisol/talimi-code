@@ -1,7 +1,18 @@
 import { apiRequest, toList } from "@/lib/api";
 
 export type ApiMajor = { id: string; name: string };
-export type ApiCollege = { id: string; name: string; country: string; majorIds: string[] };
+export type ApiCollege = {
+  id: string;
+  name: string;
+  country: string;
+  majorIds: string[];
+  nameAr: string;
+  nameHe: string;
+  type: string;
+  isActive: boolean;
+  sortOrder: number;
+  namesReviewed: boolean;
+};
 
 type RawMajor = { id: string | number; name: string };
 type RawCollege = {
@@ -10,6 +21,12 @@ type RawCollege = {
   country?: string | null;
   major_ids?: Array<string | number>;
   majors?: RawMajor[];
+  name_ar?: string | null;
+  name_he?: string | null;
+  type?: string;
+  is_active?: boolean;
+  sort_order?: number;
+  names_reviewed?: boolean;
 };
 
 const toMajor = (m: RawMajor): ApiMajor => ({ id: String(m.id), name: m.name });
@@ -19,6 +36,12 @@ const toCollege = (c: RawCollege): ApiCollege => ({
   name: c.name,
   country: c.country ?? "",
   majorIds: (c.major_ids ?? c.majors?.map((m) => m.id) ?? []).map(String),
+  nameAr: c.name_ar ?? "",
+  nameHe: c.name_he ?? "",
+  type: c.type ?? "university",
+  isActive: c.is_active ?? true,
+  sortOrder: c.sort_order ?? 0,
+  namesReviewed: c.names_reviewed ?? false,
 });
 
 /* --------------------------------- Majors -------------------------------- */
@@ -49,11 +72,25 @@ export async function fetchAdminColleges() {
   return toList<RawCollege>(payload as never).map(toCollege);
 }
 
-type CollegeInput = { name: string; country: string; majorIds: string[] };
+type CollegeInput = {
+  name: string;
+  country: string;
+  majorIds: string[];
+  nameAr?: string;
+  nameHe?: string;
+  type?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+};
 
 const body = (input: CollegeInput) => ({
   name: input.name,
   country: input.country || null,
+  name_ar: input.nameAr || null,
+  name_he: input.nameHe || null,
+  type: input.type ?? "university",
+  is_active: input.isActive ?? true,
+  sort_order: input.sortOrder ?? 0,
   major_ids: input.majorIds.map((id) => Number(id)).filter((n) => Number.isFinite(n)),
 });
 

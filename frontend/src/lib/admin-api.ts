@@ -404,6 +404,7 @@ export type EarningsSummary = {
   available: number;
   pending: number;
   expected?: number;
+  labels?: { pending?: Record<string, string>; expected?: Record<string, string> };
   this_month: number;
   lifetime: number;
   fee_rate: number;

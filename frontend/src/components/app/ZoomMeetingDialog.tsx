@@ -108,7 +108,9 @@ export function ZoomMeetingDialog({
       onOpenChange(false);
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
-      toast.error((code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : z.failed));
+      toast.error(
+        (code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : z.failed),
+      );
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -131,7 +133,11 @@ export function ZoomMeetingDialog({
 
         {loadFailed && <p className="text-sm text-destructive">{z.failed}</p>}
         {options && !options.available && (
-          <p className="rounded-lg border border-border bg-secondary/50 p-3 text-sm" role="status" data-testid="zoom-not-configured">
+          <p
+            className="rounded-lg border border-border bg-secondary/50 p-3 text-sm"
+            role="status"
+            data-testid="zoom-not-configured"
+          >
             {z.notConfigured}
           </p>
         )}
@@ -182,7 +188,11 @@ export function ZoomMeetingDialog({
                 {(mode === "scheduled" || !provider) && (
                   <label className="block text-sm">
                     <span className="mb-1 block text-muted-foreground">{z.when}</span>
-                    <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+                    <Input
+                      type="datetime-local"
+                      value={at}
+                      onChange={(e) => setAt(e.target.value)}
+                    />
                   </label>
                 )}
                 <label className="block text-sm">
@@ -194,7 +204,9 @@ export function ZoomMeetingDialog({
                     min={15}
                     max={max}
                     value={duration}
-                    onChange={(e) => setDuration(Math.min(max, Math.max(15, Number(e.target.value) || 30)))}
+                    onChange={(e) =>
+                      setDuration(Math.min(max, Math.max(15, Number(e.target.value) || 30)))
+                    }
                   />
                 </label>
               </>

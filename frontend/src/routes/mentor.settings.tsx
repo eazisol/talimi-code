@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { Save, MessageSquare, Video, Loader2, Upload, FileCheck2 } from "lucide-react";
 import { toast } from "sonner";
 import { AvailabilityEditor } from "@/components/mentor/AvailabilityEditor";
+import { SensitivePreferenceCard } from "@/components/mentor/SensitivePreferenceCard";
 import { mentorApi, type MentorDto } from "@/lib/mentor-api";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -392,6 +393,8 @@ function MentorSettings() {
         <AvailabilityEditor />
 
         {/* Notifications */}
+        <SensitivePreferenceCard />
+
         <Card className="border-border/70 p-6 shadow-soft">
           <h3 className="mb-4 text-lg font-bold">{t.mentorSettings.notifications}</h3>
           <div className="space-y-4">

@@ -56,9 +56,13 @@ class IntegrationManager
         $pending = $config?->pending_version_id ? IntegrationVersion::find($config->pending_version_id) : null;
         $masks = (array) ($active?->secret_masks ?? []);
 
+        $pendingValues = $this->pendingValuesOrNull($provider, $pending);
+        $fieldStatus = $this->fieldStatuses($provider, $effective['values'], $effective['secrets_present'], $pendingValues);
+
         $fields = [];
         foreach ($provider->fields() as $field) {
             $row = $field->toPublicArray();
+            $row['status'] = $fieldStatus[$field->name] ?? null;
             if ($field->isSensitive()) {
                 $has = (bool) ($effective['secrets_present'][$field->name] ?? false);
                 $row['has_value'] = $has;
@@ -105,6 +109,7 @@ class IntegrationManager
                 'managed' => $config !== null,
             ],
             'missing_required' => $this->missingRequired($provider, $effective['values']),
+            'config_summary' => $this->configSummary($fieldStatus, $this->health->summary($key)),
             'pending' => $pendingBlock,
             'dependencies' => $dependencies,
             'encryption_available' => $this->cipher->isAvailable(),
@@ -112,6 +117,93 @@ class IntegrationManager
             'guide' => (new \App\Integrations\Guide\GuideBuilder())->build($provider),
             'functional' => app(FunctionalTestRunner::class)->descriptors($key),
             'status_detail' => $this->statusDetail($provider, $effective, $pending?->version),
+        ];
+    }
+
+    /** Pending values decrypted in memory for presence comparison only; null when there is no pending version or it cannot be read. */
+    private function pendingValuesOrNull(IntegrationProvider $provider, ?IntegrationVersion $pending): ?array
+    {
+        if ($pending === null) {
+            return null;
+        }
+        try {
+            return $this->decryptVersion($provider, $pending);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Field-level configuration status (never a value). state: active | pending | missing | optional.
+     * change (only with a pending version): none | set | replace | clear. Presence of a pending secret is read from the
+     * pending version itself, so a saved pending credential is never reported as missing.
+     *
+     * @param  array<string, mixed>  $active  effective (active) values
+     * @param  array<string, bool>  $activeSecrets
+     * @return array<string, array<string, mixed>>
+     */
+    private function fieldStatuses(IntegrationProvider $provider, array $active, array $activeSecrets, ?array $pending): array
+    {
+        $isSet = fn (Field $f, array $values, ?bool $secretFlag = null): bool => match (true) {
+            $f->isSensitive() => $secretFlag ?? filled($values[$f->name] ?? null),
+            $f->type === 'boolean' => true,
+            default => filled($values[$f->name] ?? null),
+        };
+        $resulting = $pending ?? $active;
+        $out = [];
+        foreach ($provider->fields() as $field) {
+            if (! $field->editable || $field->type === 'readonly') {
+                continue;
+            }
+            $activeSet = $isSet($field, $active, $activeSecrets[$field->name] ?? null);
+            $pendingSet = $pending !== null ? $isSet($field, $pending) : null;
+            $change = null;
+            if ($pending !== null) {
+                $same = ($pending[$field->name] ?? null) == ($active[$field->name] ?? null);
+                $change = match (true) {
+                    $same => 'none',
+                    $pendingSet && ! $activeSet => 'set',
+                    $pendingSet => 'replace',
+                    $activeSet => 'clear',
+                    default => 'none',
+                };
+            }
+            $rule = $field->visibleWhen;
+            $applies = true;
+            if ($rule) {
+                $cur = $resulting[$rule['field']] ?? null;
+                $applies = ! empty($rule['notEmpty']) ? filled($cur) : $cur === ($rule['equals'] ?? null);
+            }
+            $resultingSet = $pending !== null ? $pendingSet : $activeSet;
+            $state = match (true) {
+                $resultingSet && $change !== null && $change !== 'none' => 'pending',
+                $resultingSet => 'active',
+                $field->required && $applies => 'missing',
+                default => 'optional',
+            };
+            $out[$field->name] = [
+                'state' => $state,
+                'required' => $field->required && $applies,
+                'active_set' => $activeSet,
+                'pending_set' => $pendingSet,
+                'change' => $change,
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, array<string, mixed>> $statuses */
+    private function configSummary(array $statuses, array $health): array
+    {
+        $required = array_filter($statuses, fn ($s) => $s['required']);
+
+        return [
+            'required_total' => count($required),
+            'required_configured' => count(array_filter($required, fn ($s) => $s['state'] !== 'missing')),
+            'missing' => array_keys(array_filter($required, fn ($s) => $s['state'] === 'missing')),
+            'pending_changes' => count(array_filter($statuses, fn ($s) => ($s['change'] ?? 'none') !== 'none')),
+            'connection' => $health['status'] ?? 'not_tested',
         ];
     }
 

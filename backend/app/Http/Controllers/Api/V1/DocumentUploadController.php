@@ -76,8 +76,13 @@ class DocumentUploadController extends Controller
         $sourceType = $data['source_type'];
         $user = $request->user();
 
-        // Quota: use the same lecture limit as the audio pipeline.
-        $intake->assertHasQuota($user);
+        // Documents do NOT use the weekly recording allowance unless an administrator turns that on (Platform Settings). They are always
+        // protected by the separate monthly fair-use limit so AI cost stays bounded.
+        $countInQuota = (bool) config('services.lectures.count_documents_in_quota', false);
+        if ($countInQuota) {
+            $intake->assertHasQuota($user);
+        }
+        $this->assertWithinDocumentFairUse($user);
 
         // Idempotency lock: prevent double-submit for the same title+user.
         $lockKey = 'doc-upload:'.$user->id.':'.md5($data['title'] ?? '');
@@ -91,7 +96,14 @@ class DocumentUploadController extends Controller
 
         try {
             $documentPath = $this->storeDocument($request, $sourceType, $user->id);
-            $lecture = $this->createLecture($request, $data, $documentPath, $sourceType, $intake);
+            $lecture = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $data, $documentPath, $sourceType, $intake, $user, $countInQuota) {
+                $lecture = $this->createLecture($request, $data, $documentPath, $sourceType, $intake);
+                if ($countInQuota) {
+                    app(\App\Services\UploadQuota::class)->reserve($user, $lecture); // atomic: refuses (and rolls back) when the allowance is gone
+                }
+
+                return $lecture;
+            });
         } finally {
             $lock->release();
         }
@@ -108,6 +120,24 @@ class DocumentUploadController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /** Monthly fair-use ceiling for PDF/text summaries: the plan's `document_ai_per_month`, or the Free-plan setting. -1/absent = unlimited. */
+    private function assertWithinDocumentFairUse(\App\Models\User $user): void
+    {
+        $plan = $user->currentPlan();
+        $limit = $plan?->features['document_ai_per_month'] ?? (($plan?->code ?? 'free') === 'free' ? config('services.lectures.free_document_ai_per_month') : null);
+        if (! is_numeric($limit) || (int) $limit < 0) {
+            return;
+        }
+        $start = now(app(\App\Services\UploadQuota::class)->timezone())->startOfMonth()->utc();
+        $used = Lecture::where('user_id', $user->id)->where('source_type', '!=', 'audio')->where('created_at', '>=', $start)->count();
+        if ($used >= (int) $limit) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+                'message' => "You have reached this month's limit of ".(int) $limit.' PDF/text summaries. It renews on the first of next month.',
+                'code' => 'DOCUMENT_LIMIT_REACHED', 'limit' => (int) $limit, 'used' => $used,
+            ], 403));
+        }
+    }
+
     public function show(Request $request, int $id): JsonResponse
     {
         $lecture = Lecture::where('user_id', $request->user()->id)

@@ -42,6 +42,24 @@ export type IntegrationFieldDef = {
   value?: unknown;
   has_value?: boolean;
   masked?: string;
+  status?: FieldStatus | null;
+};
+
+/** Server-computed, value-free field status (active vs pending presence). */
+export type FieldStatus = {
+  state: "active" | "pending" | "missing" | "optional";
+  required: boolean;
+  active_set: boolean;
+  pending_set: boolean | null;
+  change: "none" | "set" | "replace" | "clear" | null;
+};
+
+export type ConfigSummary = {
+  required_total: number;
+  required_configured: number;
+  missing: string[];
+  pending_changes: number;
+  connection: string;
 };
 
 export type IntegrationMeta = {
@@ -211,6 +229,7 @@ export type IntegrationDetail = {
     managed: boolean;
   };
   missing_required: string[];
+  config_summary?: ConfigSummary;
   pending:
     | (VersionRow & {
         values: Record<string, unknown>;

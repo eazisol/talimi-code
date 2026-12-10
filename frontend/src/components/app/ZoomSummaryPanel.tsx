@@ -52,7 +52,9 @@ export function ZoomSummaryPanel({
       if (ok) toast.success(ok);
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
-      toast.error((code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : s.failed));
+      toast.error(
+        (code && z.errors[code]) || (cause instanceof ApiError ? tx(cause.message) : s.failed),
+      );
     } finally {
       setBusy(null);
     }
@@ -65,7 +67,13 @@ export function ZoomSummaryPanel({
   let body: React.ReactNode = null;
   if (state.status === "none") {
     body = (
-      <Button size="sm" variant="outline" disabled={busy !== null} data-testid="summary-generate" onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy !== null}
+        data-testid="summary-generate"
+        onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}
+      >
         <Sparkles className="me-1 h-3 w-3" /> {s.generate}
       </Button>
     );
@@ -80,7 +88,12 @@ export function ZoomSummaryPanel({
     body = (
       <div className="space-y-2">
         <p className="text-amber-600">{s.quota}</p>
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy !== null}
+          onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}
+        >
           {s.retry}
         </Button>
       </div>
@@ -88,8 +101,15 @@ export function ZoomSummaryPanel({
   } else if (state.status === "failed") {
     body = (
       <div className="space-y-2">
-        <p className="text-destructive">{(state.error_code && s.reasons[state.error_code]) || s.failed}</p>
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}>
+        <p className="text-destructive">
+          {(state.error_code && s.reasons[state.error_code]) || s.failed}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy !== null}
+          onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id))}
+        >
           {s.retry}
         </Button>
       </div>
@@ -100,17 +120,27 @@ export function ZoomSummaryPanel({
         <p className="text-muted-foreground">{isProvider ? s.ready : s.readyStudent}</p>
         {editing ? (
           <>
-            <Textarea value={draft} rows={8} maxLength={20000} dir="auto" onChange={(e) => setDraft(e.target.value)} />
+            <Textarea
+              value={draft}
+              rows={8}
+              maxLength={20000}
+              dir="auto"
+              onChange={(e) => setDraft(e.target.value)}
+            />
             <div className="flex gap-2">
               <Button
                 size="sm"
                 disabled={busy !== null || draft.trim().length < 10}
                 onClick={() =>
-                  void act("save", async () => {
-                    const next = await meetingsApi.editSummary(meeting.id, draft);
-                    setEditing(false);
-                    return next;
-                  }, s.saved)
+                  void act(
+                    "save",
+                    async () => {
+                      const next = await meetingsApi.editSummary(meeting.id, draft);
+                      setEditing(false);
+                      return next;
+                    },
+                    s.saved,
+                  )
                 }
               >
                 {s.save}
@@ -121,29 +151,56 @@ export function ZoomSummaryPanel({
             </div>
           </>
         ) : (
-          <p className="whitespace-pre-wrap rounded-md bg-background p-2" dir="auto" data-testid="summary-text">
+          <p
+            className="whitespace-pre-wrap rounded-md bg-background p-2"
+            dir="auto"
+            data-testid="summary-text"
+          >
             {state.summary_text}
           </p>
         )}
         {isProvider && !editing && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => { setDraft(state.summary_text ?? ""); setEditing(true); }}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setDraft(state.summary_text ?? "");
+                setEditing(true);
+              }}
+            >
               {s.edit}
             </Button>
             {state.shared ? (
               <>
                 <span className="text-muted-foreground">{s.shared}</span>
-                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act("revoke", () => meetingsApi.revokeSummary(meeting.id))}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void act("revoke", () => meetingsApi.revokeSummary(meeting.id))}
+                >
                   {s.revoke}
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline" disabled={busy !== null} data-testid="summary-share" onClick={() => void act("share", () => meetingsApi.shareSummary(meeting.id))}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy !== null}
+                data-testid="summary-share"
+                onClick={() => void act("share", () => meetingsApi.shareSummary(meeting.id))}
+              >
                 {s.share}
               </Button>
             )}
             {!state.edited && (
-              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id, true))}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy !== null}
+                onClick={() => void act("gen", () => meetingsApi.generateSummary(meeting.id, true))}
+              >
                 {s.regenerate}
               </Button>
             )}
@@ -155,7 +212,10 @@ export function ZoomSummaryPanel({
   if (!body) return null;
 
   return (
-    <div className="mt-3 rounded-lg border border-border/60 bg-secondary/40 p-3 text-xs" data-testid="zoom-summary-panel">
+    <div
+      className="mt-3 rounded-lg border border-border/60 bg-secondary/40 p-3 text-xs"
+      data-testid="zoom-summary-panel"
+    >
       <p className="mb-1 font-semibold">{s.title}</p>
       {body}
     </div>

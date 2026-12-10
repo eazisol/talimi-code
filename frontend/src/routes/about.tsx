@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/marketing/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Target, Heart, Users, Rocket } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { pick, useSiteSettings } from "@/lib/site-settings";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -28,7 +29,9 @@ export const Route = createFileRoute("/about")({
 const valueIcons = [Target, Heart, Users, Rocket];
 
 function About() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const site = useSiteSettings();
+  const story = pick(site.content?.about_text, lang);
   const values = t.aboutPage.values.map((v, i) => ({ ...v, icon: valueIcons[i] }));
 
   return (
@@ -41,7 +44,7 @@ function About() {
       <section className="py-20">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           <div className="prose-lg mx-auto max-w-none text-center">
-            <p className="text-lg text-muted-foreground">{t.aboutPage.mission}</p>
+            <p className="text-lg text-muted-foreground">{story ?? t.aboutPage.mission}</p>
           </div>
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {values.map((v) => (

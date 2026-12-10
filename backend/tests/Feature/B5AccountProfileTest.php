@@ -185,6 +185,11 @@ class B5AccountProfileTest extends TestCase
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he', 'study_year' => 11])
             ->assertStatus(422)->assertJsonValidationErrors(['study_year']);
 
+        // Recommended default (client-authorised 2026-12-10): country, institution, major and academic year are all required for students.
+        $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he'])
+            ->assertStatus(422)->assertJsonValidationErrors(['college_id', 'major_id', 'study_year']);
+        // ...and an administrator may make them optional (Admin > Onboarding forms).
+        \Illuminate\Support\Facades\DB::table('onboarding_fields')->where('audience', 'student')->whereIn('key', ['institution', 'major', 'year'])->update(['required' => false]);
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he'])->assertOk();
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', [
             'country' => 'IL', 'locale' => 'ar', 'college_id' => $college->id, 'major_id' => $major->id, 'study_year' => 2,

@@ -73,6 +73,7 @@ class MentorEarningsController extends Controller
                 'available' => round($net($paid), 2),
                 'pending' => round($net($pending), 2),
                 'expected' => round($net($expected), 2),
+                'labels' => config('platform.earnings_labels'),
                 'this_month' => round($net($sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
                 'lifetime' => round($net($paid), 2),
                 'fee_rate' => $this->commission()->describe()['model'] === 'percentage' ? $this->commission()->describe()['percentage_rate'] : null,

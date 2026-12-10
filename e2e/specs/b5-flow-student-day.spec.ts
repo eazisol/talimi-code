@@ -100,10 +100,12 @@ test.describe("student day (fake Gemini)", () => {
         await expect(deckCard).toBeVisible({ timeout: 8_000 });
       }).toPass({ timeout: 90_000, intervals: [5_000, 12_000, 20_000] });
       // the click can land on server-rendered markup before hydration (slow phone viewport); retry the click until the deck really opens
+      const firstQuestion = page.getByText("What does photosynthesis convert?").first();
       await expect(async () => {
-        await deckCard.locator("xpath=following::button[1]").click();
-        await expect(page.getByText("What does photosynthesis convert?").first()).toBeVisible({ timeout: 4_000 });
-      }).toPass({ timeout: 30_000, intervals: [1_000, 2_000, 4_000] });
+        // a slow first check must not re-click once the deck is already open (the deck list is gone then)
+        if (!(await firstQuestion.isVisible())) await deckCard.locator("xpath=following::button[1]").click({ timeout: 8_000 });
+        await expect(firstQuestion).toBeVisible({ timeout: 8_000 });
+      }).toPass({ timeout: 60_000, intervals: [1_000, 2_000, 4_000] });
       await page.locator("button.min-h-72").click();
       await expect(page.getByText("Light energy into chemical energy.").first()).toBeVisible();
 
@@ -112,7 +114,13 @@ test.describe("student day (fake Gemini)", () => {
       expect(due.length).toBeGreaterThan(0);
       const cardId = Number((due[0] as Json).id);
       await expectJson(await api.post(`/study/cards/${cardId}/review`, { grade: 4 }), 200);
-      const stats = await expectJson(await api.get("/study/stats"), 200);
+      // the journey is chatty (60 requests a minute per user): wait out a 429 instead of failing on it
+      let statsResponse = await api.get("/study/stats");
+      for (let i = 0; i < 6 && statsResponse.status() === 429; i += 1) {
+        await page.waitForTimeout(Number(statsResponse.headers()["retry-after"] ?? 10) * 1000);
+        statsResponse = await api.get("/study/stats");
+      }
+      const stats = await expectJson(statsResponse, 200);
       expect(JSON.stringify(stats)).toMatch(/[1-9]/);
 
       // ---- a book, uploaded through the UI on desktop (API on phone), attached to the course ----

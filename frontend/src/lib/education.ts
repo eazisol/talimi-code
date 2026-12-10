@@ -11,6 +11,8 @@ export type College = {
   name: string;
   country: string;
   majorIds: string[];
+  nameAr?: string;
+  nameHe?: string;
 };
 
 type RemoteMajor = { id: string | number; name: string };
@@ -21,6 +23,8 @@ type RemoteCollege = {
   majorIds?: Array<string | number>;
   major_ids?: Array<string | number>;
   majors?: RemoteMajor[];
+  name_ar?: string | null;
+  name_he?: string | null;
 };
 type NamedMajors = { majors: RemoteMajor[] };
 type NamedColleges = { colleges: RemoteCollege[] };
@@ -143,6 +147,8 @@ export function useEducation() {
   );
   const [remoteMajors, setRemoteMajors] = useState<Major[] | null>(null);
   const [remoteColleges, setRemoteColleges] = useState<College[] | null>(null);
+  // true once the server lists have arrived (or failed): until then the built-in fallback lists are shown.
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +174,8 @@ export function useEducation() {
             id: String(college.id),
             name: college.name,
             country: college.country ?? "",
+            nameAr: college.name_ar ?? undefined,
+            nameHe: college.name_he ?? undefined,
             majorIds: (
               college.majorIds ??
               college.major_ids ??
@@ -179,6 +187,9 @@ export function useEducation() {
       })
       .catch(() => {
         /* static reference data remains available before backend deployment */
+      })
+      .finally(() => {
+        if (active) setSettled(true);
       });
     return () => {
       active = false;
@@ -188,6 +199,7 @@ export function useEducation() {
   return {
     majors: remoteMajors ?? majors,
     colleges: remoteColleges ?? colleges,
+    settled,
     saveMajors: (next: Major[]) => writeList(MAJORS_KEY, next),
     saveColleges: (next: College[]) => writeList(COLLEGES_KEY, next),
   };

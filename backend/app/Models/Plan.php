@@ -10,7 +10,7 @@ class Plan extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['code', 'name', 'description', 'price_cents', 'verified_price_cents', 'interval', 'features', 'highlights', 'featured', 'sort_order'];
+    protected $fillable = ['code', 'name', 'description', 'price_cents', 'verified_price_cents', 'interval', 'features', 'highlights', 'featured', 'sort_order', 'status', 'translations', 'prices', 'trial_days', 'trial_requires_card', 'annual_discount_percent', 'verified_student_discount_percent', 'community_access'];
 
     protected function casts(): array
     {
@@ -21,7 +21,20 @@ class Plan extends Model
             'highlights' => 'array',
             'featured' => 'boolean',
             'sort_order' => 'integer',
+            'translations' => 'array',
+            'prices' => 'array',
+            'trial_days' => 'integer',
+            'trial_requires_card' => 'boolean',
+            'annual_discount_percent' => 'float',
+            'verified_student_discount_percent' => 'float',
+            'community_access' => 'boolean',
         ];
+    }
+
+    /** Plans people can see and buy. Draft and archived plans stay in the database for history but are never offered. */
+    public function scopePublic($q)
+    {
+        return $q->where('status', 'active');
     }
 
     public function subscriptions(): HasMany

@@ -49,13 +49,13 @@ function EarningsPage() {
   // become paid yet, so both would always read $0.00. This month and Pending come from the sessions.
   const kpis = [
     {
-      label: t.mentorEarnings.pending,
+      label: summary?.labels?.pending?.[lang] || t.mentorEarnings.pending,
       value: money(summary?.pending),
       icon: Clock,
       tint: "bg-chart-1",
     },
     {
-      label: t.mentorEarnings.expected,
+      label: summary?.labels?.expected?.[lang] || t.mentorEarnings.expected,
       value: money(summary?.expected),
       icon: Clock,
       tint: "bg-chart-2",

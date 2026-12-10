@@ -271,4 +271,19 @@ class ChatOffersTest extends TestCase
         $this->assertNotEmpty($r->json('data.days'));
         $this->assertSame(2000, $r->json('data.prices.zoom'));
     }
+
+    public function test_a_payment_offer_freezes_its_price_breakdown_and_later_setting_changes_do_not_alter_it(): void
+    {
+        $url = "/api/v1/conversations/{$this->conversation->id}/offers";
+        $r = $this->as($this->provider)->postJson($url, ['kind' => 'payment', 'amount_cents' => 11800, 'currency' => 'ILS'])->assertCreated();
+        $id = $r->json('data.id') ?? $r->json('data.offer.id') ?? \App\Models\ChatOffer::query()->latest('id')->value('id');
+        $frozen = \App\Models\ChatOffer::findOrFail($id)->pricing_snapshot;
+        $this->assertSame(1800, $frozen['vat_minor']);
+        $this->assertSame('inclusive', $frozen['snapshot']['vat_mode']);
+
+        $admin = User::create(['name' => 'Ad', 'email' => 'ad@example.com', 'password' => 'password', 'role' => 'admin']);
+        $this->as($admin)->putJson('/api/v1/admin/settings/payments.vat_rate_percent', ['value' => 10, 'confirm' => true])->assertOk();
+        $this->assertSame(1000, config('billing.vat_rate_bps'));
+        $this->assertSame(1800, \App\Models\ChatOffer::findOrFail($id)->pricing_snapshot['vat_minor'], 'an existing offer must keep its original calculation');
+    }
 }

@@ -38,6 +38,8 @@ import {
   PanelLeft,
   PanelLeftClose,
   Plug,
+  SlidersHorizontal,
+  ListChecks,
 } from "lucide-react";
 import { Logo, LogoIcon } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
@@ -141,6 +143,9 @@ const adminNav: NavItem[] = [
   { label: "Assistant bot", to: "/admin/chatbot", icon: Bot },
   { label: "Expenses", to: "/admin/expenses", icon: DollarSign },
   { label: "Subjects", to: "/admin/subjects", icon: BookOpen },
+  { label: "Plans", to: "/admin/plans", icon: DollarSign },
+  { label: "Registration forms", to: "/admin/onboarding", icon: ListChecks },
+  { label: "Platform Settings", to: "/admin/settings", icon: SlidersHorizontal },
   { label: "Integrations", to: "/admin/integrations", icon: Plug },
   { label: "WhatsApp", to: "/admin/whatsapp", icon: MessagesSquare },
 ];

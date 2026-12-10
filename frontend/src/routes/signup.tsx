@@ -1,5 +1,6 @@
+import { useCollegeFormText } from "@/lib/i18n/college-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,13 @@ import {
 } from "@/lib/google-api";
 import { postLoginRoute } from "@/lib/auth-routes";
 import { useI18n } from "@/lib/i18n";
+import {
+  CustomQuestions,
+  useProfessions,
+  type CustomAnswers,
+} from "@/components/onboarding/CustomQuestions";
+import { useAgeConfirmText } from "@/lib/i18n/age-confirm";
+import { useQuery } from "@tanstack/react-query";
 import { useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/signup")({
@@ -178,6 +186,13 @@ function Signup() {
   // Global
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<Role | null>(null);
+  // D-3: the minimum age is an administrator setting; the person confirms it before the account is created.
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const ageText = useAgeConfirmText();
+  const minAge = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => apiRequest<{ minimum_age: number }>("/public-settings", { auth: false }),
+  }).data?.minimum_age;
 
   // Step 1
   const [firstName, setFirstName] = useState("");
@@ -215,11 +230,45 @@ function Signup() {
   }, []);
 
   // Step 3 (both)
-  const { colleges, majors } = useEducation();
+  const { colleges, majors, settled: listsSettled } = useEducation();
   const [country, setCountry] = useState("");
   const [collegeId, setCollegeId] = useState("");
   const [majorId, setMajorId] = useState("");
   const [year, setYear] = useState("");
+  // A person may pick from the built-in fallback list before the server list arrives. Those ids are not real, and the
+  // administrator's form requires an institution, so remember the chosen NAMES and map them to the real records once the
+  // server lists have loaded (otherwise the account would be created and onboarding would then be refused).
+  const pickedNames = useRef<{ college?: string; major?: string }>({});
+  const pickCollege = (id: string) => {
+    pickedNames.current.college = colleges.find((c) => c.id === id)?.name;
+    setCollegeId(id);
+  };
+  const pickMajor = (id: string) => {
+    pickedNames.current.major = majors.find((m) => m.id === id)?.name;
+    setMajorId(id);
+  };
+  useEffect(() => {
+    if (!listsSettled) return;
+    const same = (a?: string, b?: string) =>
+      !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+    if (collegeId && !/^\d+$/.test(collegeId)) {
+      const real = colleges.find((c) => same(c.name, pickedNames.current.college));
+      setCollegeId(real?.id ?? "");
+    }
+    if (majorId && !/^\d+$/.test(majorId)) {
+      const real = majors.find((m) => same(m.name, pickedNames.current.major));
+      setMajorId(real?.id ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listsSettled, colleges, majors]);
+  const pendingFallback =
+    !listsSettled &&
+    ((collegeId && !/^\d+$/.test(collegeId)) || (majorId && !/^\d+$/.test(majorId)));
+
+  // The person picked a major from the built-in list, but the real institution does not offer it: ask again instead of
+  // creating an account the onboarding step would then refuse.
+  const majorDropped = listsSettled && !majorId && !!pickedNames.current.major;
+  const collegeText = useCollegeFormText();
 
   const selectedCollege = useMemo(
     () => colleges.find((c) => c.id === collegeId),
@@ -254,6 +303,8 @@ function Signup() {
   const [pricing, setPricing] = useState({ chat: "", zoom: "" });
   const [expertise, setExpertise] = useState("");
   const [profession, setProfession] = useState("");
+  const professions = useProfessions();
+  const [custom, setCustom] = useState<CustomAnswers>({});
   const [languages, setLanguages] = useState("");
   const [priceError, setPriceError] = useState(false);
   const [certificate, setCertificate] = useState<File | null>(null);
@@ -274,7 +325,14 @@ function Signup() {
   async function registerAccount(role: "student" | "mentor", phone?: string) {
     const name = `${firstName} ${lastName}`.trim();
     if (googleSignup) {
-      return completeGoogleSignup({ code: googleSignup.code, name, role, phone, locale: lang });
+      return completeGoogleSignup({
+        code: googleSignup.code,
+        name,
+        role,
+        phone,
+        locale: lang,
+        age_confirmed: ageConfirmed,
+      });
     }
     return apiRequest<{ token: string }>("/auth/register", {
       method: "POST",
@@ -287,12 +345,17 @@ function Signup() {
         role,
         phone,
         locale: lang,
+        age_confirmed: ageConfirmed,
       },
     });
   }
 
   async function finishStudentSignup(event: React.FormEvent) {
     event.preventDefault();
+    if (majorDropped) {
+      setSubmitError(collegeText.majorNotOffered);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -308,6 +371,7 @@ function Signup() {
           major_id: /^\d+$/.test(majorId) ? Number(majorId) : null,
           study_year: YEAR_OPTIONS.indexOf(year) + 1 || null,
           locale: lang,
+          custom,
         },
       });
       if (verify && studentIdFile) {
@@ -327,6 +391,10 @@ function Signup() {
 
   async function finishProviderSignup(event: React.FormEvent) {
     event.preventDefault();
+    if (majorDropped) {
+      setSubmitError(collegeText.majorNotOffered);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -343,6 +411,9 @@ function Signup() {
           locale: lang,
         },
       });
+      if (Object.keys(custom).length > 0) {
+        await apiRequest("/onboarding/answers", { method: "PUT", body: { custom } });
+      }
       await apiRequest("/mentor/profile", {
         method: "PUT",
         body: {
@@ -614,7 +685,16 @@ function Signup() {
               ))}
             </div>
           </div>
-          <StepFooter onBack={back} disabled={!role} />
+          <label className="mt-4 flex items-start gap-2 text-sm" data-testid="age-confirm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={ageConfirmed}
+              onChange={(e) => setAgeConfirmed(e.target.checked)}
+            />
+            {ageText.label.replace("{age}", String(minAge ?? 18))}
+          </label>
+          <StepFooter onBack={back} disabled={!role || !ageConfirmed} />
         </form>
       )}
 
@@ -656,10 +736,10 @@ function Signup() {
               <Combobox
                 id="college"
                 value={collegeId}
-                onChange={setCollegeId}
+                onChange={pickCollege}
                 options={colleges.map((c) => ({
                   value: c.id,
-                  label: eduName(c.name, lang),
+                  label: eduName(c.name, lang, c),
                   hint: c.country || undefined,
                 }))}
                 placeholder={t.signupPage.collegePlaceholder}
@@ -672,7 +752,7 @@ function Signup() {
               <Combobox
                 id="major"
                 value={majorId}
-                onChange={setMajorId}
+                onChange={pickMajor}
                 disabled={!selectedCollege}
                 options={collegeMajors.map((m) => ({ value: m.id, label: eduName(m.name, lang) }))}
                 placeholder={
@@ -780,6 +860,7 @@ function Signup() {
             </div>
           )}
 
+          <CustomQuestions audience="student" value={custom} onChange={setCustom} />
           {submitError && (
             <p role="alert" className="text-sm text-destructive">
               {submitError}
@@ -787,7 +868,7 @@ function Signup() {
           )}
           <StepFooter
             onBack={back}
-            disabled={submitting || (verify && !studentIdFile)}
+            disabled={submitting || !!pendingFallback || (verify && !studentIdFile)}
             submitLabel={
               submitting ? t.signupPage.creatingAccount : t.signupPage.createStudentAccount
             }
@@ -821,14 +902,20 @@ function Signup() {
         >
           <div className="space-y-2">
             <Label htmlFor="profession">{t.signupPage.professionLabel}</Label>
-            <Input
+            <select
               id="profession"
               required
-              className="h-11"
+              className="h-11 w-full rounded-md border bg-background px-3 text-sm"
               value={profession}
               onChange={(e) => setProfession(e.target.value)}
-              placeholder={t.signupPage.professionPlaceholder}
-            />
+            >
+              <option value="">{t.signupPage.professionPlaceholder}</option>
+              {professions.map((p) => (
+                <option key={p.key} value={p.en}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="space-y-2">
             <Label htmlFor="languages">{t.signupPage.languagesLabel}</Label>
@@ -934,6 +1021,7 @@ function Signup() {
               {t.signupPage.payoutButton}
             </Button>
           </div>
+          <CustomQuestions audience="provider" value={custom} onChange={setCustom} />
           {submitError && (
             <p role="alert" className="text-sm text-destructive">
               {submitError}
@@ -941,7 +1029,7 @@ function Signup() {
           )}
           <StepFooter
             onBack={back}
-            disabled={submitting}
+            disabled={submitting || !!pendingFallback}
             submitLabel={submitting ? t.signupPage.submitting : t.signupPage.submitApplication}
           />
         </form>

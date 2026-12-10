@@ -68,11 +68,11 @@ class ChatOfferController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required_if:kind,booking', 'nullable', 'in:zoom,chat'],
             'duration_minutes' => ['required_if:kind,booking', 'nullable', 'integer', 'min:15', 'max:180'],
-            'slots' => ['required_if:kind,booking', 'nullable', 'array', 'min:1', 'max:'.ChatOfferService::MAX_SLOTS],
+            'slots' => ['required_if:kind,booking', 'nullable', 'array', 'min:1', 'max:'.ChatOfferService::maxSlots()],
             'slots.*' => ['string', 'max:20'],
-            'amount_cents' => ['required_if:kind,payment', 'nullable', 'integer', 'min:1', 'max:'.ChatOfferService::MAX_AMOUNT_CENTS],
+            'amount_cents' => ['required_if:kind,payment', 'nullable', 'integer', 'min:1', 'max:'.ChatOfferService::maxAmountCents()],
             'message_quantity' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('chat_packages.max_messages', 1000)],
-            'currency' => ['nullable', 'in:USD,ILS'], // buyer currency chosen by the provider; never converted
+            'currency' => ['nullable', \Illuminate\Validation\Rule::in((array) config('billing.currencies', ['USD', 'ILS']))], // buyer currency chosen by the provider; never converted
         ]);
         $key = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
 

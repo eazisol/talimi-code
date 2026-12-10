@@ -91,7 +91,7 @@ class GoogleSignupTest extends TestCase
     {
         Cache::put('google:signup:pending1', $this->pending(), now()->addMinutes(30));
 
-        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending1', 'name' => 'Edited Name', 'role' => 'student'])
+        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending1', 'age_confirmed' => true, 'name' => 'Edited Name', 'role' => 'student'])
             ->assertCreated()
             ->assertJsonPath('user.email', 'new@example.com')
             ->assertJsonPath('user.name', 'Edited Name')
@@ -104,14 +104,14 @@ class GoogleSignupTest extends TestCase
         $this->assertNotNull($user->google_refresh_token);
 
         // The code is single-use.
-        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending1', 'name' => 'Again'])->assertStatus(400);
+        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending1', 'age_confirmed' => true, 'name' => 'Again'])->assertStatus(400);
     }
 
     public function test_a_provider_can_register_through_google(): void
     {
         Cache::put('google:signup:pending2', $this->pending(), now()->addMinutes(30));
 
-        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending2', 'name' => 'Dr Mentor', 'role' => 'mentor', 'phone' => '+972501234567'])
+        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending2', 'age_confirmed' => true, 'name' => 'Dr Mentor', 'role' => 'mentor', 'phone' => '+972501234567'])
             ->assertCreated()
             ->assertJsonPath('user.role', 'mentor')
             ->assertJsonPath('needs_onboarding', false);
@@ -122,7 +122,7 @@ class GoogleSignupTest extends TestCase
         Cache::put('google:signup:pending3', $this->pending(), now()->addMinutes(30));
         User::create(['name' => 'Taken', 'email' => 'new@example.com', 'password' => 'password']);
 
-        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending3', 'name' => 'New'])
+        $this->postJson('/api/v1/auth/google/signup', ['code' => 'pending3', 'age_confirmed' => true, 'name' => 'New'])
             ->assertStatus(409)
             ->assertJsonPath('code', 'ALREADY_REGISTERED');
         $this->assertSame(1, User::count());
@@ -131,6 +131,6 @@ class GoogleSignupTest extends TestCase
     public function test_an_unknown_code_is_rejected(): void
     {
         $this->getJson('/api/v1/auth/google/signup?code=nope')->assertStatus(400);
-        $this->postJson('/api/v1/auth/google/signup', ['code' => 'nope', 'name' => 'X'])->assertStatus(400);
+        $this->postJson('/api/v1/auth/google/signup', ['code' => 'nope', 'age_confirmed' => true, 'name' => 'X'])->assertStatus(400);
     }
 }

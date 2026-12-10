@@ -85,7 +85,7 @@ const made = {};
 for (const [tag, locale, role] of [["s", "en", "student"], ["a", "ar", "student"], ["h", "he", "student"], ["d", "en", "student"], ["p", "en", "mentor"]]) {
   await test(`L-AUTH-REG-${tag}`, "Auth", `Sign-up (${role}, ${locale}) through the public API`, async () => {
     const email = mail(tag);
-    const r = await post("/auth/register", { name: `QA ${tag} ${stamp}`, email, password, password_confirmation: password, role, locale });
+    const r = await post("/auth/register", { name: `QA ${tag} ${stamp}`, email, password, password_confirmation: password, age_confirmed: true, role, locale });
     expect(r.status === 201 && r.json?.token, `HTTP ${r.status} ${r.text.slice(0, 200)}`);
     made[tag] = { email, token: r.json.token, id: r.json.user.id, role, locale };
     accounts[tag] = { email, password, id: r.json.user.id, role, locale };

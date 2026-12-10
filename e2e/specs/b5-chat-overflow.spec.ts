@@ -117,6 +117,10 @@ for (const lang of LANGS) {
           await expect(page.getByText(counterpart).first()).toBeVisible();
           expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
         }
+        // This user is done: close their browser so its chat polling stops. The test API server is single-threaded
+        // (`php artisan serve`); with two pages polling the second user's list request queued for more than 15 s
+        // (traced on chat he @ 768: 2-8 s per trivial call, /conversations pending).
+        await page.context().close();
       }
     });
   }

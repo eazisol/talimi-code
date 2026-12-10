@@ -13,10 +13,13 @@ class MentorProfile extends Model
 {
     use HasFactory;
 
+    /** Sensitive and private: never serialised by accident into a public or AI payload. */
+    protected $hidden = ['gender', 'gender_consent_at'];
+
     protected $fillable = [
         'user_id', 'slug', 'profession', 'field', 'major_id', 'university', 'college_id',
         'degree', 'bio', 'experience', 'languages', 'tags',
-        'chat_price_cents', 'zoom_price_cents', 'timezone', 'gender',
+        'chat_price_cents', 'zoom_price_cents', 'timezone', 'gender', 'gender_consent_at',
         'verification_status', 'certificate_path', 'certificate_mime',
         'rejection_reason', 'verified_at', 'verified_by', 'is_listed',
         'rating_avg', 'rating_count',
@@ -29,6 +32,7 @@ class MentorProfile extends Model
             'tags' => 'array',
             'is_listed' => 'boolean',
             'verified_at' => 'datetime',
+            'gender_consent_at' => 'datetime',
             'rating_avg' => 'float',
             'rating_count' => 'integer',
             'chat_price_cents' => 'integer',

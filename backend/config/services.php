@@ -131,6 +131,9 @@ return [
         // Free plan policy (client decision 2026-11-27): 3 lectures per week, 120 minutes per lecture. The previous monthly
         // minutes ledger was removed. The week runs Sunday 00:00 to Saturday 23:59:59 in the calendar timezone (a proposal the
         // client has not explicitly confirmed; both values are configurable).
+        'count_documents_in_quota' => false,
+        'free_document_ai_per_month' => 30,
+        'free_max_lecture_minutes' => (int) env('LECTURE_FREE_MAX_MINUTES', 120),
         'free_uploads_per_week' => (int) env('LECTURE_FREE_UPLOADS_PER_WEEK', 3),
         'week_starts_on' => env('LECTURE_WEEK_STARTS_ON', 'sunday'),
         'quota_timezone' => env('LECTURE_QUOTA_TIMEZONE'),

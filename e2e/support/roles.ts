@@ -1,3 +1,4 @@
+import { postRegister } from "./register-retry";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
@@ -138,13 +139,14 @@ export async function createMentor(
   const suffix = uniqueSuffix();
   const email = `e2e-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}@example.test`;
   const name = `E2E ${label} ${suffix}`;
-  const response = await request.post(`${API_URL}/auth/register`, {
+  const response = await postRegister(request, {
     headers: { Accept: "application/json" },
     data: {
       name,
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "mentor",
       locale: "en",
     },

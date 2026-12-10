@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import type { IntegrationFieldDef } from "@/lib/integrations-api";
 import { useAppT } from "@/lib/i18n-app";
+import { FieldStatusIndicator, resolveFieldIndicator } from "./FieldStatus";
 
 /**
  * Generic, schema-driven configuration form. It knows nothing about any provider: every field, type,
@@ -57,6 +58,8 @@ type Props = {
   onRequestClear: (field: IntegrationFieldDef) => void;
   /** essential = everyday fields; advanced = limits/infra/policy/queue; all = everything. */
   groupsFilter?: "essential" | "advanced" | "all";
+  /** Saved pending values (non-secret), the base the form is compared with to detect unsaved edits. */
+  pendingValues?: Record<string, unknown>;
 };
 
 function isVisible(field: IntegrationFieldDef, values: Record<string, unknown>) {
@@ -76,6 +79,7 @@ export function SchemaForm({
   disabled,
   onRequestClear,
   groupsFilter = "all",
+  pendingValues,
 }: Props) {
   const { t } = useAppT();
   const a = t.integrationsAdmin;
@@ -136,9 +140,10 @@ export function SchemaForm({
                           {a.labels.readOnly}
                         </Badge>
                       ) : null}
+                      <FieldStatusIndicator field={f} state={state} pendingValues={pendingValues} />
                     </div>
 
-                    {renderControl(f, id, state, setValue, onChange, disabled, onRequestClear, a)}
+                    {renderControl(f, id, state, setValue, onChange, disabled, onRequestClear, a, pendingValues)}
 
                     {(f.help || f.description) && groupsFilter !== "advanced" ? (
                       <p className="mt-1 text-xs text-muted-foreground">{f.help || f.description}</p>
@@ -176,6 +181,7 @@ function renderControl(
   disabled: boolean | undefined,
   onRequestClear: (field: IntegrationFieldDef) => void,
   a: ReturnType<typeof useAppT>["t"]["integrationsAdmin"],
+  pendingValues: Record<string, unknown> | undefined,
 ) {
   const value = state.values[f.name];
   const off = disabled || !f.editable;
@@ -183,23 +189,33 @@ function renderControl(
   if (f.type === "secret" || f.type === "password") {
     const typed = state.secrets[f.name] ?? "";
     const cleared = state.clear[f.name];
+    const st = f.status;
+    // A secret is "saved" when active OR pending holds one (never judged by the active flag alone).
+    const pendingHas = st ? st.pending_set === true : false;
+    const savedAny = st ? (st.pending_set !== null ? Boolean(st.pending_set) : st.active_set) : Boolean(f.has_value);
+    const ind = resolveFieldIndicator(f, state, pendingValues);
+    const savedText = pendingHas && st?.change !== "none" ? a.labels.fsSecretPending : a.labels.fsSecretActive;
     return (
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          {f.has_value && !cleared ? (
+          {savedAny && !cleared ? (
             <>
-              <span
-                className="rounded-md bg-secondary px-2 py-1 font-mono"
-                data-testid={`masked-${f.name}`}
-                dir="ltr"
-              >
-                {f.masked}
+              {f.masked && !pendingHas ? (
+                <span
+                  className="rounded-md bg-secondary px-2 py-1 font-mono"
+                  data-testid={`masked-${f.name}`}
+                  dir="ltr"
+                >
+                  {f.masked}
+                </span>
+              ) : null}
+              <span className="text-muted-foreground" data-testid={`saved-${f.name}`}>
+                {savedText}
               </span>
-              <span className="text-muted-foreground">{a.labels.secretSet}</span>
             </>
           ) : (
             <span className="text-muted-foreground">
-              {cleared ? a.labels.clearSecret : a.labels.secretNotSet}
+              {cleared ? a.labels.clearSecret : ind?.kind === "unsaved" ? a.labels.secretNew : a.labels.secretNotSet}
             </span>
           )}
         </div>
@@ -210,13 +226,13 @@ function renderControl(
           value={typed}
           disabled={off || cleared}
           dir="ltr"
-          placeholder={f.has_value ? a.labels.secretKeep : a.labels.secretNew}
+          placeholder={savedAny ? a.labels.secretKeep : a.labels.secretNew}
           data-testid={`input-${f.name}`}
           onChange={(e) =>
             onChange({ ...state, secrets: { ...state.secrets, [f.name]: e.target.value } })
           }
         />
-        {f.has_value && !off ? (
+        {savedAny && !off ? (
           <button
             type="button"
             className="text-xs text-destructive underline-offset-2 hover:underline"

@@ -38,7 +38,7 @@ class AssistantInsights
         }
 
         $now = Carbon::now();
-        $end = $now->copy()->addDays(self::HORIZON_DAYS);
+        $end = $now->copy()->addDays((int) config('platform.assistant.horizon_days', self::HORIZON_DAYS));
         $exams = StudentExam::where('user_id', $user->id)->whereBetween('exam_at', [$now, $end])->orderBy('exam_at')->get();
         $tasks = StudentAssignment::where('user_id', $user->id)->where('status', '!=', 'done')->whereNotNull('due_at')
             ->whereBetween('due_at', [$now, $end])->orderBy('due_at')->get();
@@ -49,7 +49,7 @@ class AssistantInsights
         $busy = $exams7 >= self::BUSY_EXAMS_7D || $items7 >= self::BUSY_ITEMS_7D;
 
         $workload = [
-            'horizon_days' => self::HORIZON_DAYS,
+            'horizon_days' => (int) config('platform.assistant.horizon_days', self::HORIZON_DAYS),
             'exams_next_14_days' => $exams->count(),
             'tasks_due_next_14_days' => $tasks->count(),
             'exams_next_7_days' => $exams7,
@@ -160,7 +160,7 @@ class AssistantInsights
             if (isset($windows[$frequency])) {
                 $hit = $q->where('created_at', '>=', Carbon::now()->subDays($windows[$frequency]))->exists();
             } else {
-                $hit = $q->where('action', 'dismissed')->where('created_at', '>=', Carbon::now()->subDays(self::SUPPRESS_DAYS))->exists();
+                $hit = $q->where('action', 'dismissed')->where('created_at', '>=', Carbon::now()->subDays((int) config('platform.assistant.dismissed_suppress_days', self::SUPPRESS_DAYS)))->exists();
             }
             if ($hit) {
                 $out[] = $type;
@@ -184,7 +184,9 @@ class AssistantInsights
             $rows = $rows->filter(fn ($p) => collect($p->languages ?? [])->contains(fn ($l) => mb_strtolower((string) $l) === $lang));
         }
         if (config('assistant_matching.sensitive_filters_enabled', false) && ! empty($f['gender_preference'])) {
-            $rows = $rows->filter(fn ($p) => $p->gender === $f['gender_preference']);
+            // Only when the STUDENT asked, the provider supplied the detail voluntarily AND gave a specific consent that is still in force.
+            // Never inferred; a provider without consent is simply not matched by this request. Nothing sensitive leaves this filter.
+            $rows = $rows->filter(fn ($p) => $p->gender_consent_at !== null && $p->gender === $f['gender_preference']);
         }
         if (! empty($f['max_price_cents'])) {
             // Only providers whose cheapest offered session fits the budget; a provider with no price set is not "free", so excluded.

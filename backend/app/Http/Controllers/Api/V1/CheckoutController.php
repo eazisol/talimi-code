@@ -16,7 +16,7 @@ class CheckoutController extends Controller
 
     public function store(CheckoutRequest $request): JsonResponse
     {
-        $plan = Plan::findOrFail($request->plan_id);
+        $plan = Plan::public()->findOrFail($request->plan_id); // draft and archived plans cannot be bought
 
         // No real PSP is integrated; without fake mode nothing can take payment,
         // so refuse instead of creating an order that can never be paid.

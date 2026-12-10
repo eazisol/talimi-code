@@ -15,8 +15,11 @@ class BillingTest extends TestCase
     public function test_quote_is_public_validated_and_uses_client_values(): void
     {
         $r = $this->getJson('/api/v1/billing/quote?price_minor=10000&currency=USD')->assertOk();
-        $this->assertSame(1800, $r->json('data.vat_minor'));
-        $this->assertSame(500, $r->json('data.platform_commission_minor')); // 5 % default (no saved setting in a fresh DB)
+        $this->assertSame(1525, $r->json('data.vat_minor')); // recommended default: displayed prices INCLUDE 18 % VAT (10000 x 1800 / 11800)
+        config(['billing.vat_mode' => 'exclusive']); // the alternative an administrator may choose in Platform Settings
+        $this->assertSame(1800, $this->getJson('/api/v1/billing/quote?price_minor=10000&currency=USD')->json('data.vat_minor'));
+        config(['billing.vat_mode' => 'inclusive']);
+        $this->assertSame(424, $r->json('data.platform_commission_minor')); // 5 % of the net price (10000 - 1525 VAT = 8475) in the inclusive default
         $this->getJson('/api/v1/billing/quote?price_minor=100&currency=EUR')->assertUnprocessable();
         $this->getJson('/api/v1/billing/quote?price_minor=-1&currency=ILS')->assertUnprocessable();
     }

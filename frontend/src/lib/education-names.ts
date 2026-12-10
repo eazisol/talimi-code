@@ -38,7 +38,14 @@ const NAMES: Record<string, { ar: string; he: string }> = {
   Communications: { ar: "الاتصال والإعلام", he: "תקשורת" },
 };
 
-export function eduName(name: string, lang: Lang): string {
+export function eduName(
+  name: string,
+  lang: Lang,
+  own?: { nameAr?: string; nameHe?: string },
+): string {
   if (lang === "en") return name;
+  // Names an administrator entered for the institution win over the built-in list.
+  const entered = lang === "ar" ? own?.nameAr : own?.nameHe;
+  if (entered) return entered;
   return NAMES[name]?.[lang] ?? name;
 }

@@ -20,3 +20,7 @@ Everything below is verified LOCALLY with mocked providers (plus an optional loc
 
 Security checks covered by tests: secrets never in responses/history/logs, re-authentication for token generate/copy, audit rows, rate limits, input validation
 (no host or URL input, no header injection), permissions (students and admins without a grant get 403), pending tests isolated from the live configuration.
+
+## Field-level status (2026-12-08)
+
+All 13 providers now show a status beside every editable field (active / pending / unsaved / missing / optional) and a compact configuration summary, produced by the shared `FieldStatus.tsx` + `IntegrationManager::fieldStatuses()`; no provider-specific code. Saved or pending credentials are configuration only, never "connected". Tracker: `audit/remediation/field-status-2026-12-08/integration-field-status-tracker.csv`. Evidence is local and mocked (not live verification).

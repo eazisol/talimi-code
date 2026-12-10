@@ -59,7 +59,7 @@ class StudentWhatsAppController extends Controller
                 ];
             });
 
-        return response()->json(['data' => $groups, 'enabled' => true, 'max_days' => WhatsAppSummaryService::MAX_DAYS]);
+        return response()->json(['data' => $groups, 'enabled' => true, 'max_days' => WhatsAppSummaryService::maxDays()]);
     }
 
     public function requestSummary(Request $request): JsonResponse
@@ -79,8 +79,8 @@ class StudentWhatsAppController extends Controller
         }
         $from = Carbon::parse($data['from'])->startOfDay();
         $to = Carbon::parse($data['to'])->endOfDay();
-        if ($from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) > WhatsAppSummaryService::MAX_DAYS) {
-            return response()->json(['message' => 'The date range must not exceed '.WhatsAppSummaryService::MAX_DAYS.' days.'], 422);
+        if ($from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) > WhatsAppSummaryService::maxDays()) {
+            return response()->json(['message' => 'The date range must not exceed '.WhatsAppSummaryService::maxDays().' days.'], 422);
         }
         if ($to->isFuture() && $from->isFuture()) {
             return response()->json(['message' => 'Choose a range that has already started.'], 422);

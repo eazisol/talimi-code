@@ -57,6 +57,7 @@ import {
 import { CompactCopyValues, GuideStatusBar, SetupHelp } from "./GuidePanel";
 import { FunctionalTests } from "./FunctionalTests";
 import { isAdvancedField, SchemaForm, type SchemaFormState } from "./SchemaForm";
+import { ConfigSummaryBar } from "./FieldStatus";
 import { useWithReauth } from "./ReauthProvider";
 
 const ICONS: Record<string, typeof Plug> = {
@@ -446,6 +447,16 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
         </p>
       ) : null}
 
+      {!scopeDisabled && editable ? (
+        <ConfigSummaryBar
+          summary={detail.config_summary}
+          fields={detail.fields}
+          state={state}
+          pendingValues={pending?.values}
+          connectionLabel={a.status[health.status] ?? health.status}
+        />
+      ) : null}
+
       {/* Main form */}
       {!scopeDisabled && hasEssential ? (
         <div className="rounded-lg border border-border/60 p-3" data-testid="section-setup-talimi">
@@ -458,6 +469,7 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
             disabled={!mayConfigure || save.isPending}
             onRequestClear={setClearTarget}
             groupsFilter="essential"
+            pendingValues={pending?.values}
           />
         </div>
       ) : null}
@@ -643,6 +655,7 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
                   disabled={!mayConfigure || save.isPending}
                   onRequestClear={setClearTarget}
                   groupsFilter="advanced"
+                  pendingValues={pending?.values}
                 />
               </div>
             ) : (

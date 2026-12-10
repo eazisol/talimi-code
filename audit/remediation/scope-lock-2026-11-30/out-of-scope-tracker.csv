@@ -20,3 +20,4 @@ OOS-19,"Detection/blocking of phone numbers, e-mails, links in provider chat",QA
 OOS-20,"Onboarding restructure (4-field free sign-up, learning preferences screen, billing fields, profession tables)",QA onboarding tab / G-01,OWNER APPROVAL NEEDED,only the in-scope fixes C-03/C-04 were made
 OOS-21,"General admin settings page (trial length, quotas, prices, tags)",QA G-15,OWNER APPROVAL NEEDED,commission setting exists
 OOS-15,Wellbeing professional categories needing credentials policy (e.g. psychologists),client message,OWNER NOTIFICATION,assistant recommends only existing approved visible providers; no category policy invented
+OOS-22,Contact Sync and Proposal Missing,meeting tracker (undefined),DEFERRED,no approved requirement or definition found; nothing built (decision J-1)

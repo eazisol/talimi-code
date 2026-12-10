@@ -47,6 +47,8 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
   // 2 role: continue stays disabled until a role is chosen
   await expect(next).toBeDisabled();
   await page.getByRole("button", { name: w.roleProvider }).click();
+  await expect(next).toBeDisabled(); // D-3: the age confirmation is also required
+  await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
   await expect(next).toBeEnabled();
   await next.click();
 
@@ -63,7 +65,7 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
 
   // 4 expertise, pricing and the degree certificate (the only document the application takes)
   await page.locator("#expertise").fill("Physics, Mechanics");
-  await page.locator("#profession").fill("Tutor");
+  await page.locator("#profession").selectOption("Tutor");
   await page.getByTestId("language-en").click();
   await page.locator("#chat-price").fill("7");
   await page.locator("#zoom-price").fill("25");
@@ -148,6 +150,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.getByRole("button", { name: w.continueToRole }).click();
     await expect(next).toBeDisabled();
     await page.getByRole("button", { name: w.roleProvider }).click();
+    await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
     await next.click();
     await next.click(); // country empty
     await expect(page.locator("#country")).toBeVisible();
@@ -169,6 +172,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
         email,
         password: PASSWORD,
         password_confirmation: PASSWORD,
+        age_confirmed: true,
         role: "student",
         locale: "en",
       },
@@ -183,11 +187,12 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.locator("#password").fill(PASSWORD);
     await page.getByRole("button", { name: w.continueToRole }).click();
     await page.getByRole("button", { name: w.roleProvider }).click();
+    await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
     await next.click();
     await pickCountry(page, "Jordan");
     await next.click();
     await page.locator("#expertise").fill("Math");
-    await page.locator("#profession").fill("Tutor");
+    await page.locator("#profession").selectOption("Tutor");
     await page.getByTestId("language-en").click();
     await page.locator("#certificate").setInputFiles(CERT);
     await next.click();

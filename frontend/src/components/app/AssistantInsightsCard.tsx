@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
+import { useSensitivePrefsText } from "@/lib/i18n/sensitive-prefs";
 import { insightsApi, recommendationPrefsApi, type InsightsDto } from "@/lib/sessions-api";
 import { fill, useAppT } from "@/lib/i18n-app";
 
@@ -29,6 +30,9 @@ export function AssistantInsightsCard() {
   const [reminderFreq, setReminderFreq] = useState("");
   const [recoFreq, setRecoFreq] = useState("");
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const sp = useSensitivePrefsText();
+  const [genderPref, setGenderPref] = useState("");
+  const [sensitiveOn, setSensitiveOn] = useState(false);
 
   const load = async (params: { expertise?: string; language?: string } = {}) => {
     try {
@@ -52,6 +56,8 @@ export function AssistantInsightsCard() {
         setOptOut(!prefs.enabled);
         setReminderFreq(prefs.reminder_frequency ?? "");
         setRecoFreq(prefs.recommendation_frequency ?? "");
+        setGenderPref(prefs.gender_preference ?? "");
+        setSensitiveOn(prefs.sensitive_filters_enabled);
       })
       .catch(() => undefined);
   }, []);
@@ -67,6 +73,7 @@ export function AssistantInsightsCard() {
         max_price: maxPrice.trim() === "" ? null : Number(maxPrice),
         reminder_frequency: reminderFreq || null,
         recommendation_frequency: recoFreq || null,
+        ...(sensitiveOn ? { gender_preference: genderPref || null } : {}),
       });
       toast.success(a.prefsSaved);
       setSearched(true);
@@ -274,6 +281,22 @@ export function AssistantInsightsCard() {
               </label>
             ))}
             <p className="text-xs text-muted-foreground">{a.freqHelp}</p>
+            {sensitiveOn && (
+              <label className="block text-sm" data-testid="gender-preference-field">
+                <span className="mb-1 block font-medium">{sp.studentTitle}</span>
+                <span className="mb-1 block text-xs text-muted-foreground">{sp.studentHelp}</span>
+                <select
+                  className="w-full max-w-xs rounded-md border bg-background p-2 text-sm"
+                  value={genderPref}
+                  data-testid="gender-preference"
+                  onChange={(e) => setGenderPref(e.target.value)}
+                >
+                  <option value="">{sp.studentAny}</option>
+                  <option value="female">{sp.female}</option>
+                  <option value="male">{sp.male}</option>
+                </select>
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"

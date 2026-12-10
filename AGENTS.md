@@ -130,3 +130,37 @@ Tests of this center use mocked providers in the suite (`Http::fake`) and are NE
 - Webhooks must verify `x-zm-signature` (HMAC-SHA256 of `v0:{timestamp}:{raw body}`, 5-minute window, idempotent); never mark an unattended meeting completed.
 - No recording without consent; the provider independently controls sharing of recording and summary (revocable). Tests use mocked Zoom (`Http::fake`) and are never reported as live verification.
 - No Scheduler activation is part of this scope; the reminder job is registered but the Scheduler stays off until the owner approves.
+
+## Integration field-level status (mandatory, 2026-12-08, set by the project owner)
+
+Every integration, existing or future, MUST show a configuration status beside EVERY configurable field in Admin > Integrations, through the shared
+components only (`FieldStatus.tsx`, `SchemaForm.tsx`; server side `IntegrationManager::fieldStatuses()` / `configSummary()`), never provider-specific UI:
+- indicators: green check = saved and active; amber check = saved as pending; amber pencil = unsaved edit; red = required value missing; grey = optional, not configured. Always icon + text, never colour alone;
+- presence is computed on the SERVER from BOTH the active and the pending version (`field.status`: state, required, active_set, pending_set, change). A saved pending value is never reported as missing ("No value stored" is shown only when neither version holds one);
+- secrets stay encrypted, masked and write-only: status carries booleans only, never a value or mask of a pending secret; replacing or removing an existing secret is flagged ("will replace", "removal pending");
+- every integration shows the compact summary (`config_summary`: required configured/total, missing, pending changes, unsaved changes, connection) and statuses refresh after save, test, activation, clear and rollback and survive a reload (they come from the server);
+- configuration status is NOT verification: saved credentials never mean connected or operational (the nine-state status and an end-to-end test decide that);
+- new text goes in `lib/i18n/integrations.ts` for EN/AR/HE; new providers need no UI change, only a correct field schema (`required`, `visibleWhen`); tests: `IntegrationFieldStatusTest`, `e2e/specs/integration-field-status.spec.ts`.
+
+## AI cost accuracy and long-recording transcription (owner decisions 2026-12-08)
+
+- gemini-3.5-transcribe accepts at most 98,304 input tokens per request (about 65 min; documented 1 hour). The staging worker log confirmed HTTP 400 for a 95-minute recording (143,237 tokens). Recordings over 30 minutes are transcribed in persistent chunks (`lecture_transcript_chunks`): default 15 min, hard maximum 30 min, with FFmpeg/FFprobe taken from `config/media.php` (portable install, absolute paths in `backend/.env`, never the global PATH; the owner installs it, see `docs/deployment/FFMPEG_SETUP.md`). A chunk refused for its token size is split in two and never retried unchanged. Finished chunks are never re-sent or re-billed. Without FFmpeg a long recording is refused cleanly (nothing sent, nothing billed).
+- The 120-minute free-plan lecture allowance is unchanged. Never raise upload limits or timeouts to work around the model limit.
+- Cost rules: thinking tokens are billed at the output rate; token usage is priced per token and the per-minute (audio_second) rate is only the fallback when no token rate applies (never both); missing usage or rate is Unknown, never 0; past records are never re-priced. Label every figure measured / calculated / extrapolated / billed.
+- Interactions API usage (`usage.total_*_tokens`) is read tolerantly next to `usageMetadata`; confirm the real field names on staging after deployment.
+
+## Phase separation and status dimensions (owner, 2026-12-09)
+
+- PHASE 1 = all development and local QA (no deployment, no paid or live provider calls); PHASE 2 = owner-approved consolidated staging deployment; PHASE 3 = live verification, real provider integrations and client acceptance.
+- Every requirement carries six separate statuses: A development, B local QA, C staging deployment, D live verification, E external dependency, F client decision (`audit/remediation/phase1-2026-12-09/MASTER-STATUS-PHASE1.csv`). Pending deployment, credentials, consent or a live check never lower A; a mocked-provider test never raises D.
+- A requirement is development-complete only when functionality, permissions, validation, EN/AR/HE + RTL and local tests are done. An unresolved business rule is never invented: record the exact question in `audit/remediation/phase1-2026-12-09/CLIENT-DECISIONS-OPEN.md` and keep the row not complete.
+- Use logical CSS utilities (start/end: `ms-`, `me-`, `ps-`, `pe-`, `border-s`, `rounded-ee-`, `end-0`) instead of physical left/right ones so Arabic/Hebrew layouts mirror correctly; the social image comes from the site's own `/brand/` file (`VITE_SITE_URL` optional), never a third-party host.
+- The e2e scratch database must be migrated to the current head and seeded (CollegeSeeder, PlanSeeder); a machine sleep mid-run causes false timeouts: re-run only the affected specs.
+
+## Admin-manageable business rules (permanent standard, owner, 2026-12-10)
+
+Every applicable business rule, plan limit, price, content item, policy and feature preference must be manageable through the Admin Panel by a non-technical administrator. Avoid hard-coding configurable business decisions.
+- Register the setting in `backend/app/Settings/SettingsRegistry.php` (group, type, validation, recommended default, `config` path the business code already reads, impact `financial`/`privacy`, `provisional`); it then appears in Admin > Platform Settings (`/admin/settings`) with description, recommended default, saved status, unsaved indication, save/cancel, reset, history, rollback and (for financial/privacy impact) explicit confirmation with an optional effective date.
+- Business code reads `config()` only (PlatformSettings applies saved values at boot) and enforces the value server-side; a setting that only changes a label or stores an unused value is not complete.
+- Safe recommended defaults, validation, permissions and audit are mandatory; secrets stay in Admin > Integrations. Infrastructure settings are never registered. New settings must not alter past invoices, transactions or agreed prices.
+- Client authorisation of 2026-12-10 covers ordinary business defaults only; it does not approve live payment activation, unlimited spending, legal claims, production changes or new scope.

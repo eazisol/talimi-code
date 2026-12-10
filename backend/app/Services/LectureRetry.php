@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\LectureStatus;
 use App\Jobs\ProcessLectureJob;
 use App\Models\Lecture;
+use App\Models\LectureTranscriptChunk;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Log;
 
@@ -122,6 +123,10 @@ class LectureRetry
                 'status' => $lecture->fresh()?->status->value ?? $previousStatus,
             ], 422));
         }
+
+        // An explicit retry (the owner's decision) re-opens failed transcription chunks. Finished chunks stay finished and are not re-sent.
+        LectureTranscriptChunk::where('lecture_id', $lecture->id)->where('status', LectureTranscriptChunk::FAILED)
+            ->update(['status' => LectureTranscriptChunk::PENDING, 'attempts' => 0, 'ambiguous_attempts' => 0, 'failure_code' => null]);
 
         Log::info('Re-queued lecture processing', [
             'lecture_id' => $lecture->id,

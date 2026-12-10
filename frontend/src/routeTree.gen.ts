@@ -59,9 +59,12 @@ import { Route as AdminIntegrationsRouteImport } from './routes/admin.integratio
 import { Route as AdminListRouteImport } from './routes/admin.list'
 import { Route as AdminMajorsRouteImport } from './routes/admin.majors'
 import { Route as AdminMentorsRouteImport } from './routes/admin.mentors'
+import { Route as AdminOnboardingRouteImport } from './routes/admin.onboarding'
 import { Route as AdminOrdersRouteImport } from './routes/admin.orders'
+import { Route as AdminPlansRouteImport } from './routes/admin.plans'
 import { Route as AdminProcessingRouteImport } from './routes/admin.processing'
 import { Route as AdminReviewsRouteImport } from './routes/admin.reviews'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminSubjectsRouteImport } from './routes/admin.subjects'
 import { Route as AdminSummariesRouteImport } from './routes/admin.summaries'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
@@ -340,9 +343,19 @@ const AdminMentorsRoute = AdminMentorsRouteImport.update({
   path: '/mentors',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminOnboardingRoute = AdminOnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOrdersRoute = AdminOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPlansRoute = AdminPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminProcessingRoute = AdminProcessingRouteImport.update({
@@ -353,6 +366,11 @@ const AdminProcessingRoute = AdminProcessingRouteImport.update({
 const AdminReviewsRoute = AdminReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSubjectsRoute = AdminSubjectsRouteImport.update({
@@ -541,9 +559,12 @@ export interface FileRoutesByFullPath {
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
+  '/admin/onboarding': typeof AdminOnboardingRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/plans': typeof AdminPlansRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
@@ -618,9 +639,12 @@ export interface FileRoutesByTo {
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
+  '/admin/onboarding': typeof AdminOnboardingRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/plans': typeof AdminPlansRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -700,9 +724,12 @@ export interface FileRoutesById {
   '/admin/list': typeof AdminListRoute
   '/admin/majors': typeof AdminMajorsRoute
   '/admin/mentors': typeof AdminMentorsRoute
+  '/admin/onboarding': typeof AdminOnboardingRoute
   '/admin/orders': typeof AdminOrdersRoute
+  '/admin/plans': typeof AdminPlansRoute
   '/admin/processing': typeof AdminProcessingRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/subjects': typeof AdminSubjectsRoute
   '/admin/summaries': typeof AdminSummariesRouteWithChildren
   '/admin/users': typeof AdminUsersRoute
@@ -784,9 +811,12 @@ export interface FileRouteTypes {
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
+    | '/admin/onboarding'
     | '/admin/orders'
+    | '/admin/plans'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/admin/subjects'
     | '/admin/summaries'
     | '/admin/users'
@@ -861,9 +891,12 @@ export interface FileRouteTypes {
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
+    | '/admin/onboarding'
     | '/admin/orders'
+    | '/admin/plans'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/admin/subjects'
     | '/admin/users'
     | '/admin/whatsapp'
@@ -942,9 +975,12 @@ export interface FileRouteTypes {
     | '/admin/list'
     | '/admin/majors'
     | '/admin/mentors'
+    | '/admin/onboarding'
     | '/admin/orders'
+    | '/admin/plans'
     | '/admin/processing'
     | '/admin/reviews'
+    | '/admin/settings'
     | '/admin/subjects'
     | '/admin/summaries'
     | '/admin/users'
@@ -1374,11 +1410,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminMentorsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/onboarding': {
+      id: '/admin/onboarding'
+      path: '/onboarding'
+      fullPath: '/admin/onboarding'
+      preLoaderRoute: typeof AdminOnboardingRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/orders': {
       id: '/admin/orders'
       path: '/orders'
       fullPath: '/admin/orders'
       preLoaderRoute: typeof AdminOrdersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/plans': {
+      id: '/admin/plans'
+      path: '/plans'
+      fullPath: '/admin/plans'
+      preLoaderRoute: typeof AdminPlansRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/processing': {
@@ -1393,6 +1443,13 @@ declare module '@tanstack/react-router' {
       path: '/reviews'
       fullPath: '/admin/reviews'
       preLoaderRoute: typeof AdminReviewsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/subjects': {
@@ -1612,9 +1669,12 @@ interface AdminRouteChildren {
   AdminListRoute: typeof AdminListRoute
   AdminMajorsRoute: typeof AdminMajorsRoute
   AdminMentorsRoute: typeof AdminMentorsRoute
+  AdminOnboardingRoute: typeof AdminOnboardingRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
+  AdminPlansRoute: typeof AdminPlansRoute
   AdminProcessingRoute: typeof AdminProcessingRoute
   AdminReviewsRoute: typeof AdminReviewsRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSubjectsRoute: typeof AdminSubjectsRoute
   AdminSummariesRoute: typeof AdminSummariesRouteWithChildren
   AdminUsersRoute: typeof AdminUsersRoute
@@ -1633,9 +1693,12 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminListRoute: AdminListRoute,
   AdminMajorsRoute: AdminMajorsRoute,
   AdminMentorsRoute: AdminMentorsRoute,
+  AdminOnboardingRoute: AdminOnboardingRoute,
   AdminOrdersRoute: AdminOrdersRoute,
+  AdminPlansRoute: AdminPlansRoute,
   AdminProcessingRoute: AdminProcessingRoute,
   AdminReviewsRoute: AdminReviewsRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminSubjectsRoute: AdminSubjectsRoute,
   AdminSummariesRoute: AdminSummariesRouteWithChildren,
   AdminUsersRoute: AdminUsersRoute,

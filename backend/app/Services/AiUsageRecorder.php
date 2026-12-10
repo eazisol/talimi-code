@@ -39,8 +39,11 @@ class AiUsageRecorder
         }
     }
 
-    /** @param array{input?:?int,output?:?int,total?:?int,audio_seconds?:?int,status?:string,attempt?:int,user_id?:?int} $usage */
-    public function record(string $provider, string $model, string $feature, ?Lecture $lecture, int $durationMs, array $usage = []): void
+    /**
+     * @param array{input?:?int,output?:?int,thought?:?int,total?:?int,audio_seconds?:?int,status?:string,attempt?:int,user_id?:?int} $usage
+     * @return int|null id of the ai_requests row (null when recording failed)
+     */
+    public function record(string $provider, string $model, string $feature, ?Lecture $lecture, int $durationMs, array $usage = []): ?int
     {
         try {
             $feature = self::$attribution['feature'] ?? $feature;
@@ -52,50 +55,96 @@ class AiUsageRecorder
             $status = $usage['status'] ?? 'success';
             $at = now();
 
+            // Thinking tokens: reported explicitly, else the part of the reported total that is neither input nor output. Unknown stays null.
+            $thought = $usage['thought'] ?? (($input !== null && $output !== null && $total > $input + $output) ? $total - $input - $output : null);
+
             [$micros, $currency, $costStatus, $rateId] = $status === 'success'
-                ? $this->price($provider, $model, $input, $output, $audio, $at)
+                ? $this->price($provider, $model, $input, $output, $audio, $at, $total)
                 : [null, null, 'unknown', null];
 
-            AiRequest::create([
+            return AiRequest::create([
                 'lecture_id' => $lecture?->id, 'user_id' => $usage['user_id'] ?? $lecture?->user_id, 'provider' => $provider, 'model' => $model,
-                'feature' => $feature, 'tokens_used' => $total, 'input_tokens' => $input, 'output_tokens' => $output, 'audio_seconds' => $audio,
-                'duration_ms' => $durationMs, 'status' => $status, 'attempt' => $usage['attempt'] ?? 1,
+                'feature' => $feature, 'tokens_used' => $total, 'input_tokens' => $input, 'output_tokens' => $output, 'thought_tokens' => $thought,
+                'audio_seconds' => $audio, 'duration_ms' => $durationMs, 'status' => $status, 'attempt' => $usage['attempt'] ?? 1,
                 'cost_micros' => $micros, 'cost_currency' => $currency, 'cost_status' => $costStatus, 'rate_id' => $rateId, 'created_at' => $at,
-            ]);
+            ])->id;
         } catch (Throwable $e) {
             Log::warning('AI usage recording failed', ['error' => $e->getMessage()]);
+
+            return null;
         }
     }
 
-    /** @return array{0:?int,1:?string,2:string,3:?int} */
-    public function price(string $provider, string $model, ?int $input, ?int $output, ?int $audioSeconds, $at): array
+    /**
+     * Prices one call. Token usage is priced per token; the per-minute (audio_second) rate is the fallback ONLY when no token rate
+     * applies, so a call is never charged both ways (no blended + token double counting). A call with no matching rate is Unknown, not 0.
+     *
+     * @return array{0:?int,1:?string,2:string,3:?int}
+     */
+    public function price(string $provider, string $model, ?int $input, ?int $output, ?int $audioSeconds, $at, ?int $total = null): array
     {
-        $parts = ['input_token' => $input, 'output_token' => $output, 'audio_second' => $audioSeconds, 'request' => 1];
-        $micros = 0;
-        $currency = null;
-        $status = null;
-        $rateId = null;
-        $priced = false;
-
-        foreach ($parts as $unit => $quantity) {
-            if ($quantity === null) {
-                continue;
-            }
-            $rate = AiPricingRate::where('provider', $provider)->where('model', $model)->where('unit', $unit)
-                ->where('effective_from', '<=', $at)->orderByDesc('effective_from')->first();
-            if (! $rate) {
-                continue;
-            }
-            if ($currency !== null && $currency !== $rate->currency) {
-                return [null, null, 'unknown', null]; // mixed currencies cannot be summed without an FX rate we do not have
-            }
-            $micros += $quantity * $rate->price_micros_per_million; // divided by 1,000,000 once, below
-            $currency = $rate->currency;
-            $status = $status === null || $rate->status === 'estimated' ? $rate->status : $status;
-            $rateId ??= $rate->id;
-            $priced = true;
+        // Thinking (reasoning) tokens are not in candidatesTokenCount but Google bills them at the OUTPUT rate. They are the part of the
+        // reported total that is neither input nor output; without this a thinking model is under-priced (measured 2026-12-08: up to 3x).
+        if ($input !== null && $output !== null && $total !== null) {
+            $output += max(0, $total - $input - $output);
         }
 
-        return $priced ? [intdiv(2 * $micros + 1_000_000, 2_000_000), $currency, $status, $rateId] : [null, null, 'unknown', null];
+        $priceParts = function (array $parts) use ($provider, $model, $at): ?array {
+            $micros = 0;
+            $currency = null;
+            $status = null;
+            $rateId = null;
+            $priced = false;
+
+            foreach ($parts as $unit => $quantity) {
+                if ($quantity === null) {
+                    continue;
+                }
+                $rate = AiPricingRate::where('provider', $provider)->where('model', $model)->where('unit', $unit)
+                    ->where('effective_from', '<=', $at)->orderByDesc('effective_from')->first();
+                if (! $rate) {
+                    continue;
+                }
+                if ($currency !== null && $currency !== $rate->currency) {
+                    return ['mixed' => true]; // mixed currencies cannot be summed without an FX rate we do not have
+                }
+                $micros += $quantity * $rate->price_micros_per_million; // divided by 1,000,000 once, below
+                $currency = $rate->currency;
+                $status = $status === null || $rate->status === 'estimated' ? $rate->status : $status;
+                $rateId ??= $rate->id;
+                $priced = true;
+            }
+
+            return $priced ? ['micros' => $micros, 'currency' => $currency, 'status' => $status, 'rate_id' => $rateId] : null;
+        };
+
+        $tokens = $priceParts(['input_token' => $input, 'output_token' => $output]);
+        $fallback = $tokens === null ? $priceParts(['audio_second' => $audioSeconds]) : null;
+        $request = $priceParts(['request' => 1]);
+
+        $unknown = [null, null, 'unknown', null];
+
+        if (($tokens['mixed'] ?? false) || ($fallback['mixed'] ?? false)) {
+            return $unknown;
+        }
+
+        $main = $tokens ?? $fallback;
+
+        if ($main === null) {
+            return $request === null || isset($request['mixed']) ? $unknown : [intdiv(2 * $request['micros'] + 1_000_000, 2_000_000), $request['currency'], $request['status'], $request['rate_id']];
+        }
+
+        $micros = $main['micros'];
+        $status = $main['status'];
+
+        if ($request !== null && ! isset($request['mixed'])) {
+            if ($request['currency'] !== $main['currency']) {
+                return $unknown;
+            }
+            $micros += $request['micros'];
+            $status = $request['status'] === 'estimated' ? 'estimated' : $status;
+        }
+
+        return [intdiv(2 * $micros + 1_000_000, 2_000_000), $main['currency'], $status, $main['rate_id']];
     }
 }

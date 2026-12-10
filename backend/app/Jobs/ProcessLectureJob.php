@@ -22,6 +22,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\SerializesModels;
+use App\Exceptions\TranscriptionBudgetReachedException;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -169,6 +170,23 @@ class ProcessLectureJob implements ShouldQueue
                 'summary_id' => $summary->id,
             ]);
 
+        } catch (TranscriptionBudgetReachedException) {
+            // Long recording: this worker used its time budget between two chunks. Not a failure and not an outage: hand the lecture back
+            // to the queue and resume at the first unfinished chunk (finished chunks are never re-sent). Every run completes at least
+            // one chunk, so this cannot loop without progress, and the 1800 s job timeout is never reached.
+            Log::info('Long transcription continues in a new job', ['lecture_id' => $this->lecture->id]);
+
+            $this->lecture->update([
+                'status' => LectureStatus::Queued,
+                'failure_reason' => null,
+                'progress_stage' => 'queued',
+                'processing_started_at' => null,
+                'heartbeat_at' => now(),
+            ]);
+
+            static::dispatch($this->lecture->withoutRelations())->delay(now()->addSeconds(5));
+
+            return;
         } catch (ConnectionException $e) {
             // Timeouts and unreachable hosts are transient, but must stay bounded like a 5xx.
             Log::warning('Lecture processing could not reach the AI provider', [

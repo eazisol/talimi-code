@@ -8,7 +8,7 @@ import { API, WEB, OUT, WORK, accounts, call, expect, get, post, rec, test } fro
 
 const { chromium } = createRequire(import.meta.url)(process.env.E2E_PLAYWRIGHT_DIR ?? "C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
 const login = async (k) => (await post("/auth/login", { email: accounts[k].email, password: accounts[k].password })).json.token;
-const tok = await login("s");
+const tok = await login(process.env.S12_ACCOUNT ?? "s");
 mkdirSync(path.join(OUT, "screens"), { recursive: true });
 
 const list = (await get("/summaries?per_page=100", { token: tok })).json;

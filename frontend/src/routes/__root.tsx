@@ -21,6 +21,11 @@ import { MobileAppControls } from "@/components/app/MobileAppControls";
 import { LocaleSync } from "@/components/app/LocaleSync";
 import { RoleGate } from "@/components/app/RoleGate";
 
+// Social preview image: Talimi's own brand file, served from this site. VITE_SITE_URL (optional, no trailing slash) makes the URL
+// absolute, which crawlers need; nothing is hard-coded here and no third-party host is involved.
+const SITE_ORIGIN = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? "").trim().replace(/\/+$/, "");
+const SOCIAL_IMAGE = `${SITE_ORIGIN}/brand/talimi-logo.png`;
+
 function NotFoundComponent() {
   const { t } = useAppT();
   return (
@@ -105,16 +110,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Talimi helps students record and upload lectures, get instant AI summaries, generate flashcards and quizzes, and study smarter. Summarize. Study. Communicate.",
       },
-      {
-        property: "og:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
-      },
+      { property: "og:image", content: SOCIAL_IMAGE },
+      { name: "twitter:image", content: SOCIAL_IMAGE },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

@@ -254,10 +254,10 @@ test.describe("earnings screen", () => {
     const row = mpg.getByRole("row").filter({ hasText: student.name });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("$30.00");
-    await expect(row).toContainText("-$4.50");
-    await expect(row).toContainText("$25.50");
+    await expect(row).toContainText("-$1.50");
+    await expect(row).toContainText("$28.50");
     await expect(row).toContainText(mp.mentorEarnings.statusPending);
-    await expect(mpg.getByText("$25.50").first()).toBeVisible();
+    await expect(mpg.getByText("$28.50").first()).toBeVisible();
     await shot(mpg, "b5-earnings-desktop");
 
     const op = await openAs(browser, other);

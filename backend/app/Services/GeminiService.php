@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AiEmptyTranscriptionException;
 use App\Exceptions\AiInputRejectedException;
+use App\Exceptions\AiInputTooLargeException;
 use App\Exceptions\AiModelUnavailableException;
 use App\Exceptions\AiNotConfiguredException;
 use App\Exceptions\AiProviderUnavailableException;
@@ -23,6 +24,8 @@ use Illuminate\Support\Str;
 
 class GeminiService implements AiSummaryProvider
 {
+    use Concerns\ChunkedTranscription;
+
     /**
      * Uploaded audio is transcoded asynchronously and is unusable until it
      * reports ACTIVE, so uploads are polled up to this many times.
@@ -272,6 +275,12 @@ class GeminiService implements AiSummaryProvider
     {
         $this->ensureApiKeyConfigured();
 
+        // Recordings longer than the model accepts in one request (1 hour; verified exact only up to about 31 minutes) go through
+        // persistent chunks. Shorter ones keep the single-request path.
+        if ($this->shouldTranscribeInChunks($lecture)) {
+            return $this->transcribeInChunks($lecture);
+        }
+
         $startTime = microtime(true);
         $file = $this->reusableUpload($lecture) ?? $this->uploadAudio($lecture);
 
@@ -293,7 +302,7 @@ class GeminiService implements AiSummaryProvider
         $this->forgetUpload($lecture);
         $this->deleteFile($file['name']);
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
+        $this->recordTranscriptionUsage($lecture, $model, $result, $this->elapsedMs($startTime), $lecture->duration_seconds);
 
         return $transcript;
     }
@@ -953,7 +962,7 @@ Rules:
         }
 
         if ($lastException instanceof AiEmptyTranscriptionException) {
-            throw new AiRequestFailedException('Gemini could not transcribe this audio after trying all configured transcription models. The recording may be silent, muted, or unsupported.');
+            throw new AiRequestFailedException('Gemini could not transcribe this audio after trying all configured transcription models. The recording may be silent, muted, or unsupported.', 0, $lastException);
         }
 
         throw $lastException ?? new AiRequestFailedException('Gemini transcription failed before a model could run.');
@@ -1046,6 +1055,10 @@ Rules:
             if ($response->status() === 400) {
                 Log::error('Gemini transcribe model rejected the input', ['lecture_id' => $lecture->id, 'response' => $response->body()] + $inputs);
 
+                if ($this->isInputTokenLimitResponse($response->body())) {
+                    throw new AiInputTooLargeException('Gemini transcription input is too large (HTTP 400)');
+                }
+
                 throw new AiInputRejectedException('Gemini transcription failed (HTTP 400)'.$this->providerReason($response->body()));
             }
 
@@ -1108,9 +1121,17 @@ Rules:
      */
     private function uploadAudio(Lecture $lecture): array
     {
-        $path = Storage::disk('private')->path($lecture->audio_path);
-        $size = Storage::disk('private')->size($lecture->audio_path);
-        $mimeType = $this->transcriptionMimeType($lecture);
+        return $this->uploadAudioFile(
+            $lecture,
+            Storage::disk('private')->path($lecture->audio_path),
+            $this->transcriptionMimeType($lecture),
+        );
+    }
+
+    /** @return array{name: string, uri: string, mimeType: string} */
+    private function uploadAudioFile(Lecture $lecture, string $path, string $mimeType): array
+    {
+        $size = filesize($path);
 
         $start = Http::timeout(60)
             ->withHeaders([

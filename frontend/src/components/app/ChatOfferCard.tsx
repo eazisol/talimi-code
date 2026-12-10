@@ -5,7 +5,7 @@ import { CalendarClock, ChevronDown, ChevronUp, HandCoins, Loader2 } from "lucid
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { dateLocale } from "@/lib/i18n-lang";
+import { dateLocale, dateOnlyLocale } from "@/lib/i18n-lang";
 import { fill, tx, useAppT } from "@/lib/i18n-app";
 import { offersApi, type ChatOfferDto, type OfferHistoryEntry } from "@/lib/offers-api";
 
@@ -137,7 +137,7 @@ export function ChatOfferCard({
             <dt />
             <dd>
               {fill(o.expires, {
-                date: new Date(offer.expires_at).toLocaleDateString(dateLocale()),
+                date: new Date(offer.expires_at).toLocaleDateString(dateOnlyLocale()),
               })}
             </dd>
           </div>

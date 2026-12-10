@@ -31,7 +31,22 @@ use Illuminate\Validation\ValidationException;
  */
 class ChatOfferService
 {
-    public const MAX_PENDING_PER_CONVERSATION = 3;
+    public const MAX_PENDING_PER_CONVERSATION = 3; // fallback only: Platform Settings payments.offer_max_open
+
+    public static function maxPending(): int
+    {
+        return max(1, (int) config('platform.offers.max_open_per_conversation', self::MAX_PENDING_PER_CONVERSATION));
+    }
+
+    public static function maxSlots(): int
+    {
+        return max(1, (int) config('platform.offers.max_booking_slots', self::MAX_SLOTS));
+    }
+
+    public static function maxAmountCents(): int
+    {
+        return max(100, (int) round(((float) config('platform.offers.max_payment_amount_major', self::MAX_AMOUNT_CENTS / 100)) * 100));
+    }
 
     public const MAX_SLOTS = 5;
 
@@ -74,8 +89,8 @@ class ChatOfferService
         $price = (int) ($type === 'chat' ? $profile->chat_price_cents : $profile->zoom_price_cents);
 
         $slots = collect($data['slots'])->map(fn ($s) => trim((string) $s))->filter()->unique()->values();
-        if ($slots->isEmpty() || $slots->count() > self::MAX_SLOTS) {
-            throw ValidationException::withMessages(['slots' => 'Offer between 1 and '.self::MAX_SLOTS.' time slots.']);
+        if ($slots->isEmpty() || $slots->count() > self::maxSlots()) {
+            throw ValidationException::withMessages(['slots' => 'Offer between 1 and '.self::maxSlots().' time slots.']);
         }
 
         $starts = [];
@@ -120,7 +135,7 @@ class ChatOfferService
         $this->assertProviderMayOffer($provider, $conversation);
 
         $amount = (int) $data['amount_cents'];
-        if ($amount < 1 || $amount > self::MAX_AMOUNT_CENTS) {
+        if ($amount < 1 || $amount > self::maxAmountCents()) {
             throw ValidationException::withMessages(['amount_cents' => 'The amount must be greater than zero.']);
         }
 
@@ -129,7 +144,14 @@ class ChatOfferService
             throw ValidationException::withMessages(['message_quantity' => 'A message package needs between 1 and '.(int) config('chat_packages.max_messages', 1000).' messages.']);
         }
 
+        $currency = isset($data['currency']) ? strtoupper((string) $data['currency']) : null;
+        // Frozen at creation: later changes of VAT, commission or fee settings never alter this offer.
+        $snapshot = $currency && in_array($currency, (array) config('billing.currencies', []), true)
+            ? CheckoutCalculator::fromConfig()->breakdown($amount, $currency)
+            : null;
+
         return $this->persist($provider, $conversation, [
+            'pricing_snapshot' => $snapshot,
             'kind' => ChatOffer::KIND_PAYMENT,
             'title' => $this->clean($data['title'] ?? null, 160),
             'description' => $this->clean($data['description'] ?? null, 2000),
@@ -159,9 +181,9 @@ class ChatOfferService
 
                 $pending = ChatOffer::where('conversation_id', $conversation->id)->where('created_by', $provider->id)
                     ->where('status', ChatOffer::PENDING)->where('expires_at', '>', now())->count();
-                if ($pending >= self::MAX_PENDING_PER_CONVERSATION) {
+                if ($pending >= self::maxPending()) {
                     throw new HttpResponseException(response()->json([
-                        'message' => 'You already have '.self::MAX_PENDING_PER_CONVERSATION.' open offers in this conversation. Wait for a reply or cancel one.',
+                        'message' => 'You already have '.self::maxPending().' open offers in this conversation. Wait for a reply or cancel one.',
                         'code' => 'TOO_MANY_OPEN_OFFERS',
                     ], 422));
                 }

@@ -82,7 +82,7 @@ class B5GoogleSignInTest extends TestCase
         $this->assertSame(0, User::count(), 'nothing is created before the person confirms');
 
         $code = substr($location, strlen('https://app.test/auth/callback?signup='));
-        $this->postJson('/api/v1/auth/google/signup', ['code' => $code, 'name' => 'Newbie', 'role' => 'student'])
+        $this->postJson('/api/v1/auth/google/signup', ['code' => $code, 'age_confirmed' => true, 'name' => 'Newbie', 'role' => 'student'])
             ->assertCreated()
             ->assertJsonPath('user.email', 'newbie@gmail.example')
             ->assertJsonStructure(['token']);

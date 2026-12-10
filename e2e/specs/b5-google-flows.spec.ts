@@ -81,7 +81,7 @@ test.describe("Sign in with Google (stub)", () => {
     await shot(page, "b5-google-signup-prefill");
 
     const done = await page.request.post(`${API_URL}/auth/google/signup`, {
-      data: { code: signupCode, name: "Gina New", role: "student" },
+      data: { code: signupCode, name: "Gina New", role: "student", age_confirmed: true },
     });
     expect(done.status(), await done.text()).toBe(201);
     const body = await done.json();

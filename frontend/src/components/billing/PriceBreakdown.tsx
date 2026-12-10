@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api";
 import { useN7 } from "@/lib/i18n/n7";
+import { useI18n } from "@/lib/i18n";
 
 type Quote = {
   currency: string;
@@ -16,6 +17,11 @@ type Quote = {
 /** Buyer-facing breakdown in the chosen currency (USD or ILS), computed by the server. No conversion between currencies. */
 export function PriceBreakdown({ priceMinor }: { priceMinor: number }) {
   const b = useN7().billing;
+  const { lang } = useI18n();
+  // Currency names and symbols follow the page language (not the browser): "دولار أمريكي" / "$", never the raw codes.
+  const tag = lang === "ar" ? "ar-u-nu-latn" : lang === "he" ? "he" : "en";
+  const currencyName = (c: "USD" | "ILS") =>
+    new Intl.DisplayNames(tag, { type: "currency" }).of(c) ?? c;
   const [currency, setCurrency] = useState<"USD" | "ILS">("USD");
   const q = useQuery({
     queryKey: ["billing-quote", priceMinor, currency],
@@ -24,8 +30,12 @@ export function PriceBreakdown({ priceMinor }: { priceMinor: number }) {
         auth: false,
       }),
   });
+  // The symbol is fixed ($ / ₪): some locales print "US$" for the dollar, which is Latin text in Arabic and Hebrew pages.
   const m = (minor: number) =>
-    new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
+    new Intl.NumberFormat(tag, { style: "currency", currency })
+      .formatToParts(minor / 100)
+      .map((part) => (part.type === "currency" ? (currency === "ILS" ? "₪" : "$") : part.value))
+      .join("");
   return (
     <Card className="mt-6 space-y-2 p-5 shadow-soft" data-testid="price-breakdown">
       <div className="flex items-center justify-between">
@@ -44,8 +54,8 @@ export function PriceBreakdown({ priceMinor }: { priceMinor: number }) {
           value={currency}
           onChange={(e) => setCurrency(e.target.value as "USD" | "ILS")}
         >
-          <option value="USD">USD</option>
-          <option value="ILS">ILS</option>
+          <option value="USD">{currencyName("USD")}</option>
+          <option value="ILS">{currencyName("ILS")}</option>
         </select>
       </div>
       {q.data && (

@@ -45,7 +45,7 @@ class AdminExpensesController extends Controller
     public function summary(Request $request): JsonResponse
     {
         $base = $this->filtered($request);
-        $totals = (clone $base)->selectRaw("count(*) as requests, coalesce(sum(tokens_used),0) as tokens, coalesce(sum(input_tokens),0) as input_tokens, coalesce(sum(output_tokens),0) as output_tokens, coalesce(sum(audio_seconds),0) as audio_seconds, sum(case when status != 'success' then 1 else 0 end) as failed")->first();
+        $totals = (clone $base)->selectRaw("count(*) as requests, coalesce(sum(tokens_used),0) as tokens, coalesce(sum(input_tokens),0) as input_tokens, coalesce(sum(output_tokens),0) as output_tokens, coalesce(sum(thought_tokens),0) as thought_tokens, coalesce(sum(audio_seconds),0) as audio_seconds, sum(case when status != 'success' then 1 else 0 end) as failed")->first();
 
         $costs = (clone $base)->whereNotNull('cost_micros')->select('cost_currency', DB::raw('sum(cost_micros) as micros'))->groupBy('cost_currency')->get()
             ->mapWithKeys(fn ($r) => [$r->cost_currency => round($r->micros / 1_000_000, 6)]);
@@ -80,7 +80,7 @@ class AdminExpensesController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $cols = ['id', 'created_at', 'provider', 'model', 'feature', 'lecture_id', 'user_id', 'input_tokens', 'output_tokens', 'tokens_used', 'audio_seconds', 'status', 'attempt', 'cost_micros', 'cost_currency', 'cost_status'];
+        $cols = ['id', 'created_at', 'provider', 'model', 'feature', 'lecture_id', 'user_id', 'input_tokens', 'output_tokens', 'thought_tokens', 'tokens_used', 'audio_seconds', 'status', 'attempt', 'cost_micros', 'cost_currency', 'cost_status'];
         $q = $this->filtered($request)->orderBy('id');
 
         return response()->streamDownload(function () use ($q, $cols) {

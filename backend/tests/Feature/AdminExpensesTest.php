@@ -43,6 +43,21 @@ class AdminExpensesTest extends TestCase
         $this->assertSame('USD', $rows[1]->cost_currency);
     }
 
+    public function test_thinking_tokens_are_billed_at_the_output_rate(): void
+    {
+        foreach (['input_token' => 750_000, 'output_token' => 3_750_000] as $unit => $price) {
+            AiPricingRate::create(['provider' => 'gemini', 'model' => 'gemini-x', 'unit' => $unit, 'price_micros_per_million' => $price, 'currency' => 'USD', 'status' => 'calculated', 'effective_from' => now()->subDay()]);
+        }
+        // Measured 2026-12-08 (quiz): input 1281, output 739, reported total 5259 => 3239 thinking tokens billed as output.
+        app(AiUsageRecorder::class)->record('gemini', 'gemini-x', 'generateQuizQuestions', null, 10, ['input' => 1281, 'output' => 739, 'total' => 5259]);
+        // No input/output split reported: nothing can be split, so the old behaviour (unknown thinking) must not invent tokens.
+        app(AiUsageRecorder::class)->record('gemini', 'gemini-x', 'summarize', null, 10, ['input' => 1000, 'output' => 0]);
+
+        $rows = AiRequest::orderBy('id')->get();
+        $this->assertSame((int) round((1281 * 0.75) + ((739 + 3239) * 3.75)), $rows[0]->cost_micros); // 15,878
+        $this->assertSame(750, $rows[1]->cost_micros);
+    }
+
     public function test_failed_calls_are_recorded_without_cost(): void
     {
         app(AiUsageRecorder::class)->record('gemini', 'unknown', 'transcribe', null, 0, ['status' => 'unavailable']);
@@ -100,5 +115,63 @@ class AdminExpensesTest extends TestCase
         $this->getJson('/api/v1/admin/expenses/summary?from=garbage')->assertStatus(422);
         $this->getJson('/api/v1/admin/expenses/records?to=2026-13-45')->assertStatus(422);
         $this->getJson('/api/v1/admin/expenses/summary?from=2026-12-01&to=2026-12-03')->assertOk();
+    }
+
+    public function test_every_filter_narrows_summary_records_and_export_consistently(): void
+    {
+        $admin = $this->admin();
+        $rec = app(AiUsageRecorder::class);
+        AiPricingRate::create(['provider' => 'gemini', 'model' => 'm1', 'unit' => 'input_token', 'price_micros_per_million' => 1_000_000, 'currency' => 'USD', 'status' => 'calculated', 'effective_from' => now()->subYear()]);
+
+        $this->travelTo(now()->subDays(20));
+        $rec->record('gemini', 'm1', 'summarize', null, 1, ['input' => 100, 'output' => 10]);   // old, priced
+        $this->travelBack();
+        $rec->record('gemini', 'm1', 'quiz', null, 1, ['input' => 200, 'output' => 20, 'total' => 520]);          // priced, thinking 300
+        $rec->record('gemini', 'm2', 'quiz', null, 1, ['input' => 300, 'output' => 30]);         // m2 has no rate: unknown
+        $rec->record('openai', 'm3', 'transcribe', null, 1, ['status' => 'rate_limited']);         // failed, unknown
+        $this->actingAs($admin);
+
+        $count = fn (string $qs) => $this->getJson('/api/v1/admin/expenses/records?'.$qs)->assertOk()->json('total');
+        $this->assertSame(4, $count(''));
+        $this->assertSame(3, $count('provider=gemini'));
+        $this->assertSame(1, $count('provider=openai'));
+        $this->assertSame(2, $count('feature=quiz'));
+        $this->assertSame(1, $count('feature=quiz&model=m1'));
+        $this->assertSame(1, $count('status=rate_limited'));
+        $this->assertSame(3, $count('status=success'));
+        $this->assertSame(2, $count('cost_status=calculated'));
+        $this->assertSame(2, $count('cost_status=unknown'));
+        $this->assertSame(3, $count('from='.now()->subDays(2)->toDateString()));                 // excludes the 20-day-old row
+        $this->assertSame(1, $count('to='.now()->subDays(10)->toDateString()));                  // only the 20-day-old row
+        $this->assertSame(0, $count('provider=gemini&status=rate_limited'));                      // filters combine with AND
+
+        // The summary totals and the CSV follow the same filter as the records list.
+        $s = $this->getJson('/api/v1/admin/expenses/summary?provider=gemini&feature=quiz')->assertOk();
+        $this->assertSame(2, (int) $s->json('data.totals.requests'));
+        $this->assertSame(500, (int) $s->json('data.totals.input_tokens'));
+        $this->assertSame(300, (int) $s->json('data.totals.thought_tokens'));
+        $this->assertSame(1, (int) $s->json('data.by_provider.0.unpriced'));
+
+        $csv = $this->get('/api/v1/admin/expenses/export?feature=quiz&model=m1')->assertOk()->streamedContent();
+        $lines = array_values(array_filter(explode("\n", trim($csv))));
+        $this->assertCount(2, $lines);                                                           // header + 1 row
+        $this->assertStringContainsString('thought_tokens', $lines[0]);
+        $this->assertStringContainsString('calculated', $lines[1]);
+    }
+
+    public function test_the_rate_in_force_at_the_time_of_the_request_is_the_one_used(): void
+    {
+        $mk = fn (string $from, int $price) => AiPricingRate::create(['provider' => 'gemini', 'model' => 'gemini-x', 'unit' => 'input_token', 'price_micros_per_million' => $price, 'currency' => 'USD', 'status' => 'calculated', 'effective_from' => $from]);
+        $mk('2026-01-01 00:00:00', 750_000);
+        $mk('2027-01-01 00:00:00', 1_500_000); // announced price change
+
+        app(AiUsageRecorder::class)->record('gemini', 'gemini-x', 'summarize', null, 1, ['input' => 1_000_000, 'output' => 0]);
+        $this->assertSame(750_000, AiRequest::latest('id')->first()->cost_micros);
+
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-02 10:00:00'));
+        app(AiUsageRecorder::class)->record('gemini', 'gemini-x', 'summarize', null, 1, ['input' => 1_000_000, 'output' => 0]);
+        $this->travelBack();
+        $this->assertSame(1_500_000, AiRequest::latest('id')->first()->cost_micros);
+        $this->assertSame(750_000, AiRequest::orderBy('id')->first()->cost_micros); // history is not re-priced
     }
 }

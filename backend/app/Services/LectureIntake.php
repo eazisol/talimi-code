@@ -41,7 +41,7 @@ class LectureIntake
             return (int) $configured;
         }
 
-        return ($plan?->code ?? 'free') === 'free' ? self::FREE_PLAN_MAX_MINUTES : -1;
+        return ($plan?->code ?? 'free') === 'free' ? (int) config('services.lectures.free_max_lecture_minutes', self::FREE_PLAN_MAX_MINUTES) : -1;
     }
 
     /**

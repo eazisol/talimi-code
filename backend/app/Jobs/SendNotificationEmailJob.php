@@ -38,6 +38,12 @@ class SendNotificationEmailJob implements ShouldQueue
             return;
         }
 
+        if (! self::categoryEnabled($notification->type)) {
+            Log::info('Notification email skipped: category turned off in Platform Settings', ['type' => $notification->type]);
+
+            return;
+        }
+
         if (! self::wantsEmail($user->notification_preferences, $notification->type)) {
             Log::info('Notification email skipped by preference', [
                 'user_id' => $user->id,
@@ -81,6 +87,20 @@ class SendNotificationEmailJob implements ShouldQueue
      * Honour the switches a user already has in their settings. Types with no
      * matching switch (messages, forum activity, verification) always send.
      */
+    /** Platform-wide switch (Admin > Platform Settings > communication.email_categories). */
+    public static function categoryEnabled(string $type): bool
+    {
+        $category = match (true) {
+            str_starts_with($type, 'lecture.') => 'summaries',
+            str_starts_with($type, 'booking.'), str_starts_with($type, 'session.'), str_starts_with($type, 'meeting.') => 'sessions',
+            str_starts_with($type, 'message.'), str_starts_with($type, 'offer.') => 'messages',
+            str_starts_with($type, 'forum.') => 'community',
+            default => 'account',
+        };
+
+        return in_array($category, (array) config('platform.communication.email_categories', []), true);
+    }
+
     public static function wantsEmail(?array $preferences, string $type): bool
     {
         $key = match (true) {

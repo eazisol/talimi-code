@@ -91,7 +91,7 @@ const en = {
         items: [
           {
             q: "How does pricing work?",
-            a: "Start free, then choose Student or Premium with monthly or yearly billing. Cancel anytime.",
+            a: "You can start on the free plan. Any paid plans, their prices and billing options are listed on the Pricing page. Cancelling a subscription stops future renewals.",
           },
           {
             q: "How do mentors work?",
@@ -288,7 +288,7 @@ const ar: Sections = {
         items: [
           {
             q: "كيف تعمل الأسعار؟",
-            a: "ابدأ مجانًا، ثم اختر خطة الطالب أو بريميوم بفوترة شهرية أو سنوية. ويمكنك الإلغاء في أي وقت.",
+            a: "يمكنك البدء بالخطة المجانية. تُعرض الخطط المدفوعة وأسعارها وخيارات الفوترة في صفحة الأسعار. يوقف إلغاء الاشتراك التجديد مستقبلًا.",
           },
           {
             q: "كيف يعمل الموجهون؟",
@@ -483,7 +483,7 @@ const he: Sections = {
         items: [
           {
             q: "איך עובד התמחור?",
-            a: "התחילו בחינם, ואז בחרו בתוכנית Student או Premium בחיוב חודשי או שנתי. אפשר לבטל בכל עת.",
+            a: "אפשר להתחיל בתוכנית החינמית. תוכניות בתשלום, מחיריהן ואפשרויות החיוב מופיעים בעמוד התמחור. ביטול מנוי עוצר חידושים עתידיים.",
           },
           {
             q: "איך עובדים המנטורים?",

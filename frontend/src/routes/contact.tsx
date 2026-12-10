@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Mail, MessageSquare, Calendar } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { pick, useSiteSettings } from "@/lib/site-settings";
 import { apiRequest } from "@/lib/api";
 import { useState } from "react";
 
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/contact")({
 
 function Contact() {
   const { t, lang } = useI18n();
+  const site = useSiteSettings();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "", website: "" });
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const field = (key: keyof typeof form) => ({
@@ -64,11 +66,14 @@ function Contact() {
         <div className="mx-auto grid max-w-5xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:px-8">
           <div className="space-y-4">
             {[
-              { icon: Mail, title: t.contactPage.emailTitle, desc: "hello@talimi.com" },
+              // Shown only when an administrator has entered the address / hours (Admin > Platform Settings): nothing is invented.
+              ...(site.support_email
+                ? [{ icon: Mail, title: t.contactPage.emailTitle, desc: site.support_email }]
+                : []),
               {
                 icon: MessageSquare,
                 title: t.contactPage.supportTitle,
-                desc: t.contactPage.supportDesc,
+                desc: pick(site.content?.support_hours, lang) ?? t.contactPage.supportDesc,
               },
               { icon: Calendar, title: t.contactPage.demoTitle, desc: t.contactPage.demoDesc },
             ].map((c) => (

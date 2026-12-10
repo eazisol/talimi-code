@@ -43,7 +43,11 @@ class AuthController extends Controller
     public function onboarding(OnboardingRequest $request): JsonResponse
     {
         $user = $request->user();
-        $user->update($request->validated());
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user) {
+            // Administrator-defined custom questions are validated first (a missing required answer refuses the whole submit).
+            app(\App\Services\OnboardingForm::class)->saveAnswers($user, $user->role === 'student' ? 'student' : 'provider', (array) $request->input('custom', []));
+            $user->update($request->validated());
+        });
 
         return response()->json([
             'message' => 'Onboarding completed',

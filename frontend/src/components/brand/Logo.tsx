@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { useAppT } from "@/lib/i18n-app";
+import { useI18n } from "@/lib/i18n";
+import { brandName, useSiteSettings } from "@/lib/site-settings";
 
 /** The real Talimi artwork supplied by the client, served from this site (`public/brand/`). */
 export const BRAND = {
@@ -29,12 +31,14 @@ export function Logo({
   onDark?: boolean;
 }) {
   const { t } = useAppT();
+  const { lang } = useI18n();
+  const brand = brandName(useSiteSettings(), lang);
 
   const iconWithText = (extra: string, textClass: string) => (
     <span className={cn("items-center gap-2", extra)}>
       <img src={BRAND.icon} alt="" width={40} height={40} className="h-9 w-auto sm:h-10" />
       <span className={cn("text-xl font-extrabold tracking-tight sm:text-2xl", textClass)}>
-        Talimi
+        {brand}
       </span>
     </span>
   );

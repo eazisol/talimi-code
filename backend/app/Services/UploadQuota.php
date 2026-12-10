@@ -86,7 +86,7 @@ class UploadQuota
     {
         $now ??= CarbonImmutable::now();
         $plan = $user->currentPlan();
-        $maxMinutes = $plan?->features['max_lecture_minutes'] ?? (($plan?->code ?? 'free') === 'free' ? LectureIntake::FREE_PLAN_MAX_MINUTES : -1);
+        $maxMinutes = $plan?->features['max_lecture_minutes'] ?? (($plan?->code ?? 'free') === 'free' ? (int) config('services.lectures.free_max_lecture_minutes', LectureIntake::FREE_PLAN_MAX_MINUTES) : -1);
         $maxMinutes = is_numeric($maxMinutes) && (int) $maxMinutes >= 0 ? (int) $maxMinutes : null;
         $weekly = $this->weeklyLimit($user);
 

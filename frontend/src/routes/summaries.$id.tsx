@@ -1,4 +1,4 @@
-import { dateLocale } from "@/lib/i18n-lang";
+import { dateLocale, dateOnlyLocale } from "@/lib/i18n-lang";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
@@ -1188,7 +1188,7 @@ function SummaryDetail() {
             )}
             {createdAt && (
               <Badge variant="secondary">
-                {new Date(createdAt).toLocaleDateString(dateLocale())}
+                {new Date(createdAt).toLocaleDateString(dateOnlyLocale())}
               </Badge>
             )}
           </div>
@@ -1472,7 +1472,7 @@ function SummaryDetail() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-10 w-8 rounded-r-none"
+                                    className="h-10 w-8 rounded-e-none"
                                     title={t.summaryEditor.highlight}
                                     onClick={() => highlight()}
                                   >
@@ -1481,7 +1481,7 @@ function SummaryDetail() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-10 w-6 rounded-l-none px-0"
+                                    className="h-10 w-6 rounded-s-none px-0"
                                     title="Highlight colour"
                                     onClick={() => setHighlightPickerOpen((o) => !o)}
                                   >

@@ -28,7 +28,7 @@ class ChatOffer extends Model
 
     protected $fillable = [
         'conversation_id', 'created_by', 'recipient_id', 'kind', 'status', 'title', 'description', 'session_type', 'duration_minutes',
-        'price_cents', 'message_quantity', 'currency', 'slots', 'timezone', 'selected_slot', 'session_id', 'expires_at', 'responded_at', 'idempotency_key',
+        'price_cents', 'message_quantity', 'currency', 'slots', 'timezone', 'selected_slot', 'session_id', 'expires_at', 'responded_at', 'idempotency_key', 'pricing_snapshot',
     ];
 
     protected function casts(): array
@@ -40,6 +40,7 @@ class ChatOffer extends Model
             'price_cents' => 'integer',
             'duration_minutes' => 'integer',
             'message_quantity' => 'integer',
+            'pricing_snapshot' => 'array',
         ];
     }
 

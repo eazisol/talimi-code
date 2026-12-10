@@ -30,7 +30,11 @@ use Illuminate\Support\Str;
  */
 class WhatsAppSummaryService
 {
-    public const MAX_DAYS = 30;
+    /** Admin > Platform Settings: communication.whatsapp_max_days (recommended 30). */
+    public static function maxDays(): int
+    {
+        return max(1, (int) config('platform.whatsapp.max_days', 30));
+    }
 
     private const MAX_CHARS = 120_000;
 
@@ -56,6 +60,7 @@ class WhatsAppSummaryService
         }
 
         $count = WhatsAppMessage::where('whatsapp_group_id', $group->id)->whereBetween('sent_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])->whereNotNull('body')->count();
+        $count = min($count, max(1, (int) config('platform.whatsapp.max_messages_per_summary', 1000)));
         $run = WhatsAppSummaryRun::create([
             'user_id' => $user->id, 'whatsapp_group_id' => $group->id, 'from_date' => $from->toDateString(), 'to_date' => $to->toDateString(),
             'status' => $count === 0 ? 'no_messages' : 'queued', 'message_count' => $count,
@@ -75,8 +80,9 @@ class WhatsAppSummaryService
      */
     public function buildTranscript(WhatsAppGroup $group, Carbon $from, Carbon $to): ?array
     {
+        $limit = max(1, (int) config('platform.whatsapp.max_messages_per_summary', 1000));
         $messages = WhatsAppMessage::where('whatsapp_group_id', $group->id)->whereBetween('sent_at', [$from, $to])
-            ->whereNotNull('body')->orderBy('sent_at')->get(['body', 'sender_jid', 'sent_at']);
+            ->whereNotNull('body')->orderByDesc('sent_at')->limit($limit)->get(['body', 'sender_jid', 'sent_at'])->sortBy('sent_at')->values();
         if ($messages->isEmpty()) {
             return null;
         }

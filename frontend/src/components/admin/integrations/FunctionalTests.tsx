@@ -192,7 +192,9 @@ function TestCard({
       // pusher-js reports the transport it is really using; realtime.ts allows only ws/wss (no polling).
       const conn = (
         echo as unknown as {
-          connector?: { pusher?: { connection?: { transport?: { name?: string }; state?: string } } };
+          connector?: {
+            pusher?: { connection?: { transport?: { name?: string }; state?: string } };
+          };
         }
       ).connector?.pusher?.connection;
       const name = (conn?.transport?.name ?? "").toLowerCase();
@@ -231,10 +233,7 @@ function TestCard({
   const busy = server.isPending || wsBusy || google.isPending;
 
   return (
-    <div
-      className="rounded-lg border border-border/60 p-3"
-      data-testid={`functional-${test.id}`}
-    >
+    <div className="rounded-lg border border-border/60 p-3" data-testid={`functional-${test.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h4 className="text-sm font-semibold" dir="auto">
           {test.title}

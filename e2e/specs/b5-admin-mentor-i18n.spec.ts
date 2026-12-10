@@ -36,7 +36,7 @@ async function latinStrings(page: Page) {
     };
     // Rows of admin-managed reference data (colleges, majors, countries) and seeded/profile text are
     // content, not UI strings.
-    const DATA = /^(Artificial Intelligence|Biology|Business Administration|Chemistry|Communications|Computer Science|Data Science|Economics|Engineering|Law|Mathematics|Medicine|Physics|Psychology|Software Engineering|Canada|Israel|USA|MIT|[A-Za-z .-]*University[A-Za-z .-]*|Technion - .*|Dr\. Layla Haddad|Demo Student|Audit Other|Talimi Admin|Disposable e2e mentor|Tutor)$/;
+    const DATA = /^(Artificial Intelligence|Biology|Business Administration|Chemistry|Communications|Computer Science|Data Science|Economics|Engineering|Law|Mathematics|Medicine|Physics|Psychology|Software Engineering|Canada|Israel|USA|MIT|[A-Za-z .-]*University[A-Za-z .-]*|Technion - .*|Dr\. Layla Haddad|Demo Student|Audit Other|Talimi Admin|Disposable e2e mentor|Tutor|Cell biology)$/;
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       const el = n.parentElement;

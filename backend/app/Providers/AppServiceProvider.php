@@ -26,6 +26,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiters();
         $this->configurePasswordResetUrl();
+        \App\Settings\PlatformSettings::applyToConfig();
+        // Long-running queue workers boot once: re-read the (cache-invalidated) settings before every job so an admin change applies
+        // to the next job without a worker restart.
+        \Illuminate\Support\Facades\Queue::before(function () {
+            \App\Settings\PlatformSettings::flush();
+            \App\Settings\PlatformSettings::applyToConfig();
+        });
 
         // Controllers type-hint `int $id`; a value like /courses/abc would otherwise throw a
         // TypeError (HTTP 500). Constrain it at routing so it is an ordinary 404.

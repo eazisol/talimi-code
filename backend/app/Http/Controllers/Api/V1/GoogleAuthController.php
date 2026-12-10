@@ -313,6 +313,7 @@ class GoogleAuthController extends Controller
             'role' => ['nullable', 'in:student,mentor'],
             'phone' => ['nullable', 'string', 'max:50'],
             'locale' => ['nullable', 'in:en,he,ar'],
+            'age_confirmed' => ['accepted'], // D-3: same minimum-age confirmation as e-mail sign-up
         ]);
 
         $pending = Cache::get('google:signup:'.$data['code']);

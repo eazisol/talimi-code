@@ -92,6 +92,9 @@ Route::get('/auth/google/signup', [GoogleAuthController::class, 'signupPrefill']
 Route::post('/auth/google/signup', [GoogleAuthController::class, 'completeSignup']);
 
 Route::get('/colleges', [CollegeController::class, 'index']);
+Route::get('/onboarding/fields', [\App\Http\Controllers\Api\V1\OnboardingFormController::class, 'fields']);
+Route::get('/professions', [\App\Http\Controllers\Api\V1\OnboardingFormController::class, 'professions']);
+Route::get('/public-settings', [\App\Http\Controllers\Api\V1\OnboardingFormController::class, 'publicSettings']);
 Route::get('/colleges/{id}/majors', [CollegeController::class, 'majors']);
 Route::get('/majors', [CollegeController::class, 'majorsList']);
 Route::get('/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'index']);
@@ -156,6 +159,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/onboarding', [AuthController::class, 'onboarding']);
+    Route::get('/onboarding/answers', [\App\Http\Controllers\Api\V1\OnboardingFormController::class, 'answers']);
+    Route::put('/onboarding/answers', [\App\Http\Controllers\Api\V1\OnboardingFormController::class, 'saveAnswers']);
 
     // Student verification (proof of enrolment → student pricing)
     Route::get('/student/verification', [StudentVerificationController::class, 'show'])->middleware('student');
@@ -371,6 +376,37 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/{key}/revoke', [AdminIntegrationController::class, 'revoke']);
     });
 
+    // Admin — Platform Settings (central business configuration; admin only, audited, versioned)
+    Route::middleware('admin')->prefix('admin/settings')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'index']);
+        Route::post('/refund-preview', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'refundPreview']);
+        Route::put('/{key}', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'update'])->where('key', '[a-z0-9_.]+');
+        Route::post('/{key}/reset', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'reset'])->where('key', '[a-z0-9_.]+');
+        Route::post('/{key}/rollback', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'rollback'])->where('key', '[a-z0-9_.]+');
+        Route::get('/{key}/history', [\App\Http\Controllers\Api\V1\AdminPlatformSettingsController::class, 'history'])->where('key', '[a-z0-9_.]+');
+    });
+
+    // Admin — Plans (create, edit, duplicate, enable, disable, archive; never rewrites existing subscriptions)
+    Route::middleware('admin')->prefix('admin/plans')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Api\V1\AdminPlanController::class, 'index']);
+        Route::post('/', [\App\Http\Controllers\Api\V1\AdminPlanController::class, 'store']);
+        Route::put('/{id}', [\App\Http\Controllers\Api\V1\AdminPlanController::class, 'update']);
+        Route::post('/{id}/duplicate', [\App\Http\Controllers\Api\V1\AdminPlanController::class, 'duplicate']);
+        Route::post('/{id}/status', [\App\Http\Controllers\Api\V1\AdminPlanController::class, 'setStatus']);
+    });
+
+    // Admin — onboarding forms and provider professions
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::get('/onboarding-fields', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'fields']);
+        Route::post('/onboarding-fields', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'store']);
+        Route::post('/onboarding-fields/reorder', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'reorder']);
+        Route::put('/onboarding-fields/{id}', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'update']);
+        Route::delete('/onboarding-fields/{id}', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'destroy']);
+        Route::get('/professions', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'professions']);
+        Route::post('/professions', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'storeProfession']);
+        Route::put('/professions/{id}', [\App\Http\Controllers\Api\V1\AdminOnboardingController::class, 'updateProfession']);
+    });
+
     // Admin — forum moderation
     Route::middleware('admin')->group(function () {
         Route::get('/admin/forum/stats', [AdminForumController::class, 'stats']);
@@ -385,6 +421,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Mentor's own profile & availability
     Route::get('/mentor/profile', [MentorProfileController::class, 'show'])->middleware('mentor');
     Route::put('/mentor/profile', [MentorProfileController::class, 'update'])->middleware('mentor');
+    Route::get('/mentor/profile/privacy', [MentorProfileController::class, 'privacyShow'])->middleware('mentor');
     Route::get('/mentor/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'mine'])->middleware('mentor');
     Route::put('/mentor/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'syncMine'])->middleware('mentor');
     Route::post('/mentor/subject-requests', [\App\Http\Controllers\Api\V1\SubjectController::class, 'storeRequest'])->middleware('mentor');
@@ -541,6 +578,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/zoom-meetings/{meeting}/decline', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'decline']);
     Route::post('/zoom-meetings/{meeting}/reschedule', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'reschedule'])->middleware('throttle:20,1');
     Route::post('/zoom-meetings/{meeting}/cancel', [\App\Http\Controllers\Api\V1\ZoomMeetingController::class, 'cancel']);
+    Route::post('/zoom-meetings/{meeting}/review', [\App\Http\Controllers\Api\V1\SessionReviewController::class, 'storeForMeeting'])->middleware('throttle:20,1');
     Route::get('/zoom-meetings/{meeting}/recording', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'show']);
     Route::post('/zoom-meetings/{meeting}/recording/request-consent', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'requestConsent'])->middleware('throttle:10,1');
     Route::post('/zoom-meetings/{meeting}/recording/consent', [\App\Http\Controllers\Api\V1\ZoomRecordingController::class, 'respond'])->middleware('throttle:20,1');

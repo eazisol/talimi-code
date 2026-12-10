@@ -21,6 +21,7 @@ class PlanSeeder extends Seeder
                 'features' => [
                     'uploads_per_week' => 3,
                     'max_lecture_minutes' => 120,
+                    'document_ai_per_month' => 30, // fair use for PDF/text summaries; editable in Admin > Plans
                     'storage_mb' => 100,
                     'summaries_limit' => 10,
                     'flashcards_perDeck' => 20,

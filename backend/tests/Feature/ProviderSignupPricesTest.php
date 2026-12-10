@@ -15,7 +15,7 @@ class ProviderSignupPricesTest extends TestCase
     private function signUpProvider(): string
     {
         $r = $this->postJson('/api/v1/auth/register', [
-            'name' => 'New Provider', 'email' => 'np@example.com', 'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'mentor',
+            'name' => 'New Provider', 'email' => 'np@example.com', 'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'mentor', 'age_confirmed' => true,
         ])->assertCreated();
 
         return $r->json('token');
@@ -25,7 +25,7 @@ class ProviderSignupPricesTest extends TestCase
     {
         $token = $this->signUpProvider();
         $this->withToken($token)->putJson('/api/v1/mentor/profile', [
-            'profession' => 'Psychologist', 'field' => 'Exam anxiety', 'tags' => ['Exam anxiety', 'Stress'], 'degree' => 'MA',
+            'profession' => 'Academic adviser', 'field' => 'Exam anxiety', 'tags' => ['Exam anxiety', 'Stress'], 'degree' => 'MA',
             'chat_price' => 8, 'zoom_price' => 30, 'languages' => ['Hebrew', 'Arabic'],
         ])->assertOk();
 
@@ -36,7 +36,7 @@ class ProviderSignupPricesTest extends TestCase
         $shown = $this->withToken($token)->getJson('/api/v1/mentor/profile')->assertOk();
         $this->assertEquals(8, $shown->json('data.chat_price'));
         $this->assertEquals(30, $shown->json('data.zoom_price'));
-        $this->assertSame('Psychologist', $shown->json('data.profession'));
+        $this->assertSame('Academic adviser', $shown->json('data.profession'));
         $this->assertSame(['Hebrew', 'Arabic'], $shown->json('data.languages'));
     }
 

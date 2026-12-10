@@ -49,6 +49,13 @@ class PlanResource extends JsonResource
             'features' => $this->features,
             'highlights' => $this->syncedHighlights(),
             'featured' => (bool) $this->featured,
+            'translations' => $this->translations,
+            'prices' => $this->prices, // USD/ILS monthly and yearly in minor units; null/empty = not priced yet (checkout stays off)
+            'trial_days' => (int) $this->trial_days,
+            'trial_requires_card' => (bool) $this->trial_requires_card,
+            'annual_discount_percent' => (float) $this->annual_discount_percent,
+            'verified_student_discount_percent' => (float) $this->verified_student_discount_percent,
+            'community_access' => (bool) $this->community_access,
         ];
     }
 }

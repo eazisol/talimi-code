@@ -11,7 +11,7 @@ class PlanController extends Controller
 {
     public function index(): JsonResponse
     {
-        $plans = Plan::orderBy('sort_order')->orderBy('price_cents')->get();
+        $plans = Plan::public()->orderBy('sort_order')->orderBy('price_cents')->get();
 
         return response()->json([
             'data' => PlanResource::collection($plans),

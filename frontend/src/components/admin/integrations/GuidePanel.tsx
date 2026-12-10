@@ -124,7 +124,8 @@ export function CompactCopyValues({
   const [generated, setGenerated] = useState<string | null>(null);
 
   const generate = useMutation({
-    mutationFn: (field: string) => withReauth(() => integrationsApi.generateSecret(detail.key, field)),
+    mutationFn: (field: string) =>
+      withReauth(() => integrationsApi.generateSecret(detail.key, field)),
     onSuccess: (res) => {
       setGenerated(res.value);
       toast.success(g.generatedToast);
@@ -135,7 +136,8 @@ export function CompactCopyValues({
     },
   });
   const reveal = useMutation({
-    mutationFn: (field: string) => withReauth(() => integrationsApi.revealSecret(detail.key, field)),
+    mutationFn: (field: string) =>
+      withReauth(() => integrationsApi.revealSecret(detail.key, field)),
     onSuccess: async (res, field) => {
       await c.copy(`secret-${field}`, res.value);
     },
@@ -161,87 +163,90 @@ export function CompactCopyValues({
           consoleUrl !== "" && !seenConsole.has(consoleUrl) && (seenConsole.add(consoleUrl), true);
         const label = block.console_label?.trim() || g.openConsole;
         return (
-        <div key={block.id} className="space-y-1.5" data-testid={`external-${block.id}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground" dir="auto">
-              {block.title}
-            </p>
-            {showConsole ? (
-              <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
-                <a
-                  href={consoleUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid={`console-link-${block.id}`}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> {label}
-                </a>
-              </Button>
-            ) : null}
-          </div>
-          {block.values.map((v) => (
-            <div
-              key={v.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5"
-              data-testid={`value-${v.name}`}
-            >
-              <div className="min-w-0 flex-1">
-                <span className="text-sm font-medium" dir="ltr">
-                  {v.name}
-                </span>
-                {v.value ? (
-                  <code className="mt-0.5 block break-all text-xs text-muted-foreground" dir="ltr">
-                    {v.value}
-                  </code>
-                ) : v.secret_field ? (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{g.secretHidden}</p>
-                ) : null}
-              </div>
-              {v.secret_field ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {canConfigure && guide.generate.includes(v.secret_field) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 gap-1 px-2 text-xs"
-                      disabled={generate.isPending}
-                      onClick={() => generate.mutate(v.secret_field!)}
-                      data-testid="generate-secret"
-                    >
-                      {generate.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Wand2 className="h-3.5 w-3.5" />
-                      )}
-                      {g.generate}
-                    </Button>
-                  ) : null}
-                  {canConfigure ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 gap-1 px-2 text-xs"
-                      disabled={reveal.isPending}
-                      onClick={() => reveal.mutate(v.secret_field!)}
-                      data-testid="reveal-secret"
-                    >
-                      {reveal.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                      {g.copySecret}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : v.copy && v.value ? (
-                <CopyButton id={`${block.id}-${v.name}`} text={v.value} />
+          <div key={block.id} className="space-y-1.5" data-testid={`external-${block.id}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground" dir="auto">
+                {block.title}
+              </p>
+              {showConsole ? (
+                <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                  <a
+                    href={consoleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid={`console-link-${block.id}`}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> {label}
+                  </a>
+                </Button>
               ) : null}
             </div>
-          ))}
-        </div>
+            {block.values.map((v) => (
+              <div
+                key={v.name}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5"
+                data-testid={`value-${v.name}`}
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="text-sm font-medium" dir="ltr">
+                    {v.name}
+                  </span>
+                  {v.value ? (
+                    <code
+                      className="mt-0.5 block break-all text-xs text-muted-foreground"
+                      dir="ltr"
+                    >
+                      {v.value}
+                    </code>
+                  ) : v.secret_field ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{g.secretHidden}</p>
+                  ) : null}
+                </div>
+                {v.secret_field ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {canConfigure && guide.generate.includes(v.secret_field) ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-2 text-xs"
+                        disabled={generate.isPending}
+                        onClick={() => generate.mutate(v.secret_field!)}
+                        data-testid="generate-secret"
+                      >
+                        {generate.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Wand2 className="h-3.5 w-3.5" />
+                        )}
+                        {g.generate}
+                      </Button>
+                    ) : null}
+                    {canConfigure ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-2 text-xs"
+                        disabled={reveal.isPending}
+                        onClick={() => reveal.mutate(v.secret_field!)}
+                        data-testid="reveal-secret"
+                      >
+                        {reveal.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        {g.copySecret}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : v.copy && v.value ? (
+                  <CopyButton id={`${block.id}-${v.name}`} text={v.value} />
+                ) : null}
+              </div>
+            ))}
+          </div>
         );
       })}
       {generated ? (
@@ -322,7 +327,10 @@ export function SetupHelp({ detail }: { detail: IntegrationDetail }) {
                   </span>
                 ) : null}
                 {c.env_var ? (
-                  <code className="mt-0.5 block font-mono text-[10px] text-muted-foreground" dir="ltr">
+                  <code
+                    className="mt-0.5 block font-mono text-[10px] text-muted-foreground"
+                    dir="ltr"
+                  >
                     {c.env_var}
                   </code>
                 ) : null}

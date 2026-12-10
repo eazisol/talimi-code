@@ -112,6 +112,43 @@ class SessionReviewController extends Controller
         return response()->json(['data' => new SessionReviewResource($review->fresh()->load(['student', 'mentorProfile']))]);
     }
 
+    /**
+     * C-2: rate a Zoom meeting that was started from chat WITHOUT a booking. Off unless an administrator enables it. Server-verified:
+     * only the student of the meeting, only when the meeting is completed (set by Zoom's own webhook, never by the browser), only once.
+     */
+    public function storeForMeeting(Request $request, string $meeting): JsonResponse
+    {
+        abort_unless(config('platform.rate_chat_meetings'), 403, 'Ratings for chat meetings are not enabled.');
+        $m = \App\Models\ZoomMeeting::where('public_id', $meeting)->firstOrFail();
+        abort_unless($m->includes($request->user()->id), 404);
+        abort_unless($m->student_id === $request->user()->id, 403);
+        if ($m->mentor_session_id !== null) {
+            throw ValidationException::withMessages(['meeting' => 'This meeting belongs to a booked session: rate the session instead.']);
+        }
+        if ($m->status !== 'completed') {
+            throw ValidationException::withMessages(['meeting' => 'You can only rate a completed meeting.']);
+        }
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'recommend' => ['nullable', 'boolean'],
+            'comment' => ['nullable', 'string', 'max:2000'],
+            'tags' => ['nullable', 'array', 'max:8'],
+            'tags.*' => ['string', 'max:40'],
+        ]);
+        $profile = MentorProfile::where('user_id', $m->provider_id)->firstOrFail();
+        $existing = SessionReview::where('zoom_meeting_id', $m->id)->first();
+        if ($existing) {
+            throw ValidationException::withMessages(['meeting' => 'This meeting has already been rated.']); // duplicate protection
+        }
+        $review = SessionReview::create([
+            'zoom_meeting_id' => $m->id, 'mentor_profile_id' => $profile->id, 'student_id' => $m->student_id, 'rating' => $data['rating'],
+            'recommend' => $data['recommend'] ?? ($data['rating'] >= 4), 'comment' => $data['comment'] ?? null, 'tags' => $data['tags'] ?? [], 'status' => 'published',
+        ]);
+        $this->recalculate($profile->id);
+
+        return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], 201);
+    }
+
     private function recalculate(int $profileId): void
     {
         $rows = SessionReview::where('mentor_profile_id', $profileId)->where('status', 'published');

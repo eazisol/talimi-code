@@ -71,6 +71,7 @@ async function step1(page: Page, first: string, last: string, email: string) {
 async function chooseRole(page: Page, which: "student" | "provider") {
   const cards = page.locator("form button[type='button']");
   await cards.nth(which === "student" ? 0 : 1).click();
+  await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
   await page.locator("form button[type='submit']").click();
 }
 
@@ -183,9 +184,23 @@ test.describe("guest journey: slow college list", () => {
     const email = `e2e-race-${uniqueSuffix()}@example.test`;
     await step1(page, "Race", "Condition", email);
     await chooseRole(page, "student");
+    let registerCalls = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().includes("/auth/register")) registerCalls += 1;
+    });
     await fillDetails(page, undefined, false);
+    // The built-in list offered "Computer Science" for Tel Aviv University; the real record does not. The wizard must
+    // ask again (an alert) and must NOT create the account yet.
+    await page.locator("form button[type='submit']").click(); // the final step: create the account
+    await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 30_000 });
+    expect(registerCalls).toBe(0);
+    // going back and choosing a major the real institution offers then completes the sign-up
+    await page.getByRole("button", { name: /^back$/i }).click();
+    await pickFirstOption(page, "major");
+    await page.locator("form button[type='submit']").click();
     await page.locator("form button[type='submit']").click();
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+    expect(registerCalls).toBe(1);
     void request;
   });
 });
@@ -203,6 +218,7 @@ test.describe("guest journey: sign-up validation and negatives", () => {
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "student",
     });
     expect(reg.status()).toBe(201);
@@ -281,7 +297,7 @@ test.describe("guest journey: mentor sign-up wizard -> pending application -> ad
       await fillDetails(page, "BSc");
       // Step 4: expertise, prices and the degree certificate.
       await page.locator("#expertise").fill("Physics, Mathematics");
-      await page.locator("#profession").fill("Tutor");
+      await page.locator("#profession").selectOption("Tutor");
       await page.getByTestId("language-en").click();
       await page.locator("#chat-price").fill("8");
       await page.locator("#zoom-price").fill("30");

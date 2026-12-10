@@ -11,7 +11,17 @@ class College extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'country'];
+    protected $fillable = ['name', 'country', 'name_ar', 'name_he', 'type', 'is_active', 'sort_order', 'names_reviewed'];
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean', 'names_reviewed' => 'boolean', 'sort_order' => 'integer'];
+    }
+
+    public function scopeActive($q)
+    {
+        return $q->where('is_active', true);
+    }
 
     public function majors(): BelongsToMany
     {
