@@ -33,4 +33,21 @@ return [
         'processing_fee' => 'not_refunded', // refunded | not_refunded
         'chat_package' => 'manual_review', // none | unused_proportional | manual_review
     ],
+
+    // Stripe (2026-12-11), all administrator-managed in Platform Settings. Test mode first: live payments are off.
+    'stripe' => [
+        'intervals' => ['monthly', 'yearly'],
+        'upgrade_proration' => 'create_prorations', // create_prorations | none
+        'downgrade_timing' => 'period_end', // period_end | immediate (never refunds)
+        'session_payments' => true,
+        'chat_packages' => true,
+        'provider_plans' => true,
+        'session_currency' => 'USD', // currency of provider session prices (stored without one)
+        'checkout_expiry_minutes' => 60,
+    ],
+    'payouts' => [
+        'enabled' => false, // provider earnings are a ledger only; real payouts need Stripe Connect and an owner decision
+        'hold_days' => 7,
+    ],
+    'invoice_prefix' => 'TLM',
 ];

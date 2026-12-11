@@ -209,8 +209,20 @@ export type FunctionalResult = {
   evidence_recorded: boolean;
 };
 
+export type IntegrationEnvironment = {
+  id: string;
+  selected: boolean;
+  ready: boolean;
+  rows: { code: string; state: "ok" | "warn" | "off" }[];
+  blockers: string[];
+  webhook_url: string;
+  groups: string[];
+};
+
 export type IntegrationDetail = {
   key: string;
+  /** Independent environments (test/live) the provider declares; rendered by the shared EnvironmentsPanel. */
+  environments?: IntegrationEnvironment[];
   functional?: FunctionalTest[];
   guide?: IntegrationGuide;
   status_detail?: StatusDetail;

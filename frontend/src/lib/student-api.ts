@@ -220,6 +220,8 @@ export type PlanDto = {
   price_cents: number;
   interval?: string;
   features?: string[];
+  prices?: Record<string, { month?: number; year?: number }> | null;
+  trial_days?: number;
 };
 export type StudentAssignmentDto = {
   id: number;

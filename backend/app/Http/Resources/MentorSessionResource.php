@@ -23,6 +23,7 @@ class MentorSessionResource extends JsonResource
             'meeting_url' => $this->meeting_url,
             'price' => round($this->price_cents / 100, 2),
             'price_cents' => $this->price_cents,
+            'currency' => (string) config('billing.stripe.session_currency', 'USD'),
             'payment_status' => $this->payment_status,
             'cancel_reason' => $this->cancel_reason,
             'mentor' => [

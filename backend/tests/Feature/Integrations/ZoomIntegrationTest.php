@@ -39,7 +39,7 @@ class ZoomIntegrationTest extends IntegrationTestCase
     public function test_zoom_is_the_thirteenth_registered_provider_with_a_guide_and_webhook_tokens(): void
     {
         $registry = app(IntegrationRegistry::class);
-        $this->assertCount(13, $registry->all());
+        $this->assertCount(14, $registry->all());
         $this->assertTrue($registry->has('zoom'));
         $this->reauth($this->admin());
         $guide = $this->getJson('/api/v1/admin/integrations/zoom')->assertOk()->json('data.guide');

@@ -49,6 +49,28 @@ class ChatPackageService
         return $package;
     }
 
+    /**
+     * A VERIFIED Stripe payment (amount and currency matched the frozen order, signature checked) activates the package. This does not
+     * start any message counting: that stays blocked until the client confirms the counting rule.
+     */
+    public function activateAfterStripePayment(ChatMessagePackage $package, string $paymentReference): ChatMessagePackage
+    {
+        if ($package->status !== ChatMessagePackage::PENDING_PAYMENT) {
+            return $package;
+        }
+        $package->update(['status' => ChatMessagePackage::ACTIVE, 'payment_reference' => mb_substr($paymentReference, 0, 80), 'activated_at' => now()]);
+
+        return $package;
+    }
+
+    /** A fully refunded package stops being usable (nothing already used is reversed). */
+    public function cancelAfterFullRefund(ChatMessagePackage $package): void
+    {
+        if (in_array($package->status, [ChatMessagePackage::ACTIVE, ChatMessagePackage::PENDING_PAYMENT], true)) {
+            $package->update(['status' => ChatMessagePackage::CANCELLED]);
+        }
+    }
+
     /** Count one sent message against an ACTIVE package when the (client-confirmed) counting rule says it counts. */
     public function recordMessage(ConversationMessage $message): void
     {

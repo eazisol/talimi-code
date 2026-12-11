@@ -409,10 +409,18 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        $query = Order::query()->with(['user', 'plan']);
+        $query = Order::query()->with(['user', 'plan', 'session.mentor', 'refunds']);
 
-        if ($status = $request->query('status')) {
-            $query->where('status', $status);
+        foreach (['status', 'kind', 'currency', 'mode', 'provider'] as $f) {
+            if ($v = $request->query($f)) {
+                $query->where($f, $v);
+            }
+        }
+        if ($from = $request->query('from')) {
+            $query->whereDate('created_at', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $query->whereDate('created_at', '<=', $to);
         }
         if ($q = trim((string) $request->query('q'))) {
             $query->where(fn ($o) => $o->where('provider_ref', 'like', "%{$q}%")
@@ -428,8 +436,9 @@ class AdminController extends Controller
                 'buyer' => $o->user?->name ?? 'Unknown',
                 'buyer_email' => $o->user?->email,
                 'item' => $o->plan?->name ? $o->plan->name.' plan' : 'Purchase',
-                'type' => 'Subscription',
+                'type' => $o->kind === 'session' ? 'Session' : 'Subscription',
                 'amount' => round($o->amount_cents / 100, 2),
+                'detail' => \App\Services\Stripe\OrderPresenter::present($o, true),
                 'currency' => $o->currency,
                 'status' => ucfirst($o->status),
                 'date' => optional($o->created_at)->toDateString(),

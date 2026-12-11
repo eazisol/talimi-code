@@ -37,6 +37,7 @@ final class UrlContext
             'webhook_whatsapp' => $api.'/api/v1/webhooks/whatsapp',
             'webhook_zoom' => $api.'/api/v1/webhooks/zoom',
             'zoom_oauth_callback' => $api.'/api/v1/zoom/oauth/callback',
+            'webhook_stripe' => $api.'/api/v1/webhooks/stripe',
             'webhook_payments' => $api.'/api/v1/public/webhooks/payments',
         ];
     }

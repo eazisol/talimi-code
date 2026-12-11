@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { SessionMaterialsToggle } from "@/components/sessions/SessionMaterials";
+import { PayForSession } from "@/components/billing/PayForSession";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
 import { ConfirmDialog } from "@/components/app/StateViews";
@@ -155,7 +156,10 @@ export function MySessions() {
                     {when.tz ? <span className="ms-1 text-xs">({when.tz})</span> : null}
                   </p>
                 </div>
-                <p className="w-16 text-end font-semibold">${s.price}</p>
+                <p className="min-w-16 text-end font-semibold">
+                  {s.currency === "ILS" ? "₪" : "$"}
+                  {s.price}
+                </p>
                 <Badge className={statusClass[s.status]}>{t.sessions.status[s.status]}</Badge>
                 <div className="flex flex-wrap gap-2">
                   {s.status === "upcoming" &&
@@ -175,6 +179,7 @@ export function MySessions() {
                         </Button>
                       </>
                     ))}
+                  <PayForSession session={s} />
                   {(s.status === "upcoming" || s.status === "pending") && (
                     <Button
                       size="sm"

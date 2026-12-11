@@ -33,6 +33,7 @@ type Plan = {
   annual_discount_percent: number;
   verified_student_discount_percent: number;
   community_access: boolean;
+  audience?: "student" | "provider";
   featured: boolean;
   sort_order: number;
   features: Record<string, number | null>;
@@ -147,6 +148,7 @@ function PlanCard({
           annual_discount_percent: d.annual_discount_percent,
           verified_student_discount_percent: d.verified_student_discount_percent,
           community_access: d.community_access,
+          audience: d.audience ?? "student",
           featured: d.featured,
           sort_order: d.sort_order,
           features: Object.fromEntries(LIMITS.map((k) => [k, d.features[k] ?? null])),
@@ -365,6 +367,14 @@ function PlanCard({
                 onChange={(e) => set("community_access", e.target.checked)}
               />
               {t.community}
+            </label>
+            <label className="flex items-center gap-2" data-testid="plan-audience">
+              <input
+                type="checkbox"
+                checked={d.audience === "provider"}
+                onChange={(e) => set("audience", e.target.checked ? "provider" : "student")}
+              />
+              {t.audience}
             </label>
             <label className="flex items-center gap-2">
               <input

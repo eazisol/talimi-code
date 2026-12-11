@@ -10,7 +10,7 @@ class Plan extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['code', 'name', 'description', 'price_cents', 'verified_price_cents', 'interval', 'features', 'highlights', 'featured', 'sort_order', 'status', 'translations', 'prices', 'trial_days', 'trial_requires_card', 'annual_discount_percent', 'verified_student_discount_percent', 'community_access'];
+    protected $fillable = ['code', 'name', 'description', 'price_cents', 'verified_price_cents', 'interval', 'features', 'highlights', 'featured', 'sort_order', 'status', 'translations', 'prices', 'trial_days', 'trial_requires_card', 'annual_discount_percent', 'verified_student_discount_percent', 'community_access', 'audience'];
 
     protected function casts(): array
     {

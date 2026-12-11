@@ -41,7 +41,11 @@ class ChatOfferResource extends JsonResource
             'can_respond' => $viewer === $o->recipient_id && $o->status === ChatOffer::PENDING && ! $o->expires_at?->isPast(),
             'can_cancel' => $viewer === $o->created_by && $o->status === ChatOffer::PENDING && ! $o->expires_at?->isPast(),
             // the payment rules are not decided yet: say so in the data, not only in the UI
-            'payment_processed' => false,
+            // true only after a verified Stripe payment of this offer
+            'payment_processed' => $paid = $o->kind === ChatOffer::KIND_PAYMENT && \App\Models\Order::where('chat_offer_id', $o->id)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])->exists(),
+            'paid' => $paid,
+            'can_pay' => $viewer === $o->recipient_id && $o->kind === ChatOffer::KIND_PAYMENT && $o->status === ChatOffer::ACCEPTED && ! $paid
+                && (bool) config('billing.stripe.chat_packages', true) && \App\Services\Stripe\StripeEnvironment::active() !== null,
         ];
     }
 }

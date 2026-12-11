@@ -116,6 +116,7 @@ class IntegrationManager
             'can_test' => (bool) ($provider->meta()['supports_test'] ?? false),
             'guide' => (new \App\Integrations\Guide\GuideBuilder())->build($provider),
             'functional' => app(FunctionalTestRunner::class)->descriptors($key),
+            'environments' => method_exists($provider, 'environments') ? $provider->environments() : [],
             'status_detail' => $this->statusDetail($provider, $effective, $pending?->version),
         ];
     }

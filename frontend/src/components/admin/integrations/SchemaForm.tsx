@@ -14,6 +14,9 @@ import {
 } from "@/components/ui/select";
 import type { IntegrationFieldDef } from "@/lib/integrations-api";
 import { useAppT } from "@/lib/i18n-app";
+import { useEnvText } from "@/lib/i18n/integration-environments";
+
+const NO_GROUPS: string[] = [];
 import { FieldStatusIndicator, resolveFieldIndicator } from "./FieldStatus";
 
 /**
@@ -60,6 +63,8 @@ type Props = {
   groupsFilter?: "essential" | "advanced" | "all";
   /** Saved pending values (non-secret), the base the form is compared with to detect unsaved edits. */
   pendingValues?: Record<string, unknown>;
+  /** Field groups to hide (for example the other environment's credentials while one environment tab is open). */
+  hiddenGroups?: string[];
 };
 
 function isVisible(field: IntegrationFieldDef, values: Record<string, unknown>) {
@@ -79,12 +84,15 @@ export function SchemaForm({
   disabled,
   onRequestClear,
   groupsFilter = "all",
+  hiddenGroups = NO_GROUPS,
   pendingValues,
 }: Props) {
   const { t } = useAppT();
   const a = t.integrationsAdmin;
 
-  const label = (f: IntegrationFieldDef) => a.fields[`${integrationKey}.${f.name}`] ?? f.label;
+  const env = useEnvText();
+  const label = (f: IntegrationFieldDef) =>
+    a.fields[`${integrationKey}.${f.name}`] ?? env.fields[f.name] ?? f.label;
 
   const groups = useMemo(() => {
     const map = new Map<string, IntegrationFieldDef[]>();
@@ -92,11 +100,12 @@ export function SchemaForm({
       const advanced = isAdvancedField(f);
       if (groupsFilter === "essential" && advanced) continue;
       if (groupsFilter === "advanced" && !advanced) continue;
+      if (hiddenGroups.includes(f.group)) continue;
       if (!map.has(f.group)) map.set(f.group, []);
       map.get(f.group)!.push(f);
     }
     return [...map.entries()];
-  }, [fields, groupsFilter]);
+  }, [fields, groupsFilter, hiddenGroups]);
 
   const setValue = (name: string, value: unknown) =>
     onChange({ ...state, values: { ...state.values, [name]: value } });
@@ -110,7 +119,7 @@ export function SchemaForm({
           <fieldset key={group} className="space-y-3" data-testid={`field-group-${group}`}>
             {groups.length > 1 ? (
               <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {a.groups[group] ?? group}
+                {a.groups[group] ?? env.groups[group] ?? group}
               </legend>
             ) : null}
             <div className="grid gap-3 sm:grid-cols-2">

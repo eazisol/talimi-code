@@ -261,6 +261,31 @@ return [
     ],
 
     /*
+     | Stripe (test mode first). Filled by the Integration Registry from Admin > Integrations; business code reads config() only.
+     | `live_allowed` is NOT editable from the integration page: live keys are refused until the owner enables it in Platform Settings
+     | (payments.stripe_live_allowed) after business verification.
+     */
+    'stripe' => [
+        'enabled'         => (bool) env('STRIPE_ENABLED', false),
+        // The environment NEW payments use. Credentials of the two environments are separate and never mixed.
+        'mode'            => env('STRIPE_MODE', 'test'),
+        'test' => [
+            'secret_key'      => env('STRIPE_TEST_SECRET_KEY', ''),
+            'publishable_key' => env('STRIPE_TEST_PUBLISHABLE_KEY', ''),
+            'webhook_secret'  => env('STRIPE_TEST_WEBHOOK_SECRET', ''),
+        ],
+        'live' => [
+            'secret_key'      => env('STRIPE_LIVE_SECRET_KEY', ''),
+            'publishable_key' => env('STRIPE_LIVE_PUBLISHABLE_KEY', ''),
+            'webhook_secret'  => env('STRIPE_LIVE_WEBHOOK_SECRET', ''),
+        ],
+        'statement_descriptor' => env('STRIPE_STATEMENT_DESCRIPTOR', ''),
+        'timeout'         => (int) env('STRIPE_TIMEOUT', 20),
+        'api_url'         => env('STRIPE_API_URL', 'https://api.stripe.com'),
+        'live_allowed'    => false,
+    ],
+
+    /*
      | Batch 9 / G5–G6 assistant architecture flags (credentials configured after staging).
      | - personal_context: when true, chat may append the student's private planner context
      |   (assignments, goals, calendar, sessions) to the model prompt only.

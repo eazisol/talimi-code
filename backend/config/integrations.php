@@ -63,6 +63,9 @@ return [
         'timeout_seconds' => 10,
         'max_response_bytes' => 1_000_000,
         'allow_private_hosts' => (bool) env('INTEGRATIONS_ALLOW_PRIVATE_HOSTS', false),
+        // Optional PEM file of trusted CA certificates (e.g. on Windows PHP without curl.cainfo). TLS verification is ALWAYS on; this only
+        // tells it where the trusted roots are. Never a way to switch verification off.
+        'ca_bundle' => (string) env('INTEGRATIONS_CA_BUNDLE', ''),
     ],
 
     /*
@@ -93,7 +96,7 @@ return [
         'DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD',
         'REDIS_CLIENT', 'REDIS_HOST', 'REDIS_PASSWORD', 'REDIS_PORT', 'CACHE_STORE', 'QUEUE_CONNECTION',
         'SESSION_DRIVER', 'SESSION_SECURE_COOKIE', 'SANCTUM_STATEFUL_DOMAINS', 'CORS_ALLOWED_ORIGINS',
-        'CORS_ALLOWED_ORIGIN_PATTERNS', 'ADMIN_SEED_EMAIL', 'ADMIN_SEED_PASSWORD', 'FILESYSTEM_DISK',
+        'CORS_ALLOWED_ORIGIN_PATTERNS', 'ADMIN_SEED_EMAIL', 'ADMIN_SEED_PASSWORD', 'INTEGRATIONS_CA_BUNDLE', 'FILESYSTEM_DISK',
         'BROADCAST_CONNECTION', 'MAIL_MAILER_INFRA', 'FRONTEND_URL', 'LOG_CHANNEL', 'LOG_LEVEL',
     ],
 

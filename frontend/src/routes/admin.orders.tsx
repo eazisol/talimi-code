@@ -26,6 +26,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchOrders } from "@/lib/admin-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
 import { CommissionSettingsCard } from "@/components/admin/CommissionSettingsCard";
+import { StripeTransactions } from "@/components/admin/StripeTransactions";
 
 export const Route = createFileRoute("/admin/orders")({
   head: () => ({
@@ -217,6 +218,7 @@ function OrdersAdmin() {
           </TableBody>
         </Table>
       </Card>
+      <StripeTransactions />
     </AppShell>
   );
 }

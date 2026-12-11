@@ -17,7 +17,7 @@ instruction after 8 passing tests. Both partial logs are kept (`final-full-abort
 | Full Playwright run (`node e2e/run-all.mjs`, 2026-12-10, 263.6 min) | 778 passed, 23 failed, 2 skipped, 0 flaky |
 | The 23 failures | all analysed and fixed (see section 2), then re-run serially: 101 passed / 1 failed (budget, fixed) / the last one passed alone (2.5 min) |
 | Hebrew 768 px chat | 9/10 before the fix (1 failure traced), **10/10 after** |
-| Targeted run of files touched after the full run | see the progress file row "Final targeted QA" |
+| Targeted run of files touched after the full run | 113 passed / 2 failed. The 2 (`cd-messaging-offers` ar/he booking card count) passed 14/14 afterwards: **intermittent, unconfirmed, not fixed** (no trace was kept for the failing run) |
 | `tsc --noEmit`, production build | clean. eslint: only CRLF/prettier formatting and react-refresh warnings, no semantic error |
 | Live provider, deployment, MySQL | **not done** (Phase 2 / 3) |
 

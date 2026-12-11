@@ -107,6 +107,7 @@ class AdminPlanController extends Controller
             'annual_discount_percent' => ['sometimes', 'numeric', 'min:0', 'max:90'],
             'verified_student_discount_percent' => ['sometimes', 'numeric', 'min:0', 'max:90'],
             'community_access' => ['sometimes', 'boolean'],
+            'audience' => ['sometimes', Rule::in(['student', 'provider'])],
             'featured' => ['sometimes', 'boolean'],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:1000'],
             'features' => ['sometimes', 'array'],
@@ -173,7 +174,7 @@ class AdminPlanController extends Controller
             'highlights' => $p->highlights ?? [], 'translations' => $p->translations ?? new \stdClass(), 'prices' => $p->prices ?? new \stdClass(),
             'legacy_price_cents' => $p->price_cents, 'trial_days' => $p->trial_days, 'trial_requires_card' => $p->trial_requires_card,
             'annual_discount_percent' => $p->annual_discount_percent, 'verified_student_discount_percent' => $p->verified_student_discount_percent,
-            'community_access' => $p->community_access, 'featured' => $p->featured, 'sort_order' => $p->sort_order, 'features' => $p->features ?? new \stdClass(),
+            'audience' => $p->audience ?: 'student', 'community_access' => $p->community_access, 'featured' => $p->featured, 'sort_order' => $p->sort_order, 'features' => $p->features ?? new \stdClass(),
             'subscribers' => $p->subscriptions_count ?? $p->subscriptions()->count(),
         ];
     }

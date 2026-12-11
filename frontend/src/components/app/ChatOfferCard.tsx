@@ -44,12 +44,24 @@ export function ChatOfferCard({
   const { t } = useAppT();
   const o = t.chatOffers;
   const [slot, setSlot] = useState<string>("");
-  const [busy, setBusy] = useState<"accept" | "decline" | "cancel" | null>(null);
+  const [busy, setBusy] = useState<"accept" | "decline" | "cancel" | "pay" | null>(null);
   const [history, setHistory] = useState<OfferHistoryEntry[] | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
   const booking = offer.kind === "booking";
   const pending = offer.status === "pending";
+
+  async function pay() {
+    setBusy("pay");
+    try {
+      const res = await offersApi.pay(offer.id);
+      if (res.checkout_url && typeof window !== "undefined") window.location.href = res.checkout_url;
+    } catch (e) {
+      toast.error(e instanceof ApiError ? tx(e.message) : o.payFailed);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function run(kind: "accept" | "decline" | "cancel") {
     if (busy) return;
@@ -174,7 +186,11 @@ export function ChatOfferCard({
 
       {!booking && (
         <p className="mt-3 rounded-lg bg-secondary/60 p-2 text-xs text-muted-foreground">
-          {offer.status === "accepted" ? o.acceptedPaymentNote : o.paymentNotice}
+          {offer.paid
+            ? o.paidNote
+            : offer.status === "accepted"
+              ? o.acceptedPaymentNote
+              : o.paymentNotice}
           {!offer.currency_confirmed ? ` ${o.currencyNotice}` : ""}
         </p>
       )}
@@ -232,6 +248,20 @@ export function ChatOfferCard({
             data-testid={`offer-decline-${offer.id}`}
           >
             {o.decline}
+          </Button>
+        </div>
+      )}
+      {offer.can_pay && (
+        <div className="mt-3">
+          <Button
+            size="sm"
+            variant="hero"
+            disabled={busy !== null}
+            onClick={() => void pay()}
+            data-testid={`offer-pay-${offer.id}`}
+          >
+            {busy === "pay" && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
+            {o.payNow}
           </Button>
         </div>
       )}

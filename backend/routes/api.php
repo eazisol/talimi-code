@@ -100,6 +100,7 @@ Route::get('/majors', [CollegeController::class, 'majorsList']);
 Route::get('/subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'index']);
 Route::get('/plans', [PlanController::class, 'index']);
 Route::get('/billing/quote', [\App\Http\Controllers\Api\V1\BillingController::class, 'quote'])->middleware('throttle:60,1');
+Route::get('/billing/options', [\App\Http\Controllers\Api\V1\BillingController::class, 'options'])->middleware('throttle:60,1');
 Route::get('/blog', [BlogController::class, 'index']);
 Route::get('/blog/{slug}', [BlogController::class, 'show']);
 
@@ -465,6 +466,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/auth/stop-impersonating', [ImpersonationController::class, 'stop']);
     Route::middleware('admin')->group(function () {
         Route::get('/admin/orders', [AdminController::class, 'orders']);
+        Route::get('/admin/orders/{id}', [\App\Http\Controllers\Api\V1\AdminPaymentsController::class, 'show'])->whereNumber('id');
+        Route::post('/admin/orders/{id}/refund', [\App\Http\Controllers\Api\V1\AdminPaymentsController::class, 'refund'])->whereNumber('id')->middleware('throttle:20,1');
+        Route::get('/admin/payments/report', [\App\Http\Controllers\Api\V1\AdminPaymentsController::class, 'report']);
+        Route::get('/admin/payments/export', [\App\Http\Controllers\Api\V1\AdminPaymentsController::class, 'export'])->middleware('throttle:10,1');
+        Route::get('/admin/payments/payouts', [\App\Http\Controllers\Api\V1\AdminPaymentsController::class, 'payouts']);
         Route::get('/admin/lectures/unprocessed', [AdminController::class, 'unprocessedLectures']);
         Route::get('/admin/summaries', [AdminController::class, 'summaries']);
         Route::get('/admin/summaries/{id}', [AdminController::class, 'summary']);
@@ -596,6 +602,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/conversations/{id}/offer-slots', [ChatOfferController::class, 'slots']);
     Route::post('/conversations/{id}/offers', [ChatOfferController::class, 'store'])->middleware('throttle:20,1');
     Route::post('/offers/{id}/accept', [ChatOfferController::class, 'accept'])->middleware('throttle:30,1');
+    Route::post('/offers/{id}/pay', [\App\Http\Controllers\Api\V1\CheckoutController::class, 'payOffer'])->middleware('throttle:10,1');
     Route::post('/offers/{id}/decline', [ChatOfferController::class, 'decline'])->middleware('throttle:30,1');
     Route::post('/offers/{id}/cancel', [ChatOfferController::class, 'cancel'])->middleware('throttle:30,1');
     Route::get('/offers/{id}/history', [ChatOfferController::class, 'history']);
@@ -610,6 +617,17 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/subscription/cancel', [\App\Http\Controllers\Api\V1\BillingController::class, 'cancel'])->middleware('not-impersonating');
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('not-impersonating');
     Route::post('/checkout/{id}/confirm', [CheckoutController::class, 'confirm'])->middleware('not-impersonating');
+    Route::get('/checkout/{id}', [CheckoutController::class, 'show']);
+    Route::post('/checkout/{id}/retry', [CheckoutController::class, 'retry'])->middleware(['not-impersonating', 'throttle:10,1']);
+    Route::post('/checkout/{id}/cancel', [CheckoutController::class, 'cancel'])->middleware('not-impersonating');
+    Route::post('/sessions/{id}/pay', [CheckoutController::class, 'paySession'])->middleware(['not-impersonating', 'throttle:10,1']);
+    Route::get('/billing/plan-quote', [\App\Http\Controllers\Api\V1\BillingController::class, 'planQuote']);
+    Route::get('/billing/history', [\App\Http\Controllers\Api\V1\BillingController::class, 'history']);
+    Route::get('/billing/invoices/{id}', [\App\Http\Controllers\Api\V1\BillingController::class, 'invoice']);
+    Route::post('/billing/portal', [\App\Http\Controllers\Api\V1\BillingController::class, 'portal'])->middleware(['not-impersonating', 'throttle:10,1']);
+    Route::post('/subscription/change', [\App\Http\Controllers\Api\V1\BillingController::class, 'change'])->middleware(['not-impersonating', 'throttle:10,1']);
+    Route::get('/mentor/payouts', [\App\Http\Controllers\Api\V1\MentorPayoutsController::class, 'show'])->middleware('mentor');
+    Route::post('/mentor/payouts/onboarding', [\App\Http\Controllers\Api\V1\MentorPayoutsController::class, 'onboarding'])->middleware('mentor');
 
     // ── WhatsApp: student endpoints (an admin-granted membership is the only access) ──
     Route::middleware('student')->prefix('student/whatsapp')->group(function () {
@@ -673,6 +691,11 @@ Route::get('/zoom-recordings/{file}/stream', [\App\Http\Controllers\Api\V1\ZoomR
 Route::post('/webhooks/zoom', [\App\Http\Controllers\Api\V1\ZoomWebhookController::class, 'receive'])
     ->middleware('throttle:120,1')
     ->name('webhooks.zoom');
+
+// Stripe webhooks (Stripe-Signature verified by the controller; outside auth on purpose).
+Route::post('/webhooks/stripe', [\App\Http\Controllers\Api\V1\StripeWebhookController::class, 'receive'])
+    ->middleware('throttle:240,1')
+    ->name('webhooks.stripe');
 
 // Signed, short-lived attachment download (the link is minted for an authorized member; the controller re-checks
 // the membership when the file is requested).

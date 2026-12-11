@@ -22,7 +22,7 @@ class PaymentsProvider extends AbstractProvider
     {
         return [
             'name' => 'Payments',
-            'description' => 'Disabled and out of the current scope. Checkout answers 503 by design; no payment provider is integrated.',
+            'description' => 'Placeholder for any payment gateway other than Stripe. Stripe has its own entry (Admin > Integrations > Stripe, test mode first). Without an active gateway checkout answers 503 by design.',
             'category' => 'payments',
             'icon' => 'credit-card',
             'order' => 120,

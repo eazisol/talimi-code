@@ -14,6 +14,7 @@ use App\Integrations\Providers\PaymentsProvider;
 use App\Integrations\Providers\ReverbProvider;
 use App\Integrations\Providers\SmtpProvider;
 use App\Integrations\Providers\WebXceedProvider;
+use App\Integrations\Providers\StripeProvider;
 use App\Integrations\Providers\ZoomProvider;
 use App\Integrations\Registry\IntegrationRegistry;
 use App\Integrations\Security\EndpointGuard;
@@ -48,6 +49,7 @@ class IntegrationServiceProvider extends ServiceProvider
         AwsStorageProvider::class,
         PaymentsProvider::class,
         ZoomProvider::class,
+        StripeProvider::class,
     ];
 
     public function register(): void

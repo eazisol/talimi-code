@@ -69,7 +69,7 @@ class EndpointGuard
 
         $options = [
             'allow_redirects' => false,
-            'verify' => true,
+            'verify' => $this->trustedRoots(),
             'curl' => [CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$target['ip']}"]],
         ];
         if ($allowPrivate) {
@@ -81,6 +81,14 @@ class EndpointGuard
             ->connectTimeout(5)
             ->withHeaders(['User-Agent' => 'Talimi-Integration-Check'])
             ->withoutRedirecting();
+    }
+
+    /** TLS verification is never disabled: `true` (system roots) or the path of a configured CA bundle that exists. */
+    private function trustedRoots(): bool|string
+    {
+        $bundle = trim((string) config('integrations.egress.ca_bundle', ''));
+
+        return $bundle !== '' && is_file($bundle) && is_readable($bundle) ? $bundle : true;
     }
 
     public function hostMatches(string $host, array $allowedHosts): bool

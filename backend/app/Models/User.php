@@ -67,7 +67,7 @@ class User extends Authenticatable
     }
 
     protected $hidden = [
-        'password', 'remember_token', 'google_refresh_token', 'google_access_token',
+        'password', 'remember_token', 'google_refresh_token', 'google_access_token', 'stripe_customer_id', 'stripe_customer_id_live',
     ];
 
     protected $attributes = [

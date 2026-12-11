@@ -39,6 +39,17 @@ abstract class AbstractProvider implements IntegrationProvider
         return [];
     }
 
+    /**
+     * Optional: independent environments (for example test and live) with a machine-readable status per environment, rendered by the
+     * shared Admin panel. Rows carry codes and states only; the browser supplies the EN/AR/HE text. Never contains a credential.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function environments(): array
+    {
+        return [];
+    }
+
     /** Runs one SERVER functional test with the candidate/active values in the context. */
     public function runFunctional(string $id, TestContext $context, array $input, \App\Models\User $admin): TestResult
     {

@@ -110,7 +110,7 @@ class IntegrationExtensibilityTest extends IntegrationTestCase
             $fresh->register(new $provider());
         }
         $this->assertFalse($fresh->has('demo_service'));
-        $this->assertSame(13, count($fresh->all()));
+        $this->assertSame(14, count($fresh->all()));
     }
 
     public function test_a_provider_that_reads_a_new_settings_block_must_be_registered(): void
@@ -132,7 +132,7 @@ class IntegrationExtensibilityTest extends IntegrationTestCase
 
         // anything else under config('services.*') used by app code must be a known non-integration setting
         $known = ['lectures', 'summary', 'summary_model', 'ai_limits', 'messaging', 'assistant', 'payments', 'postmark', 'resend', 'ses', 'slack',
-            'gemini', 'openai', 'google', 'talimi_email', 'whatsapp', 'zoom', 'offers' /* chat offer expiry: an application rule, not a third party */, 'ai_capabilities' /* managed by the ai_settings provider */];
+            'gemini', 'openai', 'google', 'talimi_email', 'whatsapp', 'zoom', 'stripe', 'offers' /* chat offer expiry: an application rule, not a third party */, 'ai_capabilities' /* managed by the ai_settings provider */];
         $unregistered = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {

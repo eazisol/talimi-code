@@ -56,7 +56,7 @@ class IntegrationManagementTest extends IntegrationTestCase
         $response = $this->signIn($this->admin())->getJson('/api/v1/admin/integrations')->assertOk();
 
         $keys = collect($response->json('data'))->pluck('key')->all();
-        foreach (['ai_settings', 'gemini', 'openai', 'google_oauth', 'google_calendar', 'google_drive', 'smtp', 'webxceed', 'reverb', 'whatsapp_green_api', 'aws_storage', 'payments'] as $key) {
+        foreach (['ai_settings', 'gemini', 'openai', 'google_oauth', 'google_calendar', 'google_drive', 'smtp', 'webxceed', 'reverb', 'whatsapp_green_api', 'aws_storage', 'payments', 'stripe'] as $key) {
             $this->assertContains($key, $keys);
         }
         $this->assertStringNotContainsString(self::SECRET, $response->getContent());

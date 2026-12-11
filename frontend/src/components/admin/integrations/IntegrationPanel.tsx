@@ -56,6 +56,7 @@ import {
 } from "@/lib/integrations-api";
 import { CompactCopyValues, GuideStatusBar, SetupHelp } from "./GuidePanel";
 import { FunctionalTests } from "./FunctionalTests";
+import { EnvironmentsPanel } from "./EnvironmentsPanel";
 import { isAdvancedField, SchemaForm, type SchemaFormState } from "./SchemaForm";
 import { ConfigSummaryBar } from "./FieldStatus";
 import { useWithReauth } from "./ReauthProvider";
@@ -178,6 +179,7 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
   const [clearTarget, setClearTarget] = useState<IntegrationFieldDef | null>(null);
   const [actions, setActions] = useState<RequiredAction[]>([]);
   const [showOutcomeDetail, setShowOutcomeDetail] = useState(false);
+  const [envTab, setEnvTab] = useState<string>("");
 
   useEffect(() => {
     if (!detail) return;
@@ -372,6 +374,10 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
   const description = a.providers[integrationKey]?.description ?? meta.description;
   const health: IntegrationHealth = detail.health;
   const pending = detail.pending;
+  // while one environment tab is open, the other environment's credential fields are hidden (they stay saved)
+  const envList = detail.environments ?? [];
+  const activeEnv = envList.find((e) => e.id === envTab) ?? envList.find((e) => e.selected) ?? envList[0];
+  const otherEnvGroups = envList.filter((e) => e.id !== activeEnv?.id).flatMap((e) => e.groups);
   const never = a.labels.never;
   const pendingActions = pending?.required_actions ?? [];
   const scopeDisabled = meta.status === "disabled" || meta.status === "unsupported";
@@ -457,12 +463,23 @@ export function IntegrationPanel({ integrationKey, permissions, encryptionAvaila
         />
       ) : null}
 
+      {/* Independent environments (test / live), only for providers that declare them */}
+      {!scopeDisabled && (detail.environments?.length ?? 0) > 0 ? (
+        <EnvironmentsPanel
+          detail={detail}
+          tab={envTab || (detail.environments!.find((e) => e.selected) ?? detail.environments![0]).id}
+          onTab={setEnvTab}
+          canTest={can("integrations.test")}
+        />
+      ) : null}
+
       {/* Main form */}
       {!scopeDisabled && hasEssential ? (
         <div className="rounded-lg border border-border/60 p-3" data-testid="section-setup-talimi">
           <SchemaForm
             integrationKey={integrationKey}
             fields={detail.fields}
+            hiddenGroups={otherEnvGroups}
             state={state}
             onChange={setState}
             errors={errors}

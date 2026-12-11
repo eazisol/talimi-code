@@ -18,6 +18,7 @@ export type SessionDto = {
   meeting_url?: string | null;
   price: number;
   payment_status?: string;
+  currency?: string;
   cancel_reason?: string | null;
   mentor: { id: number; slug?: string; name?: string };
   student: { id: number; name?: string; email?: string };

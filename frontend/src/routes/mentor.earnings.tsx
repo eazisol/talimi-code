@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ProviderPayoutsCard } from "@/components/billing/ProviderPayoutsCard";
+import { ProviderPlanCard } from "@/components/billing/ProviderPlanCard";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -201,6 +203,8 @@ function EarningsPage() {
           </TableBody>
         </Table>
       </Card>
+      <ProviderPlanCard />
+      <ProviderPayoutsCard />
     </AppShell>
   );
 }

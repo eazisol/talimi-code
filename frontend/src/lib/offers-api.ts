@@ -32,7 +32,9 @@ export type ChatOfferDto = {
   created_by: number;
   can_respond: boolean;
   can_cancel: boolean;
-  payment_processed: false;
+  payment_processed: boolean;
+  paid?: boolean;
+  can_pay?: boolean;
 };
 
 export type OfferSlotDay = { date: string; weekday: number; slots: string[] };
@@ -92,6 +94,8 @@ export const offersApi = {
       method: "POST",
       body: slot ? { slot } : {},
     }),
+  pay: (id: number) =>
+    apiRequest<{ order_id: number; checkout_url: string }>(`/offers/${id}/pay`, { method: "POST" }),
   decline: (id: number) => apiRequest<ChatOfferDto>(`/offers/${id}/decline`, { method: "POST" }),
   cancel: (id: number) => apiRequest<ChatOfferDto>(`/offers/${id}/cancel`, { method: "POST" }),
   history: (id: number) => apiRequest<OfferHistoryEntry[]>(`/offers/${id}/history`),
