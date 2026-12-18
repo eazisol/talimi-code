@@ -1,0 +1,17 @@
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { WEB, WORK, accounts, post } from "../lib.mjs";
+const { chromium } = createRequire(import.meta.url)("C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
+const tok = (await post("/auth/login", { email: accounts.s.email, password: accounts.s.password })).json.token;
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+await ctx.addInitScript(([k, t]) => { localStorage.setItem(k, t); localStorage.setItem("talimi-lang", "en"); }, ["talimi.auth.token", tok]);
+const p = await ctx.newPage();
+await p.goto(WEB + "/books", { waitUntil: "networkidle" }); await p.waitForTimeout(4000);
+console.log("buttons:", (await p.getByRole("button").allInnerTexts()).map(s=>s.trim()).filter(Boolean).slice(0,12));
+await p.getByRole("button", { name: /upload book/i }).first().click().catch(e=>console.log("click fail"));
+await p.waitForTimeout(2000);
+console.log("dashed count:", await p.locator('[class*="border-dashed"]').count());
+console.log("dialog text:", (await p.locator('[role="dialog"]').allInnerTexts()).map(s=>s.replace(/\s+/g," ").slice(0,200)));
+await p.screenshot({ path: path.join(WORK, "dnd.png") });
+await b.close();

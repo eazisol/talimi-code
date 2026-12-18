@@ -1,0 +1,65 @@
+{
+  "s": {
+    "email": "qa+qamx7csc6os@example.invalid",
+    "password": "Qa!xvDBQmFHvzWW9zN",
+    "id": 28,
+    "role": "student",
+    "locale": "en"
+  },
+  "a": {
+    "email": "qa+qamx7csc6oa@example.invalid",
+    "password": "Qa!xvDBQmFHvzWW9z",
+    "id": 30,
+    "role": "student",
+    "locale": "ar"
+  },
+  "h": {
+    "email": "qa+qamx7csc6oh@example.invalid",
+    "password": "Qa!xvDBQmFHvzWW9z",
+    "id": 31,
+    "role": "student",
+    "locale": "he"
+  },
+  "d": {
+    "email": "qa+qamx7csc6od@example.invalid",
+    "password": "Qa!xvDBQmFHvzWW9z",
+    "id": 32,
+    "role": "student",
+    "locale": "en"
+  },
+  "p": {
+    "email": "qa+qamx7csc6op@example.invalid",
+    "password": "Qa!xvDBQmFHvzWW9z",
+    "id": 33,
+    "role": "mentor",
+    "locale": "en"
+  },
+  "g5": {
+    "email": "qa+gg5mxeen1hf@example.invalid",
+    "password": "Qa!8645lGwqBqQB9a",
+    "id": 38,
+    "role": "student",
+    "locale": "en"
+  },
+  "g6": {
+    "email": "qa+gg6mxeevjho@example.invalid",
+    "password": "Qa!5tBPGqf6dJdu9a",
+    "id": 39,
+    "role": "student",
+    "locale": "en"
+  },
+  "g7": {
+    "email": "qa+gg7mxefozov@example.invalid",
+    "password": "Qa!aPuhXYI9w5fy9a",
+    "id": 40,
+    "role": "student",
+    "locale": "en"
+  },
+  "g8": {
+    "email": "qa+gg8mxek3tqh@example.invalid",
+    "password": "Qa!G3s0p77M64Vh9a",
+    "id": 41,
+    "role": "student",
+    "locale": "en"
+  }
+}

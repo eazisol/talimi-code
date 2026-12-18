@@ -1,0 +1,3 @@
+import { rec } from "./lib.mjs";
+rec("L-ASK-1", "Ask AI", "Contextual Ask AI answers from the selected summary (real Gemini)", "FAIL",
+  "Repeated live runs on the same PDF summary (QA account h): answers are correct when they arrive (mention mitochondria), but latency is 5 s to 111 s and, intermittently, POST /ask returns HTTP 500 with a non-JSON IIS/HTML page after 72-103 s (2 of 3 calls in one run), or 429 after retries. A slow provider call must end as a JSON 503/timeout message, not an HTML 500. Reproduce: POST /api/v1/ask {summary_id, question} with a normal student token, repeat 3-4 times. See bug LB-02.");

@@ -1,0 +1,14 @@
+import { get, post } from "../lib.mjs";
+const login = async (e, p) => (await post("/auth/login", { email: e, password: p })).json;
+const m = await login(process.env.M_EMAIL, process.env.M_PASS);
+const a = await login(process.env.A_EMAIL, process.env.A_PASS);
+const tm = m?.token ?? m?.data?.token, ta = a?.token ?? a?.data?.token;
+console.log("mentor token", !!tm, "admin token", !!ta);
+const me = await get("/auth/me", { token: tm });
+console.log("mentor me", JSON.stringify(me.json).slice(0, 500));
+const prof = await get("/mentor/profile", { token: tm });
+console.log("profile", prof.status, JSON.stringify(prof.json).slice(0, 700));
+const c = await get("/admin/commission", { token: ta });
+console.log("commission", c.status, JSON.stringify(c.json).slice(0, 700));
+const s = await get("/admin/expenses/summary", { token: ta });
+console.log("expenses", s.status, JSON.stringify(s.json).slice(0, 900));

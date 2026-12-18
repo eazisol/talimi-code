@@ -1,0 +1,18 @@
+import { createRequire } from "node:module";
+import { WEB, accounts, post } from "../lib.mjs";
+const { chromium } = createRequire(import.meta.url)("C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
+const tok = (await post("/auth/login", { email: accounts.s.email, password: accounts.s.password })).json.token;
+const b = await chromium.launch({ headless: true });
+const ctx = await b.newContext();
+await ctx.addInitScript(([k, t]) => { localStorage.setItem(k, t); }, ["talimi.auth.token", tok]);
+const p = await ctx.newPage();
+p.on("websocket", (w) => console.log("WS", w.url().slice(0,90)));
+p.on("pageerror", (e) => console.log("PAGEERR", e.message.slice(0,200)));
+p.on("requestfailed", (r) => console.log("REQFAIL", r.url().slice(0,100)));
+p.on("request", (r) => { if (/broadcasting|reverb|\/app\//.test(r.url())) console.log("REQ", r.url().slice(0,100)); });
+await p.addInitScript(() => { let P; Object.defineProperty(window, "Pusher", { configurable: true, get() { return P; }, set(v) { v.logToConsole = true; P = v; } }); });
+p.on("console", (m) => console.log("C", m.text().slice(0,200)));
+await p.goto("http://localhost:5199/dashboard", { waitUntil: "networkidle", timeout: 60000 });
+await p.waitForTimeout(8000);
+console.log("Pusher", await p.evaluate(() => typeof window.Pusher), p.url());
+await b.close();

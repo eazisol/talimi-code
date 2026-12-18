@@ -1,0 +1,10 @@
+import { createRequire } from "node:module";
+import { accounts, post, put, WEB } from "../lib.mjs";
+const { chromium } = createRequire(import.meta.url)("C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
+const t = (await post("/auth/login", { email: accounts.d.email, password: accounts.d.password })).json.token;
+await put("/profile", { locale: "en" }, { token: t });
+const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 1280, height: 800 } });
+await c.addInitScript(([k, v]) => { localStorage.setItem(k, v); localStorage.setItem("talimi-lang", "en"); }, ["talimi.auth.token", t]);
+const p = await c.newPage(); await p.goto(WEB + "/profile/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(4000);
+console.log((await p.locator("body").innerText()).replace(/s+/g," ").slice(0,500)); console.log(new URL(p.url()).pathname, (await p.getByRole("button").allInnerTexts()).map((x) => x.trim()).filter(Boolean).join(" | ").slice(0, 600));
+await b.close();

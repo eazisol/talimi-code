@@ -1,0 +1,10 @@
+import { post, get } from "../lib.mjs";
+const l = await post("/auth/login", { email: process.env.A_EMAIL, password: process.env.A_PASS });
+const t = l.json?.token ?? l.json?.data?.token;
+const r = await get("/admin/lectures/unprocessed", { token: t });
+const rows = r.json?.rows ?? r.json?.data?.rows ?? [];
+for (const x of rows) console.log(x.id, x.status, x.progress_stage, x.processing_state, "start", x.started_at, "hb", x.heartbeat_at, "|", x.failure_reason, "| upd", x.updated_at);
+console.log(Object.keys(r.json ?? {}));
+const g = await get("/admin/integrations", { token: t });
+const gem = (g.json?.data ?? g.json).find((i) => i.key === "gemini");
+console.log(JSON.stringify(gem.health).slice(0, 900)); console.log(JSON.stringify(gem.status_detail));

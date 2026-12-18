@@ -1,0 +1,23 @@
+import { createRequire } from "node:module";
+import { API, WEB, accounts, post, get } from "../lib.mjs";
+const { chromium } = createRequire(import.meta.url)("C:/Users/Ahmad/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright");
+const tok = (await post("/auth/login", { email: accounts.s.email, password: accounts.s.password })).json.token;
+const b = await chromium.launch({ headless: true });
+const ctx = await b.newContext();
+await ctx.addInitScript(([k, t]) => { localStorage.setItem(k, t); }, ["talimi.auth.token", tok]);
+const p = await ctx.newPage();
+p.on("websocket", (w) => console.log("WS", w.url().replace(/\?.*/, "")));
+p.on("console", (m) => { if (/websocket|pusher|reverb|echo/i.test(m.text())) console.log("C", m.text().slice(0, 200)); });
+await p.goto(WEB + "/messages", { waitUntil: "networkidle", timeout: 60000 });
+await p.waitForTimeout(5000);
+console.log("items", await p.locator("button, a").filter({ hasText: /./ }).count());
+const first = p.locator("main button").first();
+await first.click({ timeout: 5000 }).catch((e) => console.log("click fail"));
+await p.waitForTimeout(6000);
+
+const r = await p.evaluate(() => new Promise((res) => { const w = new WebSocket("wss://api-staging.talimi.co/app/46c8c261c4569a68b65ec2131e655f52?protocol=7&client=js&version=8"); w.onopen = () => res("open"); w.onmessage = (m) => res("msg " + m.data.slice(0, 80)); w.onerror = () => res("error"); setTimeout(() => res("timeout"), 8000); }));
+console.log("direct", r);
+const errs = []; 
+await p.reload({ waitUntil: "networkidle" }); await p.waitForTimeout(5000);
+console.log("hasStorageToken", await p.evaluate(() => !!localStorage.getItem("talimi.auth.token")), p.url());
+await b.close();

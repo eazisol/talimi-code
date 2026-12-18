@@ -1,0 +1,13 @@
+import { accounts, post, get } from "../lib.mjs";
+const L = async (a) => (await post("/auth/login", { email: a.email, password: a.password })).json?.token;
+const tS = await L(accounts.s), tP = await L(accounts.p), tA = await L(accounts.a);
+const c = await post("/feedback", { message: "[QA] complaint live acceptance 20261202 - please ignore", about_user_id: accounts.p.id }, { token: tS });
+console.log("student complaint about provider:", c.status, c.text.slice(0, 120));
+const g = await post("/feedback", { message: "[QA] private general feedback 20261202", category: "general" }, { token: tS });
+console.log("student private feedback:", g.status);
+const x = await post("/feedback", { message: "[QA] complaint without shared session", about_user_id: accounts.p.id }, { token: tA });
+console.log("complaint without shared session (account a):", x.status, x.text.slice(0, 120));
+console.log("provider reads admin feedback:", (await get("/admin/platform-feedback", { token: tP })).status);
+console.log("student reads admin feedback:", (await get("/admin/platform-feedback", { token: tS })).status);
+console.log("student reads admin student-ratings:", (await get("/admin/student-ratings", { token: tS })).status);
+console.log("provider reads ratings of unrelated student:", (await get(`/mentor/students/${accounts.a.id}/ratings`, { token: tP })).status);
