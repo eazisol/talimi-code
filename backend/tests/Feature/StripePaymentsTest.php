@@ -752,4 +752,21 @@ class StripePaymentsTest extends TestCase
         $this->assertSame(9500, $svc->transferAvailable($m, 'USD'));
         $this->assertSame(['failed', 'paid'], ProviderLedgerEntry::where('type', 'payout')->orderBy('id')->pluck('status')->all());
     }
+
+    public function test_the_seeded_service_provider_plan_is_a_provider_plan_and_the_backfill_fixes_an_old_database(): void
+    {
+        $this->seed(\Database\Seeders\PlanSeeder::class);
+        $this->assertSame('provider', Plan::where('code', 'provider')->value('audience'));
+        $this->assertSame('student', Plan::where('code', 'student')->value('audience'));
+        // an old database: the provider plan carries the column default
+        Plan::where('code', 'provider')->update(['audience' => 'student']);
+        Plan::where('code', 'student')->update(['audience' => 'student']);
+        (require base_path('database/migrations/2026_12_14_100000_provider_plan_audience_backfill.php'))->up();
+        $this->assertSame('provider', Plan::where('code', 'provider')->value('audience'));
+        $this->assertSame('student', Plan::where('code', 'student')->value('audience'));
+        $studentPlan = Plan::where('code', 'provider')->firstOrFail();
+        Sanctum::actingAs($this->user());
+        $this->getJson('/api/v1/billing/plan-quote?plan_id='.$studentPlan->id.'&interval=monthly&currency=USD')->assertStatus(422)->assertJsonPath('code', 'PLAN_NOT_FOR_YOU');
+        $this->assertNotContains('provider', collect($this->getJson('/api/v1/plans')->json('data'))->pluck('code')->all());
+    }
 }

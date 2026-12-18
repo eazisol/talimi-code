@@ -41,6 +41,8 @@ import { studentApi } from "@/lib/student-api";
 import { fill, errorMessage, tx } from "@/lib/i18n-app";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth";
+import { ShowEmailSetting } from "@/components/app/ShowEmailSetting";
+import { UsernameSetting } from "@/components/app/UsernameSetting";
 import { useAppT } from "@/lib/i18n-app";
 import { dateLocale } from "@/lib/i18n-lang";
 
@@ -278,6 +280,9 @@ function ProfileSettings() {
             </Button>
           </div>
         </Card>
+
+        <UsernameSetting />
+        <ShowEmailSetting />
 
         {/* Notifications */}
         {auth.user?.role === "student" && (

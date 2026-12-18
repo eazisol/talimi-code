@@ -1,3 +1,4 @@
+import { useMessageUnread } from "@/lib/message-unread";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -60,6 +61,7 @@ import { NotificationsMenu } from "@/components/app/NotificationsMenu";
 import { UploadIndicator } from "@/components/app/UploadIndicator";
 import { hasActiveTransfer, useUploadJobs } from "@/lib/upload-manager";
 import { AssistantBot } from "@/components/app/AssistantBot";
+import { UsernamePrompt } from "@/components/app/UsernamePrompt";
 import { GlobalSearch } from "@/components/app/GlobalSearch";
 import { LanguageSwitcher } from "@/components/brand/LanguageSwitcher";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
@@ -314,8 +316,11 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { nav: navLabel, t } = useAppT();
   const tabs = mobileTabs[role];
+  const messageUnread = useMessageUnread();
   const active = tabs.reduce<string | null>((best, tab) => {
-    const match = pathname === tab.to || pathname.startsWith(`${tab.to}/`);
+    // PROVIDER-MB-3: the home tab only owns its own page, otherwise it lights up on Settings, Students, ...
+    const isHome = tab.to === "/mentor" || tab.to === "/dashboard" || tab.to === "/admin";
+    const match = pathname === tab.to || (!isHome && pathname.startsWith(`${tab.to}/`));
     if (!match) return best;
     if (!best || tab.to.length > best.length) return tab.to;
     return best;
@@ -344,7 +349,7 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
               >
                 <span
                   className={cn(
-                    "grid h-9 w-9 shrink-0 place-items-center rounded-2xl transition-all",
+                    "relative grid h-9 w-9 shrink-0 place-items-center rounded-2xl transition-all",
                     isPrimary
                       ? "bg-gradient-brand text-primary-foreground shadow-glow"
                       : isActive
@@ -353,8 +358,18 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
                   )}
                 >
                   <tab.icon className="h-[18px] w-[18px]" />
+                  {(tab.to === "/messages" || tab.to === "/mentor/messages") && messageUnread > 0 && (
+                    <span
+                      aria-label={fill(t.a11y.unreadBadge, { count: messageUnread })}
+                      className="absolute -end-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-0.5 text-[9px] font-bold text-primary-foreground"
+                    >
+                      {messageUnread > 99 ? "99+" : messageUnread}
+                    </span>
+                  )}
                 </span>
-                <span className="w-full truncate text-center">{navLabel(tab.label)}</span>
+                <span className="line-clamp-2 w-full break-words text-center leading-tight">
+                  {navLabel(tab.label)}
+                </span>
               </Link>
             </li>
           );
@@ -383,6 +398,9 @@ function SidebarNav({
   tooltipSide?: "left" | "right";
 }) {
   const { unreadCount } = useNotifications();
+  const messageUnread = useMessageUnread();
+  const countFor = (to: string) =>
+    to === "/notifications" ? unreadCount : to === "/messages" || to === "/mentor/messages" ? messageUnread : 0;
   const { nav: navLabel, t } = useAppT();
   const side = tooltipSide ?? "right";
 
@@ -394,7 +412,7 @@ function SidebarNav({
       >
         {nav.map((n) => {
           const active = n.label === activeLabel;
-          const count = n.to === "/notifications" ? unreadCount : 0;
+          const count = countFor(n.to);
           const locked = isLocked?.(n.to) ?? false;
           const label = navLabel(n.label);
 
@@ -464,7 +482,7 @@ function SidebarNav({
       {nav.map((n) => {
         const active = n.label === activeLabel;
         // Live unread counter on the Notifications entry.
-        const count = n.to === "/notifications" ? unreadCount : 0;
+        const count = countFor(n.to);
         if (n.assistant) {
           return (
             <button
@@ -832,10 +850,10 @@ export function AppShell({
                 </SheetContent>
               </Sheet>
 
-              <h1 className="truncate font-display text-lg font-bold sm:text-xl">{title}</h1>
+              <h1 className="line-clamp-2 font-display text-base font-bold leading-tight sm:truncate sm:text-xl">{title}</h1>
 
               <div className="ms-auto flex items-center gap-2">
-                <GlobalSearch className="hidden md:block" />
+                <GlobalSearch className="hidden lg:block" />
                 <LanguageSwitcher className="hidden sm:inline-flex" />
                 <UploadIndicator />
                 <NotificationsMenu />
@@ -869,6 +887,7 @@ export function AppShell({
       </div>
       {!chromeHidden && <MobileTabBar role={role} isLocked={isLocked} />}
       {!chromeHidden && <AssistantBot />}
+      {!chromeHidden && <UsernamePrompt />}
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>
           <AlertDialogHeader>

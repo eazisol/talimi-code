@@ -74,6 +74,8 @@ class QuizController extends Controller
                     $content,
                     $request->integer('question_count') ?: self::DEFAULT_QUESTION_COUNT,
                     $summary?->lecture,
+                    // L-9: the summary's language by default, or the one the student picked.
+                    $request->input('language') ?: ($summary?->language ?: $summary?->lecture?->language),
                 );
             } catch (AiRequestFailedException|AiNotConfiguredException|ConnectionException $e) {
                 return AiErrorResponder::respond($e, 'quiz');

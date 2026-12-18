@@ -55,7 +55,6 @@ use App\Http\Controllers\Api\V1\SessionReviewController;
 use App\Http\Controllers\Api\V1\PlatformFeedbackController;
 use App\Http\Controllers\Api\V1\StudentRatingController;
 use App\Http\Controllers\Api\V1\StudentAssignmentController;
-use App\Http\Controllers\Api\V1\StudentDirectoryController;
 use App\Http\Controllers\Api\V1\StudentExamController;
 use App\Http\Controllers\Api\V1\StudentGoalController;
 use App\Http\Controllers\Api\V1\StudentMilestoneController;
@@ -128,6 +127,12 @@ Route::get('/summary-images/{summary}/{file}', [SummaryController::class, 'image
     ->where(['summary' => '[0-9]+', 'file' => '[A-Za-z0-9\-]+\.(png|jpe?g|gif|webp)'])
     ->middleware(['signed', 'throttle:240,1']);
 
+// Lecture recording for timestamp seeking: owner-issued signed URL (30 min), Range supported by the file response.
+Route::get('/lecture-audio/{lecture}', [LectureController::class, 'audio'])
+    ->name('lecture.audio')
+    ->where('lecture', '[0-9]+')
+    ->middleware(['signed', 'throttle:240,1']);
+
 // Public webhook (no auth)
 Route::post('/public/webhooks/payments', [WebhookController::class, 'payments']);
 
@@ -169,6 +174,31 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Profile
     Route::put('/profile', [ProfileController::class, 'update']);
+    // STUDENT-M-4: student-to-student message requests (provider chats stay on /conversations).
+    Route::middleware('student')->group(function () {
+        $p = \App\Http\Controllers\Api\V1\PeerMessageController::class;
+        Route::get('/peer/conversations', [$p, 'index']);
+        Route::post('/peer/conversations', [$p, 'store'])->middleware('throttle:20,1');
+        Route::get('/peer/conversations/{id}', [$p, 'show']);
+        Route::post('/peer/conversations/{id}/messages', [$p, 'send'])->middleware('throttle:messages-send');
+        Route::post('/peer/conversations/{id}/accept', [$p, 'accept']);
+        Route::post('/peer/conversations/{id}/decline', [$p, 'decline']);
+        Route::post('/peer/conversations/{id}/block', [$p, 'block']);
+        Route::post('/peer/conversations/{id}/report', [$p, 'report'])->middleware('throttle:10,1');
+        Route::post('/peer/conversations/{id}/reveal', [$p, 'reveal']);
+        $sh = \App\Http\Controllers\Api\V1\MaterialShareController::class;
+        Route::post('/shares', [$sh, 'store'])->middleware('throttle:20,1');
+        Route::get('/shares/received', [$sh, 'received']);
+        Route::get('/shares/received/{id}', [$sh, 'showReceived']);
+        Route::get('/shares/sent', [$sh, 'sent']);
+        Route::delete('/shares/{id}', [$sh, 'revoke']);
+        Route::get('/peer/blocks', [$p, 'blocks']);
+        Route::delete('/peer/blocks/{userId}', [$p, 'unblock']);
+    });
+    Route::get('/username/check', [\App\Http\Controllers\Api\V1\UsernameController::class, 'check'])->middleware('throttle:60,1');
+    Route::get('/username/suggest', [\App\Http\Controllers\Api\V1\UsernameController::class, 'suggest'])->middleware('throttle:30,1');
+    Route::put('/username', [\App\Http\Controllers\Api\V1\UsernameController::class, 'update'])->middleware('throttle:30,1');
+    Route::get('/users/by-username/{username}', [\App\Http\Controllers\Api\V1\UsernameController::class, 'lookup'])->middleware('throttle:30,1');
     Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
     Route::get('/profile/security-log', [\App\Http\Controllers\Api\V1\SecurityLogController::class, 'index']);
     Route::get('/profile/export', [ProfileController::class, 'export'])->middleware('throttle:data-export');
@@ -224,6 +254,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::delete('/lectures/uploads/{uploadId}', [LectureUploadController::class, 'destroy'])->middleware('student');
     Route::get('/lectures', [LectureController::class, 'index'])->middleware('student');
     Route::get('/lectures/{id}', [LectureController::class, 'show'])->middleware('student');
+    Route::get('/lectures/{id}/audio-link', [LectureController::class, 'audioLink'])->middleware('student');
     Route::delete('/lectures/{id}', [LectureController::class, 'destroy'])->middleware('student');
     // Continue processing a lecture that never produced a summary.
     Route::post('/lectures/{id}/retry', [LectureController::class, 'retry']);
@@ -242,6 +273,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Saved "Ask AI" exchanges on a summary
     Route::get('/summaries/{id}/ai-history', [AskAiController::class, 'history'])->middleware('student');
     Route::delete('/summaries/{id}/ai-history/{questionId}', [AskAiController::class, 'forget'])->middleware('student');
+    Route::post('/summaries/{id}/ai-history/{questionId}/undo', [AskAiController::class, 'undoEdit'])->middleware('student');
     // --- CM-B4: Secure image upload for the rich-text summary editor ---
     Route::post('/summaries/{id}/images', [SummaryController::class, 'storeImage'])->middleware('student')
         ->middleware('throttle:30,1');
@@ -542,8 +574,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/mentor/earnings', [MentorEarningsController::class, 'index'])->middleware('mentor');
     Route::get('/mentor/earnings/summary', [MentorEarningsController::class, 'summary'])->middleware('mentor');
 
-    // Student directory (community)
-    Route::get('/students', [StudentDirectoryController::class, 'index']);
+    // The community student directory was removed on purpose (privacy, client feedback C-1): no endpoint lists students.
 
     // Sessions & bookings
     Route::get('/sessions', [SessionController::class, 'index']);

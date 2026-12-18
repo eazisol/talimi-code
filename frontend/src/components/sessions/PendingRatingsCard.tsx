@@ -17,6 +17,7 @@ export function PendingRatingsCard() {
   });
   const rows = q.data ?? [];
   if (rows.length === 0) return null;
+  const studentOnly = rows.every((p) => p.rate === "student");
   return (
     <Card
       className="mb-6 flex flex-wrap items-center gap-3 border-primary/30 bg-primary/5 p-4"
@@ -24,8 +25,8 @@ export function PendingRatingsCard() {
     >
       <Star className="h-5 w-5 text-chart-4" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{r.title}</p>
-        <p className="text-sm text-muted-foreground">{r.help}</p>
+        <p className="font-semibold">{studentOnly ? r.titleStudent : r.title}</p>
+        <p className="text-sm text-muted-foreground">{studentOnly ? r.helpStudent : r.help}</p>
       </div>
       {rows.slice(0, 3).map((p) =>
         p.rate === "provider" ? (

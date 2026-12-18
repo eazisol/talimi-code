@@ -548,7 +548,9 @@ class SessionB4Test extends TestCase
         // B-30: pending = delivered but unpaid (the October session); the future accepted session is reported as expected.
         $this->assertEquals(34.00, $d['pending']);
         $this->assertEquals(17.00, $d['expected']);
-        $this->assertEquals(33.99, $d['this_month']);
+        // Client feedback X-2: month-to-date counts COMPLETED sessions only; the accepted future session is "expected this month".
+        $this->assertEquals(16.99, $d['this_month']);
+        $this->assertEquals(17.00, $d['expected_this_month']);
         $this->assertEquals(0.15, $d['fee_rate']);
         $this->assertEquals(33.99, $d['monthly'][5]['value']); // November
         $this->assertEquals(34.00, $d['monthly'][4]['value']); // October

@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { studentApi, type SearchResultsDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 type Hit = {
@@ -40,7 +41,16 @@ const DEBOUNCE_MS = 250;
  */
 export function GlobalSearch({ className }: { className?: string }) {
   const navigate = useNavigate();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
+  const { user } = useAuth();
+  // PROVIDER-G-7: providers search sessions, students and community, not summaries/courses/books.
+  const providerPlaceholder = {
+    en: "Search sessions, students, community…",
+    he: "חיפוש מפגשים, סטודנטים, קהילה…",
+    ar: "ابحث في الجلسات والطلاب والمجتمع…",
+  } as Record<string, string>;
+  const placeholder =
+    user?.role === "mentor" ? (providerPlaceholder[lang] ?? providerPlaceholder.en) : t.shell.searchPlaceholder;
   const listId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultsDto | null>(null);
@@ -289,7 +299,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         aria-activedescendant={
           showPanel && hits[active] ? `${listId}-${hits[active].key}` : undefined
         }
-        placeholder={t.shell.searchPlaceholder}
+        placeholder={placeholder}
         className="h-9 w-56 ps-9 lg:w-72"
         value={query}
         onChange={(event) => {

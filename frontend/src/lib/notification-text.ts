@@ -35,8 +35,8 @@ const TITLES: Record<string, Loc> = {
   "Your discussion was hidden": { ar: "تم إخفاء نقاشك", he: "הדיון שלך הוסתר" },
   "Your reply was hidden": { ar: "تم إخفاء ردك", he: "התגובה שלך הוסתרה" },
   "Your provider plan is active": {
-    ar: "خطة المزوّد الخاصة بك مفعّلة",
-    he: "תוכנית נותן השירות שלך פעילה",
+    ar: "خطة مقدّم الخدمة الخاصة بك مفعّلة",
+    he: "תוכנית ספק השירות שלך פעילה",
   },
   // Batch 8 additions — CM-B8-08 — NATIVE REVIEW PENDING
   "Reminder snoozed": { ar: "تم تأجيل التذكير", he: "התזכורת נדחתה" },
@@ -46,13 +46,25 @@ const TITLES: Record<string, Loc> = {
   "Goal completed": { ar: "تم بلوغ الهدف", he: "היעד הושג" },
   "New review": { ar: "تقييم جديد", he: "ביקורת חדשה" },
   "Session reminder": { ar: "تذكير بالجلسة", he: "תזכורת למפגש" },
-  "Welcome to Talimi": { ar: "مرحبًا بك في Talimi", he: "ברוכים הבאים ל-Talimi" },
+  "Welcome to Talimi": { ar: "مرحبًا بك في تعليمي", he: "ברוכים הבאים לתלימי" },
+  "New subject request": { ar: "طلب مادة جديد", he: "בקשת נושא חדשה" },
+  "Your subject request was approved": { ar: "تمت الموافقة على طلب المادة", he: "בקשת הנושא אושרה" },
+  "Your subject request was not approved": { ar: "لم تتم الموافقة على طلب المادة", he: "בקשת הנושא לא אושרה" },
+  "Google account disconnected": { ar: "تم فصل حساب Google", he: "חשבון Google נותק" },
 };
 
 const STATIC_BODIES: Record<string, Loc> = {
   "Your recording was uploaded and queued for processing.": {
     ar: "تم رفع تسجيلك وإضافته إلى قائمة المعالجة.",
     he: "ההקלטה שלך הועלתה והועברה לתור העיבוד.",
+  },
+  "Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.": {
+    ar: "فقدت تعليمي الوصول إلى حسابك في Google، لذا توقف Google Calendar وDrive عن العمل. أعد الاتصال من صفحة التقويم أو Drive.",
+    he: "תלימי איבדה גישה לחשבון Google שלך, ולכן Google Calendar ו-Drive הפסיקו לעבוד. התחברו מחדש מדף היומן או מ-Drive.",
+  },
+  "Talimi lost access to your Google account, so Google Calendar has stopped working. Reconnect from Sessions > Connect Google Calendar.": {
+    ar: "فقدت تعليمي الوصول إلى حسابك في Google، لذا توقف Google Calendar عن العمل. أعد الاتصال من الجلسات ← ربط Google Calendar.",
+    he: "תלימי איבדה גישה לחשבון Google שלך, ולכן Google Calendar הפסיק לעבוד. התחברו מחדש דרך מפגשים ← חיבור Google Calendar.",
   },
   "Your recording has been summarized.": {
     ar: "تم تلخيص تسجيلك.",

@@ -28,11 +28,15 @@ export type SessionDto = {
 export type MentorStudentDto = {
   id: number;
   name: string;
-  email?: string;
+  email?: string | null;
   level?: number | null;
   sessions_count: number;
+  /** Upcoming + completed sessions: a student is "active" when this is above 0. */
+  confirmed_count?: number;
   completed_count: number;
   total_spent: number;
+  /** Net earnings after the platform fee (same figure as the Earnings page). */
+  earned_net?: number;
   last_session_at?: string | null;
   next_session_at?: string | null;
 };
@@ -44,6 +48,7 @@ export type ReviewDto = {
   comment?: string | null;
   tags?: string[];
   status: "published" | "archived" | "flagged";
+  admin_reviewed?: boolean;
   student: { id: number; name?: string };
   mentor_slug?: string | null;
   created_at?: string;

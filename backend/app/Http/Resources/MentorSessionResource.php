@@ -34,7 +34,7 @@ class MentorSessionResource extends JsonResource
             'student' => [
                 'id' => $this->student_id,
                 'name' => $this->whenLoaded('student', fn () => $this->student?->name),
-                'email' => $this->whenLoaded('student', fn () => $this->student?->email),
+                'email' => $this->whenLoaded('student', fn () => $this->student?->emailVisibleTo($request->user()) ? $this->student->email : null),
             ],
             'review' => $this->whenLoaded('review', fn () => $this->review ? [
                 'id' => $this->review->id,

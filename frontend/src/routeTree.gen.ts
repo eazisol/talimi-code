@@ -41,6 +41,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RecordRouteImport } from './routes/record'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SessionsRouteImport } from './routes/sessions'
+import { Route as SharedRouteImport } from './routes/shared'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StudyRouteImport } from './routes/study'
@@ -251,6 +252,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SessionsRoute = SessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharedRoute = SharedRouteImport.update({
+  id: '/shared',
+  path: '/shared',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -542,6 +548,7 @@ export interface FileRoutesByFullPath {
   '/record': typeof RecordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sessions': typeof SessionsRoute
+  '/shared': typeof SharedRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/study': typeof StudyRoute
@@ -623,6 +630,7 @@ export interface FileRoutesByTo {
   '/record': typeof RecordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sessions': typeof SessionsRoute
+  '/shared': typeof SharedRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/study': typeof StudyRoute
@@ -707,6 +715,7 @@ export interface FileRoutesById {
   '/record': typeof RecordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sessions': typeof SessionsRoute
+  '/shared': typeof SharedRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/study': typeof StudyRoute
@@ -794,6 +803,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/reset-password'
     | '/sessions'
+    | '/shared'
     | '/signup'
     | '/sitemap.xml'
     | '/study'
@@ -875,6 +885,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/reset-password'
     | '/sessions'
+    | '/shared'
     | '/signup'
     | '/sitemap.xml'
     | '/study'
@@ -958,6 +969,7 @@ export interface FileRouteTypes {
     | '/record'
     | '/reset-password'
     | '/sessions'
+    | '/shared'
     | '/signup'
     | '/sitemap.xml'
     | '/study'
@@ -1044,6 +1056,7 @@ export interface RootRouteChildren {
   RecordRoute: typeof RecordRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SessionsRoute: typeof SessionsRoute
+  SharedRoute: typeof SharedRoute
   SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StudyRoute: typeof StudyRoute
@@ -1282,6 +1295,13 @@ declare module '@tanstack/react-router' {
       path: '/sessions'
       fullPath: '/sessions'
       preLoaderRoute: typeof SessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shared': {
+      id: '/shared'
+      path: '/shared'
+      fullPath: '/shared'
+      preLoaderRoute: typeof SharedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -1810,6 +1830,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecordRoute: RecordRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SessionsRoute: SessionsRoute,
+  SharedRoute: SharedRoute,
   SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StudyRoute: StudyRoute,

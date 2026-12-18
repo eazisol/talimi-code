@@ -7,6 +7,7 @@ import { Plus, Trash2, Save, Loader2, CalendarOff } from "lucide-react";
 import { toast } from "sonner";
 import { mentorApi, type AvailabilityException } from "@/lib/mentor-api";
 import { useAppT } from "@/lib/i18n-app";
+import { zoneLabel } from "@/lib/timezone";
 
 const TIMEZONES = [
   "Asia/Jerusalem",
@@ -35,7 +36,7 @@ function today() {
 }
 
 export function AvailabilityEditor() {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const ta = t.mentorB5.availability;
   // Starts empty: what is shown is exactly what is saved (no phantom sample windows).
   const [rules, setRules] = useState<Rule[]>([]);
@@ -44,7 +45,7 @@ export function AvailabilityEditor() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingTz, setSavingTz] = useState(false);
-  const [newException, setNewException] = useState({ date: today(), note: "" });
+  const [newException, setNewException] = useState({ date: today(), endDate: "", note: "" });
   const [addingException, setAddingException] = useState(false);
 
   useEffect(() => {
@@ -121,16 +122,20 @@ export function AvailabilityEditor() {
     try {
       const res = await mentorApi.addAvailabilityException({
         date: newException.date,
+        end_date: newException.endDate && newException.endDate !== newException.date ? newException.endDate : null,
         is_blocked: true,
         note: newException.note || null,
       });
       // apiRequest() already unwraps the `data` envelope.
-      const created = res as unknown as AvailabilityException | undefined;
+      const createdList = ([] as AvailabilityException[]).concat(
+        (res as unknown as AvailabilityException | AvailabilityException[] | undefined) ?? [],
+      );
       setExceptions((prev) => {
-        const next = created?.id ? [...prev.filter((e) => e.id !== created.id), created] : prev;
+        const ids = new Set(createdList.map((e) => e.id));
+        const next = createdList.length ? [...prev.filter((e) => !ids.has(e.id)), ...createdList] : prev;
         return next.sort((a, b) => a.date.localeCompare(b.date));
       });
-      setNewException({ date: today(), note: "" });
+      setNewException({ date: today(), endDate: "", note: "" });
       toast.success(ta.blocked);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : ta.blockFailed);
@@ -181,7 +186,7 @@ export function AvailabilityEditor() {
             {(TIMEZONES.includes(timezone) || !timezone ? TIMEZONES : [timezone, ...TIMEZONES]).map(
               (tz) => (
                 <option key={tz} value={tz}>
-                  {tz.replace(/_/g, " ")}
+                  {zoneLabel(tz, lang)} · {tz}
                 </option>
               ),
             )}
@@ -272,7 +277,7 @@ export function AvailabilityEditor() {
         <h3 className="mb-1 text-lg font-bold">{ta.daysOffTitle}</h3>
         <p className="mb-4 text-sm text-muted-foreground">{ta.daysOffHint}</p>
 
-        <div className="grid items-end gap-3 sm:grid-cols-[180px_1fr_auto]">
+        <div className="grid items-end gap-3 sm:grid-cols-[180px_180px_1fr_auto]">
           <div className="grid gap-1.5">
             <Label className="text-xs">{ta.date}</Label>
             <Input
@@ -281,6 +286,16 @@ export function AvailabilityEditor() {
               min={today()}
               value={newException.date}
               onChange={(e) => setNewException((p) => ({ ...p, date: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">{ta.dateTo}</Label>
+            <Input
+              type="date"
+              data-testid="avail-ex-date-to"
+              min={newException.date || today()}
+              value={newException.endDate}
+              onChange={(e) => setNewException((p) => ({ ...p, endDate: e.target.value }))}
             />
           </div>
           <div className="grid gap-1.5">

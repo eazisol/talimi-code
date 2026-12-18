@@ -171,21 +171,30 @@ class SessionController extends Controller
             ->orderByDesc('scheduled_at')
             ->get();
 
-        $students = $sessions->groupBy('student_id')->map(function ($rows) {
+        $commission = \App\Services\CommissionCalculator::fromConfig();
+        $now = now();
+
+        $students = $sessions->groupBy('student_id')->map(function ($rows) use ($user, $commission, $now) {
             $student = $rows->first()->student;
             $completed = $rows->where('status', 'completed');
+            // "Last" = the latest session that already took place; "Next" = the next CONFIRMED one (never a future cancelled/pending row).
+            $tookPlace = $rows->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at <= $now && in_array($s->status, ['completed', 'upcoming'], true));
 
             return [
                 'id' => $student?->id,
                 'name' => $student?->name,
-                'email' => $student?->email,
+                'email' => $student?->emailVisibleTo($user) ? $student->email : null,
                 'level' => $student?->level,
+                // D-5: an "active" student has at least one CONFIRMED (upcoming or completed) session; pending, declined and cancelled never count.
+                'confirmed_count' => $rows->whereIn('status', ['upcoming', 'completed'])->count(),
                 'sessions_count' => $rows->count(),
                 'completed_count' => $completed->count(),
+                // Net earnings after the platform fee, the same figure the Earnings page shows (feedback X-3).
+                'earned_net' => round($completed->sum(fn ($s) => $commission->netCents((int) $s->price_cents)) / 100, 2),
                 'total_spent' => round($completed->sum('price_cents') / 100, 2),
-                'last_session_at' => $rows->max('scheduled_at')?->toIso8601String(),
-                'next_session_at' => $rows->whereIn('status', ['pending', 'upcoming'])
-                    ->where('scheduled_at', '>=', now())->min('scheduled_at')?->toIso8601String(),
+                'last_session_at' => $tookPlace->max('scheduled_at')?->toIso8601String(),
+                'next_session_at' => $rows->where('status', 'upcoming')
+                    ->where('scheduled_at', '>=', $now)->min('scheduled_at')?->toIso8601String(),
             ];
         })->values();
 

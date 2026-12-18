@@ -131,9 +131,10 @@ const en = {
   ledgerAvailable: "Available",
   ledgerEarned: "Earned",
   ledgerClawback: "Refund clawback",
-  mine: "My earnings ledger",
+  mine: "Online payment ledger",
   holdDays: "Earnings are held for {days} days before they are available.",
-  noEntries: "No ledger entries yet.",
+  noEntries:
+    "No online payments recorded yet. Session earnings above are listed in the table; they appear here once a student pays by card through Talimi.",
 };
 
 const ar: typeof en = {
@@ -259,9 +260,10 @@ const ar: typeof en = {
   ledgerAvailable: "متاحة",
   ledgerEarned: "المكتسب",
   ledgerClawback: "استرداد من الأرباح",
-  mine: "دفتر أرباحي",
+  mine: "سجل المدفوعات الإلكترونية",
   holdDays: "تُحتجز الأرباح {days} أيام قبل أن تصبح متاحة.",
-  noEntries: "لا توجد قيود بعد.",
+  noEntries:
+    "لا توجد مدفوعات إلكترونية مسجلة بعد. أرباح الجلسات أعلاه مدرجة في الجدول، وتظهر هنا عندما يدفع الطالب بالبطاقة عبر تعليمي.",
 };
 
 const he: typeof en = {
@@ -276,7 +278,7 @@ const he: typeof en = {
   payWithCard: "שלמו בצורה מאובטחת דרך Stripe",
   redirecting: "פותחים את דף התשלום המאובטח…",
   testMode: "מצב בדיקה: לא יחויב כסף אמיתי.",
-  stripeNote: "התשלום מתבצע בדף המאובטח של Stripe. Talimi לא רואה את מספר הכרטיס שלכם.",
+  stripeNote: "התשלום מתבצע בדף המאובטח של Stripe. תלימי לא רואה את מספר הכרטיס שלכם.",
   noPrice: "לתוכנית זו אין עדיין מחיר במטבע ובתקופה שנבחרו.",
   alreadySubscribed: "יש לכם כבר מנוי פעיל. שנו או בטלו אותו בהגדרות החיוב.",
   verifying: "מאשרים את התשלום…",
@@ -329,7 +331,7 @@ const he: typeof en = {
     partially_refunded: "הוחזר חלקית",
     disputed: "במחלוקת",
   },
-  kind: { subscription: "מנוי", session: "מפגש", chat_package: "תשלום צ'אט" },
+  kind: { subscription: "מנוי", session: "מפגש", chat_package: "תשלום צ׳אט" },
   providerPlan: "תוכנית נותן שירות",
   providerPlanHelp: "שלמו על תוכנית נותן שירות בכרטיס. המחיר הוא מחיר התוכנית במטבע שנבחר ומוצג לפני התשלום.",
   subscribeNow: "הרשמה",
@@ -366,7 +368,7 @@ const he: typeof en = {
   reasonBuyer: "הקונה ביקש",
   reasonProvider: "נותן השירות ביטל",
   reasonSession: "המפגש התקיים (בדיקה ידנית)",
-  reasonChat: "חבילת צ'אט",
+  reasonChat: "חבילת צ׳אט",
   refundNote: "הערה פנימית (אופציונלי)",
   refundConfirm: "אני מאשר/ת את ההחזר. לא ניתן לבטל אותו.",
   refundRecommendation: "המלצת המדיניות",
@@ -380,16 +382,17 @@ const he: typeof en = {
   remaining: "יתרה להחזר",
   refundsList: "החזרים",
   payoutsTitle: "הכנסות ותשלומים לנותני שירות",
-  payoutsOff: "תשלומים אמיתיים כבויים. ההכנסות נרשמות בפנקס בלבד.",
+  payoutsOff: "תשלומים אמיתיים מושבתים כרגע. ההכנסות נרשמות בפנקס בלבד.",
   payoutsOwner: "נדרשת פעולת בעלים",
   payoutsOk: "מוכן",
   ledgerPending: "מוחזק (חלון ההחזר)",
   ledgerAvailable: "זמין",
   ledgerEarned: "הורווח",
   ledgerClawback: "קיזוז החזר",
-  mine: "פנקס ההכנסות שלי",
+  mine: "פנקס התשלומים המקוונים",
   holdDays: "ההכנסות מוחזקות {days} ימים לפני שהן זמינות.",
-  noEntries: "אין עדיין רשומות.",
+  noEntries:
+    "אין עדיין תשלומים מקוונים. הכנסות המפגשים מופיעות בטבלה שלמעלה, והן יופיעו כאן כשסטודנט ישלם בכרטיס דרך תלימי.",
 };
 
 const dicts = { en, ar, he } as const;

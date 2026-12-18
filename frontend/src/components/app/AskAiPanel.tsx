@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SafeMarkdown } from "@/components/ui/safe-markdown";
 import {
   Bot,
   X,
@@ -28,6 +29,7 @@ import {
   ChevronDown,
   CheckCircle2,
   XCircle,
+  Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +40,8 @@ import {
   type AiHistoryEntryDto,
   type RewriteProposal,
   type GraphProposal,
+  type AskMeta,
+  type TitleEditMeta,
 } from "@/lib/student-api";
 export type { GraphProposal, RewriteProposal } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
@@ -49,7 +53,19 @@ import { dateLocale } from "@/lib/i18n-lang";
 // ---------------------------------------------------------------------------
 
 type MsgRole = "user" | "assistant";
-type MsgAction = "ask" | "rewrite" | "graph";
+type MsgAction = "ask" | "rewrite" | "graph" | "edit";
+type Source = "material" | "general";
+/** What the host reports after trying to apply a proposal to the summary and SAVE it (AI-4/AI-5). */
+export type ApplyResult = { ok: true } | { ok: false; reason: "not_found" | "save_failed" };
+
+const SOURCE_KEY = "talimi-ask-source";
+function loadSource(): Source {
+  try {
+    return window.localStorage.getItem(SOURCE_KEY) === "general" ? "general" : "material";
+  } catch {
+    return "material";
+  }
+}
 
 export interface ChatMessage {
   /** undefined while the message is locally pending (not yet saved server-side) */
@@ -61,6 +77,13 @@ export interface ChatMessage {
   threadId?: number | null;
   selection?: string | null;
   createdAt?: string | null;
+  /** Answer source (AI-6): shown on every plain answer. */
+  source?: Source;
+  notInMaterial?: boolean;
+  /** The question that produced this answer, so "answer generally" can re-ask it. */
+  question?: string;
+  /** A real, saved change (AI-4). */
+  edit?: { applied: boolean; target: "title" | "body"; reason?: string; before?: string; after?: string; undone?: boolean };
 }
 
 export interface AskAiPanelProps {
@@ -74,12 +97,19 @@ export interface AskAiPanelProps {
    * Called when the user applies a rewrite proposal.
    * The host (summaries.$id.tsx) is responsible for patching the editor.
    */
-  onApplyRewrite?: (original: string, proposed: string) => void;
+  onApplyRewrite?: (original: string, proposed: string) => Promise<ApplyResult>;
   /**
    * Called when the user inserts a graph.
    * host should render a simple chart HTML string into the editor.
    */
-  onApplyGraph?: (proposal: GraphProposal) => void;
+  onApplyGraph?: (proposal: GraphProposal) => Promise<ApplyResult>;
+  /** The server changed the title (or undid that): the page must show it. */
+  onTitleChanged?: (title: string) => void;
+  /** Mode to open in when text was selected (default "rewrite"); `preselectedNonce` re-applies it for the same text. */
+  preselectedMode?: "ask" | "rewrite" | "graph";
+  preselectedNonce?: number;
+  /** Optional instruction to send as soon as the panel opens (Simplify / Shorten / Translate / Fix). */
+  preselectedInstruction?: string;
   /**
    * Pre-fills the selection/context field (e.g. text the user highlighted).
    * When provided, the panel defaults to rewrite mode.
@@ -116,14 +146,19 @@ function historyEntryToMessages(entry: AiHistoryEntryDto): [ChatMessage, ChatMes
     threadId: entry.thread_id,
     createdAt: entry.created_at,
   };
+  const meta = entry.action === "ask" ? (entry.proposal as AskMeta | null) : null;
+  const edit = entry.action === "edit" ? (entry.proposal as TitleEditMeta | null) : null;
   const aiMsg: ChatMessage = {
     id: entry.id,
     role: "assistant",
     text: entry.answer,
     action: (entry.action as MsgAction) || "ask",
-    proposal: entry.proposal,
+    proposal: entry.action === "rewrite" || entry.action === "graph" ? (entry.proposal as RewriteProposal | GraphProposal) : null,
     threadId: entry.thread_id,
     createdAt: entry.created_at,
+    question: entry.question,
+    ...(meta && typeof meta === "object" && "source" in meta ? { source: meta.source, notInMaterial: meta.not_in_material } : {}),
+    ...(edit && typeof edit === "object" && "after" in edit ? { edit: { applied: true, target: "title" as const, before: edit.before, after: edit.after, undone: edit.undone } } : {}),
   };
   return [userMsg, aiMsg];
 }
@@ -194,7 +229,7 @@ function UserBubble({ msg, t }: { msg: ChatMessage; t: ReturnType<typeof useAppT
             "{msg.selection.length > 100 ? msg.selection.slice(0, 100) + "…" : msg.selection}"
           </p>
         )}
-        <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+        <SafeMarkdown text={msg.text} />
       </div>
       <span className="mb-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
         {t.aiPanel.you}
@@ -203,19 +238,43 @@ function UserBubble({ msg, t }: { msg: ChatMessage; t: ReturnType<typeof useAppT
   );
 }
 
+type Tr = ReturnType<typeof useAppT>["t"];
+
+function SourceBadge({ source, t }: { source: Source; t: Tr }) {
+  return (
+    <p
+      className="mt-1.5 text-[10px] font-medium text-muted-foreground"
+      data-testid={`answer-source-${source}`}
+    >
+      {source === "material" ? t.aiPanel.sourceLabelMaterial : t.aiPanel.sourceLabelGeneral}
+    </p>
+  );
+}
+
 function AiBubble({
   msg,
   onApplyRewrite,
   onApplyGraph,
+  onUndoEdit,
+  onAnswerGenerally,
   t,
 }: {
   msg: ChatMessage;
-  onApplyRewrite?: (original: string, proposed: string) => void;
-  onApplyGraph?: (p: GraphProposal) => void;
-  t: ReturnType<typeof useAppT>["t"];
+  onApplyRewrite?: (original: string, proposed: string) => Promise<ApplyResult>;
+  onApplyGraph?: (p: GraphProposal) => Promise<ApplyResult>;
+  onUndoEdit?: (msg: ChatMessage) => Promise<boolean>;
+  onAnswerGenerally?: (question: string) => void;
+  t: Tr;
 }) {
-  const [rewriteApplied, setRewriteApplied] = useState<null | "applied" | "discarded">(null);
-  const [graphInserted, setGraphInserted] = useState(false);
+  // "saving" blocks a double click; success is only shown after the host confirmed the SAVE.
+  const [rewriteState, setRewriteState] = useState<
+    null | "saving" | "applied" | "discarded" | "not_found" | "save_failed"
+  >(null);
+  const [graphState, setGraphState] = useState<null | "saving" | "applied" | "save_failed">(null);
+  const [undoState, setUndoState] = useState<null | "working" | "done" | "failed">(null);
+
+  const failText = (s: "not_found" | "save_failed") =>
+    s === "not_found" ? t.aiPanel.applyNotFound : t.aiPanel.applyFailed;
 
   return (
     <div className="flex items-end gap-2">
@@ -229,8 +288,51 @@ function AiBubble({
           {t.aiPanel.ai}
         </span>
         <div className="rounded-2xl rounded-es-sm bg-secondary/70 px-4 py-2.5 text-sm">
-          {/* Rewrite proposal */}
-          {msg.action === "rewrite" && msg.proposal && "original" in msg.proposal ? (
+          {msg.action === "edit" && msg.edit ? (
+            /* A persisted edit (or an honest "not changed") */
+            <div className="space-y-2" data-testid="ai-edit-result">
+              {msg.edit.applied ? (
+                <>
+                  <p className="text-xs font-semibold text-success">{t.aiPanel.titleChanged}</p>
+                  <p className="text-xs text-muted-foreground line-through" dir="auto">
+                    {msg.edit.before}
+                  </p>
+                  <p className="font-medium" dir="auto">
+                    {msg.edit.after}
+                  </p>
+                  {msg.edit.undone || undoState === "done" ? (
+                    <p className="text-xs text-muted-foreground">{t.aiPanel.undone}</p>
+                  ) : (
+                    onUndoEdit && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-3 text-xs"
+                        disabled={undoState === "working"}
+                        onClick={async () => {
+                          setUndoState("working");
+                          setUndoState((await onUndoEdit(msg)) ? "done" : "failed");
+                        }}
+                      >
+                        <Undo2 className="h-3.5 w-3.5" /> {t.aiPanel.undo}
+                      </Button>
+                    )
+                  )}
+                  {undoState === "failed" && (
+                    <p className="text-xs text-destructive" role="alert">
+                      {t.aiPanel.undoFailed}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  {msg.edit.reason === "EDIT_NOT_SUPPORTED"
+                    ? t.aiPanel.editNotSupported
+                    : t.aiPanel.editNoChange}
+                </p>
+              )}
+            </div>
+          ) : msg.action === "rewrite" && msg.proposal && "original" in msg.proposal ? (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-foreground">
                 {t.aiPanel.proposedVersion}
@@ -238,36 +340,51 @@ function AiBubble({
               <p className="whitespace-pre-wrap leading-relaxed">
                 {(msg.proposal as RewriteProposal).proposed}
               </p>
-              {rewriteApplied === null && onApplyRewrite && (
-                <div className="mt-2 flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="brand"
-                    className="h-7 gap-1 px-3 text-xs"
-                    onClick={() => {
-                      onApplyRewrite(
-                        (msg.proposal as RewriteProposal).original,
-                        (msg.proposal as RewriteProposal).proposed,
-                      );
-                      setRewriteApplied("applied");
-                    }}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> {t.aiPanel.apply}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1 px-3 text-xs"
-                    onClick={() => setRewriteApplied("discarded")}
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> {t.aiPanel.discard}
-                  </Button>
-                </div>
+              {(rewriteState === null ||
+                rewriteState === "saving" ||
+                rewriteState === "not_found" ||
+                rewriteState === "save_failed") &&
+                onApplyRewrite && (
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="brand"
+                      className="h-7 gap-1 px-3 text-xs"
+                      disabled={rewriteState === "saving"}
+                      onClick={async () => {
+                        setRewriteState("saving");
+                        const r = await onApplyRewrite(
+                          (msg.proposal as RewriteProposal).original,
+                          (msg.proposal as RewriteProposal).proposed,
+                        );
+                        setRewriteState(r.ok ? "applied" : r.reason);
+                      }}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                      {rewriteState === "saving" ? t.aiPanel.applySaving : t.aiPanel.apply}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 px-3 text-xs"
+                      disabled={rewriteState === "saving"}
+                      onClick={() => setRewriteState("discarded")}
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> {t.aiPanel.discard}
+                    </Button>
+                  </div>
+                )}
+              {rewriteState === "applied" && (
+                <p className="text-xs text-success" data-testid="rewrite-saved">
+                  {t.aiPanel.applySaved}
+                </p>
               )}
-              {rewriteApplied === "applied" && (
-                <p className="text-xs text-success">{t.aiPanel.rewriteApplied}</p>
+              {(rewriteState === "not_found" || rewriteState === "save_failed") && (
+                <p className="text-xs text-destructive" role="alert">
+                  {failText(rewriteState)}
+                </p>
               )}
-              {rewriteApplied === "discarded" && (
+              {rewriteState === "discarded" && (
                 <p className="text-xs text-muted-foreground">{t.aiPanel.rewriteDiscarded}</p>
               )}
             </div>
@@ -280,27 +397,58 @@ function AiBubble({
               <div className="rounded-lg border border-border/60 bg-background p-2 overflow-x-auto">
                 <SimpleBarChart proposal={msg.proposal as GraphProposal} />
               </div>
-              {!graphInserted && onApplyGraph && (
+              {graphState !== "applied" && onApplyGraph && (
                 <Button
                   size="sm"
                   variant="brand"
                   className="h-7 gap-1 px-3 text-xs"
-                  onClick={() => {
-                    onApplyGraph(msg.proposal as GraphProposal);
-                    setGraphInserted(true);
+                  disabled={graphState === "saving"}
+                  onClick={async () => {
+                    setGraphState("saving");
+                    const r = await onApplyGraph(msg.proposal as GraphProposal);
+                    setGraphState(r.ok ? "applied" : "save_failed");
                   }}
                 >
-                  <BarChart3 className="h-3.5 w-3.5" /> {t.aiPanel.insertGraph}
+                  <BarChart3 className="h-3.5 w-3.5" />{" "}
+                  {graphState === "saving" ? t.aiPanel.applySaving : t.aiPanel.insertGraph}
                 </Button>
               )}
-              {graphInserted && <p className="text-xs text-success">{t.aiPanel.graphInserted}</p>}
+              {graphState === "applied" && (
+                <p className="text-xs text-success">{t.aiPanel.graphInserted}</p>
+              )}
+              {graphState === "save_failed" && (
+                <p className="text-xs text-destructive" role="alert">
+                  {t.aiPanel.applyFailed}
+                </p>
+              )}
             </div>
           ) : msg.action === "graph" && !msg.proposal && msg.createdAt !== null ? (
             /* The answer arrived and holds no chartable data (while it is still loading createdAt is null) */
             <p className="text-muted-foreground">{t.aiPanel.noGraphData}</p>
+          ) : msg.notInMaterial ? (
+            /* AI-6: the answer is not in the student's material; never silently answer generally */
+            <div className="space-y-2" data-testid="not-in-material">
+              <p className="text-muted-foreground">{t.aiPanel.notInMaterial}</p>
+              {onAnswerGenerally && msg.question && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-3 text-xs"
+                  onClick={() => onAnswerGenerally(msg.question as string)}
+                >
+                  {t.aiPanel.answerGenerally}
+                </Button>
+              )}
+              <SourceBadge source="material" t={t} />
+            </div>
           ) : (
             /* Plain answer */
-            <p className="whitespace-pre-wrap leading-relaxed text-foreground/90">{msg.text}</p>
+            <>
+              <SafeMarkdown text={msg.text} className="text-foreground/90" />
+              {msg.action === "ask" && msg.source && msg.createdAt !== null && (
+                <SourceBadge source={msg.source} t={t} />
+              )}
+            </>
           )}
         </div>
       </div>
@@ -341,7 +489,11 @@ export function AskAiPanel({
   onClose,
   onApplyRewrite,
   onApplyGraph,
+  onTitleChanged,
   preselectedText,
+  preselectedMode,
+  preselectedNonce,
+  preselectedInstruction,
 }: AskAiPanelProps) {
   const { t } = useAppT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -351,6 +503,17 @@ export function AskAiPanel({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [mode, setMode] = useState<"ask" | "rewrite" | "graph">("ask");
+  const [source, setSourceState] = useState<Source>(() =>
+    typeof window === "undefined" ? "material" : loadSource(),
+  );
+  function setSource(next: Source) {
+    setSourceState(next);
+    try {
+      window.localStorage.setItem(SOURCE_KEY, next);
+    } catch {
+      /* the choice just is not remembered */
+    }
+  }
   const [selection, setSelection] = useState(preselectedText ?? "");
   const [instruction, setInstruction] = useState("");
   /** thread_id of the last sent message, used for follow-up context */
@@ -361,12 +524,13 @@ export function AskAiPanel({
 
   // Sync preselected text from parent (e.g. user highlighted something).
   useEffect(() => {
-    if (preselectedText && preselectedText !== selection) {
+    if (preselectedText) {
       setSelection(preselectedText);
-      setMode("rewrite");
+      setMode(preselectedMode ?? "rewrite");
+      if (preselectedInstruction) setInput(preselectedInstruction);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectedText]);
+  }, [preselectedText, preselectedMode, preselectedNonce]);
 
   // Load conversation history once per summaryId.
   useEffect(() => {
@@ -426,15 +590,18 @@ export function AskAiPanel({
     return false;
   }, [sending, mode, input, selection]);
 
-  const send = useCallback(async () => {
-    if (!canSend) return;
+  const send = useCallback(async (override?: { question: string; source: Source }) => {
+    if (!override && !canSend) return;
+    if (override && sending) return;
     setSending(true);
     setSendError("");
 
-    const question = input.trim();
+    const question = override ? override.question : input.trim();
+    const askSource = override ? override.source : source;
     const payload = {
       summary_id: summaryId,
-      action: mode,
+      action: override ? ("ask" as const) : mode,
+      ...(mode === "ask" || override ? { source: askSource } : {}),
       ...(question ? { question } : {}),
       ...(selection.trim() ? { selection: selection.trim() } : {}),
       ...(mode === "rewrite" && instruction.trim() ? { instruction: instruction.trim() } : {}),
@@ -444,8 +611,8 @@ export function AskAiPanel({
     // Optimistically add user message.
     const optimisticUser: ChatMessage = {
       role: "user",
-      text: mode === "graph" ? question || t.aiPanel.graphMode : question,
-      action: mode,
+      text: mode === "graph" && !override ? question || t.aiPanel.graphMode : question,
+      action: override ? "ask" : mode,
       selection: selection.trim() || null,
       createdAt: new Date().toISOString(),
     };
@@ -453,11 +620,11 @@ export function AskAiPanel({
     const optimisticAi: ChatMessage = {
       role: "assistant",
       text: "…",
-      action: mode,
+      action: override ? "ask" : mode,
       createdAt: null,
     };
     setMessages((prev) => [...prev, optimisticUser, optimisticAi]);
-    setInput("");
+    if (!override) setInput("");
 
     try {
       const result = await studentApi.askAi(payload);
@@ -470,10 +637,24 @@ export function AskAiPanel({
           text:
             result.answer ??
             (result.action === "graph" && !result.proposal ? t.aiPanel.noGraphData : ""),
-          action: (result.action as MsgAction) || mode,
+          action: result.edit ? "edit" : (result.action as MsgAction) || mode,
           proposal: result.proposal ?? null,
           threadId: result.thread_id ?? null,
           createdAt: new Date().toISOString(),
+          question,
+          ...(result.source ? { source: result.source, notInMaterial: !!result.not_in_material } : {}),
+          ...(result.edit
+            ? {
+                id: result.edit.history_id ?? result.history_id ?? undefined,
+                edit: {
+                  applied: result.edit.applied,
+                  target: result.edit.target,
+                  reason: result.edit.reason,
+                  before: result.edit.before,
+                  after: result.edit.after,
+                },
+              }
+            : {}),
         };
         return [...without, aiMsg];
       });
@@ -491,6 +672,11 @@ export function AskAiPanel({
         });
       }
 
+      // AI-4: the server really changed the title: the page shows it now (success is never claimed before this).
+      if (result.edit?.applied && result.edit.target === "title" && result.edit.after) {
+        onTitleChanged?.(result.edit.after);
+      }
+
       // Track thread for follow-ups.
       // On the first message, set thread_id = history_id of that first question.
       // On subsequent messages, keep the existing thread_id.
@@ -498,15 +684,37 @@ export function AskAiPanel({
         setThreadId(result.history_id);
       }
     } catch (err) {
-      setSendError(normalizeError(err, t));
+      setSendError(
+        err instanceof ApiError && err.code === "EDIT_CONFLICT"
+          ? t.aiPanel.editConflict
+          : normalizeError(err, t),
+      );
       // Remove the optimistic placeholder.
       setMessages((prev) => prev.slice(0, -2));
       // QA C-01: the question must not disappear when the assistant fails: put it back so the student can retry.
-      setInput((current) => current || question);
+      if (!override) setInput((current) => current || question);
     } finally {
       setSending(false);
     }
-  }, [canSend, input, instruction, mode, selection, summaryId, t, threadId]);
+  }, [canSend, input, instruction, mode, selection, sending, source, summaryId, t, threadId, onTitleChanged]);
+
+  /** Undo a persisted title edit; false when the title was changed again since (never overwrites newer work). */
+  const undoEdit = useCallback(
+    async (msg: ChatMessage): Promise<boolean> => {
+      if (!msg.id) return false;
+      try {
+        const r = await studentApi.undoAiEdit(summaryId, msg.id);
+        onTitleChanged?.(r.title);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === msg.id && m.edit ? { ...m, edit: { ...m.edit, undone: true } } : m)),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [summaryId, onTitleChanged],
+  );
 
   function startNewConversation() {
     setThreadId(null);
@@ -603,6 +811,8 @@ export function AskAiPanel({
               msg={msg}
               onApplyRewrite={onApplyRewrite}
               onApplyGraph={onApplyGraph}
+              onUndoEdit={undoEdit}
+              onAnswerGenerally={(q) => void send({ question: q, source: "general" })}
               t={t}
             />
           ),
@@ -640,6 +850,34 @@ export function AskAiPanel({
             className="mb-2 min-h-[56px] resize-none text-xs"
             dir="auto"
           />
+        )}
+        {/* AI-6: answer source (remembered) */}
+        {mode === "ask" && (
+          <div
+            className="mb-2 flex gap-1"
+            role="radiogroup"
+            aria-label={t.aiPanel.sourceMaterial + " / " + t.aiPanel.sourceGeneral}
+            data-testid="ask-source"
+          >
+            {(["material", "general"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={source === s}
+                data-testid={`ask-source-${s}`}
+                onClick={() => setSource(s)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  source === s
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary/50 text-muted-foreground hover:bg-secondary",
+                )}
+              >
+                {s === "material" ? t.aiPanel.sourceMaterial : t.aiPanel.sourceGeneral}
+              </button>
+            ))}
+          </div>
         )}
         {/* Instruction / question input */}
         <div className="flex gap-2">

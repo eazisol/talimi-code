@@ -18,6 +18,7 @@ class StoreQuizRequest extends FormRequest
     {
         return [
             'title' => 'nullable|string|max:255',
+            'language' => 'nullable|string|in:en,he,ar,fr,es',
 
             // A summary is owned through its lecture, so scope the existence
             // check to lectures belonging to the authenticated user.

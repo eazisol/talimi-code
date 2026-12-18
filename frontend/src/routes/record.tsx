@@ -141,7 +141,7 @@ const acceptedExtensions = ["mp3", "mp4", "mpeg", "mpga", "m4a", "wav", "webm", 
 const acceptedVideoExtensions = ["mp4", "webm", "mov", "m4v"];
 const acceptedBookExtensions = ["pdf", "epub"];
 const MAX_BOOK_UPLOAD_BYTES = 100 * 1024 * 1024;
-const MAX_BOOK_UPLOAD_LABEL = "100MB";
+const MAX_BOOK_UPLOAD_LABEL = "100 MB";
 
 function hasAudioExtension(name: string) {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
@@ -898,7 +898,21 @@ function RecordPage() {
                     {dragging ? t.record.dropToAdd : t.record.dropOrBrowse}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {fill(t.record.formats, { limit: MAX_UPLOAD_LABEL })}
+                    {fill(t.record.formats, { limit: "" })
+                      .split(/(MP3, MP4, MPEG, MPGA, M4A, WAV, WEBM|)/)
+                      .map((part, i) =>
+                        part === "" ? (
+                          <bdi key={i} dir="ltr">
+                            {MAX_UPLOAD_LABEL}
+                          </bdi>
+                        ) : part.startsWith("MP3,") ? (
+                          <bdi key={i} dir="ltr">
+                            {part}
+                          </bdi>
+                        ) : (
+                          part
+                        ),
+                      )}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {t.record.videosConverted}

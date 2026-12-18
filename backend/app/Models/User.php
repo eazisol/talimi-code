@@ -47,7 +47,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'phone', 'password', 'role', 'locale',
         'country', 'college_id', 'major_id', 'study_year',
-        'avatar_path', 'bio', 'level', 'status', 'notification_preferences',
+        'avatar_path', 'bio', 'level', 'status', 'notification_preferences', 'show_email', 'accept_message_requests',
         'email_verified_at',
     ];
 
@@ -99,6 +99,19 @@ class User extends Authenticatable
         defer(fn () => \App\Jobs\SendPasswordResetEmailJob::dispatchSync($id, (string) $token));
     }
 
+    /**
+     * Provider feedback ST-3: an e-mail address is shown to another person only when its owner switched it on
+     * (default off). The owner and administrators always see it.
+     */
+    public function emailVisibleTo(?self $viewer): bool
+    {
+        if (! $viewer) {
+            return false;
+        }
+
+        return $viewer->id === $this->id || $viewer->role === 'admin' || (bool) $this->show_email;
+    }
+
     protected function casts(): array
     {
         return [
@@ -109,6 +122,9 @@ class User extends Authenticatable
             'level' => 'integer',
             'notification_preferences' => 'array',
             'provider_plan_active' => 'boolean',
+            'show_email' => 'boolean',
+            'accept_message_requests' => 'boolean',
+            'username_changed_at' => 'datetime',
             'provider_plan_activated_at' => 'datetime',
             'google_scopes' => 'array',
             'google_token_expires_at' => 'datetime',

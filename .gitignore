@@ -85,3 +85,6 @@ audit/remediation/live-acceptance-2026-11-27/
 audit/remediation/feature-status-2026-11-30-live.csv
 audit/remediation/integration-management-live-2026-11-30.csv
 /audit
+
+# Client feedback source archive (never commit)
+feedbacks.zip

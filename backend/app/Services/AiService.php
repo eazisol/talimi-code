@@ -79,6 +79,12 @@ class AiService
         return $this->gemini->extractFromDocument($lecture);
     }
 
+    /** Generic stage call for the structured summary pipeline (routed like a summary). */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
+    {
+        return $this->providerFor('summary')->generateStageText($stage, $systemPrompt, $prompt, $lecture, $json);
+    }
+
     // -------------------------------------------------------------------------
     // Summarization — routed to configured provider
     // -------------------------------------------------------------------------
@@ -104,9 +110,9 @@ class AiService
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
-        return $this->providerFor('quiz')->generateQuizQuestions($content, $count, $lecture);
+        return $this->providerFor('quiz')->generateQuizQuestions($content, $count, $lecture, $language);
     }
 
     /**

@@ -16,7 +16,7 @@ class MarkdownService
 
     private const MATH_MARKERS = '/[_^\\\\]/';
 
-    public static function toHtml(string $markdown): string
+    public static function toHtml(string $markdown, bool $rtl = false): string
     {
         if (self::$converter === null) {
             self::$converter = new GithubFlavoredMarkdownConverter([
@@ -24,6 +24,15 @@ class MarkdownService
                 'allow_unsafe_links' => false,
             ]);
         }
+
+        // ```diagram blocks become safe table markup (DiagramRenderer); an invalid block disappears, raw JSON is never shown.
+        $diagrams = [];
+        $markdown = preg_replace_callback('/^```diagram[ \t]*\n(.*?)\n```[ \t]*$/ms', function (array $m) use (&$diagrams, $rtl) {
+            $token = 'TALIMIDIAGRAM'.count($diagrams).'X';
+            $diagrams[$token] = DiagramRenderer::render($m[1], $rtl) ?? '';
+
+            return "\n".$token."\n";
+        }, $markdown) ?? $markdown;
 
         // Markdown reads `_6\text{H}_` as emphasis and eats the underscores, which turned
         // chemical formulas into garbage. Park each maths span behind an inert token, convert,
@@ -46,6 +55,10 @@ class MarkdownService
                 fn (string $span) => htmlspecialchars($span, ENT_NOQUOTES, 'UTF-8'),
                 $parked,
             ));
+        }
+
+        foreach ($diagrams as $token => $rendered) {
+            $html = str_replace('<p>'.$token.'</p>', $rendered, $html);
         }
 
         // Trim wrapping <p> tags around a single heading so the editor treats it as a block.

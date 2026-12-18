@@ -37,6 +37,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { isFirstVisit } from "@/lib/first-visit";
 import { fill, useAppT, errorMessage } from "@/lib/i18n-app";
+import { CONVERSATIONS_UNREAD_KEY } from "@/lib/message-unread";
+import { sessionHasEnded } from "@/lib/session-phase";
 import { mentorApi } from "@/lib/mentor-api";
 import {
   AVATAR_TINTS,
@@ -105,9 +107,12 @@ function MentorDashboard() {
     ...q,
   });
   const conversationsQ = useQuery({
-    queryKey: ["mentor", "dash", "conversations"],
+    queryKey: CONVERSATIONS_UNREAD_KEY,
     queryFn: messagesApi.conversations,
     ...q,
+    // PROVIDER-D-4: the unread card follows new messages and reads without a reload.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
   const earningsQ = useQuery({
     queryKey: ["mentor", "earnings", "summary"],
@@ -118,6 +123,8 @@ function MentorDashboard() {
   const profile = profileQ.data;
   const sessions = sessionsQ.data ?? [];
   const students = studentsQ.data ?? [];
+  // D-5: only students with at least one confirmed (upcoming or completed) session are "active".
+  const activeStudents = students.filter((s) => (s.confirmed_count ?? s.completed_count) > 0);
   const money = (n?: number) => `$${(n ?? 0).toFixed(2)}`;
 
   // ---- derived figures (all from the data above) ---------------------------------------------
@@ -151,11 +158,11 @@ function MentorDashboard() {
   const stats = [
     {
       label: t.mentor.activeStudents,
-      value: ready(studentsQ) ? String(students.length) : DASH,
+      value: ready(studentsQ) ? String(activeStudents.length) : DASH,
       icon: Users,
       tint: "bg-chart-1",
       delta: ready(studentsQ)
-        ? fill(t.mentor.withUpcoming, { count: students.filter((s) => s.next_session_at).length })
+        ? fill(t.mentor.withUpcoming, { count: activeStudents.filter((s) => s.next_session_at).length })
         : "",
     },
     {
@@ -247,7 +254,7 @@ function MentorDashboard() {
         <Button asChild variant="hero" size="sm" className="gap-1.5">
           <Link to="/mentor/profile">
             <Eye className="h-4 w-4" />{" "}
-            <span className="hidden sm:inline">{t.mentor.viewPublicProfile}</span>
+            <span>{t.mentor.viewPublicProfile}</span>
           </Link>
         </Button>
       }
@@ -470,14 +477,18 @@ function MentorDashboard() {
                   ) : (
                     <Clock className="h-3 w-3" />
                   )}
-                  {s.status === "upcoming" ? t.mentor.confirmed : t.mentor.pending}
+                  {s.status === "upcoming"
+                    ? sessionHasEnded(s)
+                      ? t.mentorSessions.statusAwaiting
+                      : t.mentor.confirmed
+                    : t.mentor.pending}
                 </Badge>
-                {s.type === "zoom" && !s.meeting_url && s.status === "upcoming" && (
+                {s.type === "zoom" && !s.meeting_url && s.status === "upcoming" && !sessionHasEnded(s) && (
                   <Badge variant="outline" className="shrink-0">
                     {t.mentorSessions.meetingPending}
                   </Badge>
                 )}
-                {s.type === "zoom" && s.meeting_url && s.status === "upcoming" && (
+                {s.type === "zoom" && s.meeting_url && s.status === "upcoming" && !sessionHasEnded(s) && (
                   <Button asChild variant="soft" size="sm" className="shrink-0 gap-1">
                     <a href={s.meeting_url} target="_blank" rel="noreferrer">
                       <Video className="h-4 w-4" /> {t.mentor.join}

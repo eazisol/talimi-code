@@ -159,7 +159,11 @@ function ReviewsPage() {
                       {formatSession(r.created_at).date}
                     </span>
                   </div>
-                  {r.comment && <p className="mt-2 text-sm text-muted-foreground">{r.comment}</p>}
+                  {r.comment && (
+                    <p dir="auto" className="mt-2 text-sm text-muted-foreground">
+                      {r.comment}
+                    </p>
+                  )}
                   {r.tags?.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {r.tags.map((tag) => (
@@ -171,7 +175,10 @@ function ReviewsPage() {
                   ) : null}
                 </div>
                 <div className="flex gap-2">
-                  {r.status !== "flagged" && (
+                  {r.status !== "flagged" && r.admin_reviewed && (
+                    <span className="text-xs text-muted-foreground">{t.mentorReviews.reviewedByTalimi}</span>
+                  )}
+                  {r.status !== "flagged" && !r.admin_reviewed && (
                     <Button
                       size="sm"
                       variant="ghost"

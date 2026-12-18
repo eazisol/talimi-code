@@ -212,6 +212,8 @@ class MentorProfileController extends Controller
     {
         $data = $request->validate([
             'date' => ['required', 'date'],
+            // PROVIDER-SE-3: block a whole range (inclusive) in one request. Whole days only, at most 92 days.
+            'end_date' => ['sometimes', 'nullable', 'date', 'after_or_equal:date'],
             'is_blocked' => ['sometimes', 'boolean'],
             'start_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'end_time' => ['sometimes', 'nullable', 'date_format:H:i'],
@@ -219,6 +221,26 @@ class MentorProfileController extends Controller
         ]);
 
         $profile = $this->activeProfileFor($request);
+
+        if (! empty($data['end_date']) && $data['end_date'] !== $data['date']) {
+            $from = \Illuminate\Support\Carbon::parse($data['date'])->startOfDay();
+            $to = \Illuminate\Support\Carbon::parse($data['end_date'])->startOfDay();
+            if ($from->diffInDays($to) > 91) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['end_date' => 'You can block at most 92 days at once.']);
+            }
+            $created = [];
+            for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+                // whereDate: the column may be stored as a datetime, so a plain equality would miss existing rows.
+                $row = MentorAvailabilityException::where('mentor_profile_id', $profile->id)
+                    ->whereDate('date', $day->toDateString())->whereNull('start_time')->first()
+                    ?? new MentorAvailabilityException(['mentor_profile_id' => $profile->id, 'date' => $day->toDateString(), 'start_time' => null]);
+                $row->fill(['is_blocked' => $data['is_blocked'] ?? true, 'end_time' => null, 'note' => $data['note'] ?? null])->save();
+                $created[] = $row;
+            }
+
+            return response()->json(['data' => $created], 201);
+        }
+
         $exception = MentorAvailabilityException::updateOrCreate(
             [
                 'mentor_profile_id' => $profile->id,

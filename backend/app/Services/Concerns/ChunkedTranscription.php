@@ -455,6 +455,18 @@ trait ChunkedTranscription
             throw new AiRequestFailedException('The transcript is incomplete, so no summary was created. You can retry this lecture.');
         }
 
+        if (config('media.transcription.timestamps') && $leaves->contains(fn ($l) => preg_match('/^\s*\[\d{1,3}:\d{2}/m', (string) $l->transcript))) {
+            $merged = \App\Services\TimestampedTranscript::mergeChunks($leaves->map(fn ($l) => [
+                'start_ms' => (int) $l->start_ms, 'overlap_ms' => (int) $l->overlap_ms, 'duration_ms' => (int) $l->duration_ms, 'transcript' => $l->transcript,
+            ]));
+            $flags = array_merge($merged['flags'], \App\Services\TimestampedTranscript::coverageFlags($merged['segments'], $totalMs));
+            if ($flags !== []) {
+                Log::warning('Timestamped transcript has quality flags', ['lecture_id' => $lecture->id, 'flags' => array_slice($flags, 0, 20)]);
+            }
+
+            return $merged['text'];
+        }
+
         return TranscriptMerger::merge($leaves->pluck('transcript')->all());
     }
 

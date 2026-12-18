@@ -1,7 +1,7 @@
 import { dateLocale } from "@/lib/i18n-lang";
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Bell, CheckCheck, Loader2, Wifi, WifiOff } from "lucide-react";
+import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { AppShell, type AppRole } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -52,7 +52,7 @@ function NotificationsPage() {
   const { t } = useAppT();
   const role = roleFor(auth.user?.role);
   const [tab, setTab] = useState<"all" | "unread">("all");
-  const { notifications, unreadCount, loading, error, live, markRead, markAllRead } =
+  const { notifications, unreadCount, loading, error, markRead, markAllRead } =
     useNotifications();
 
   const rows = useMemo(
@@ -82,18 +82,7 @@ function NotificationsPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t.notifications.body}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge
-            variant="outline"
-            className="gap-1.5 font-normal text-muted-foreground"
-            title={live ? t.notifications.liveTitle : t.notifications.offlineTitle}
-          >
-            {live ? (
-              <Wifi className="h-3.5 w-3.5 text-primary" />
-            ) : (
-              <WifiOff className="h-3.5 w-3.5" />
-            )}
-            {live ? t.notifications.live : t.notifications.offline}
-          </Badge>
+          {/* PROVIDER-N-2: the "Live" indicator was removed; real-time delivery still runs, it is just not shown. */}
           <Badge variant={unreadCount > 0 ? "default" : "secondary"}>
             {fill(t.notifications.unreadCount, { count: unreadCount })}
           </Badge>

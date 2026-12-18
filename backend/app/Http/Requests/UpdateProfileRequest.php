@@ -46,6 +46,8 @@ class UpdateProfileRequest extends FormRequest
             'locale' => 'sometimes|in:en,he,ar',
             'avatar' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
             'bio' => 'nullable|string|max:1000',
+            'show_email' => 'sometimes|boolean',
+            'accept_message_requests' => 'sometimes|boolean',
             'notification_preferences' => 'sometimes|array',
             'notification_preferences.*' => 'boolean',
         ];

@@ -21,6 +21,8 @@ class ForumThreadResource extends JsonResource
                 'level' => $this->user?->study_year
                     ? $this->user->study_year.ordinalSuffix($this->user->study_year).' Year'
                     : null,
+                // Locale-neutral value: the client renders the year label in the viewer's language.
+                'study_year' => $this->user?->study_year ? (int) $this->user->study_year : null,
             ],
             'upvotes' => (int) ($this->upvotes_count ?? 0),
             'likes' => (int) ($this->likes_count ?? 0),

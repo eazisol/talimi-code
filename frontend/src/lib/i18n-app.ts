@@ -208,7 +208,7 @@ const base = {
     welcome: "Welcome back, {name} 👋",
     welcomeFirst: "Welcome, {name} 👋",
     heroBody:
-      "You have {sessions} sessions today, {chats} chat awaiting a reply and {requests} new requests.",
+      "You have {sessions, plural, one {# session} other {# sessions}} today, {chats, plural, one {# chat awaiting a reply} other {# chats awaiting a reply}} and {requests, plural, one {# new request} other {# new requests}}.",
     viewStudents: "View my students",
     activeStudents: "Active students",
     sessionsThisMonth: "Sessions this month",
@@ -221,11 +221,11 @@ const base = {
     editServices: "Edit services & pricing",
     editServicesBody: "Set an accessible price for each service you offer.",
     chatPerQuestion: "Chat — per question ($)",
-    zoomPer30: "Zoom call — per 30 min ($)",
+    zoomPer30: "Video session · 30 min — price ($)",
     savePricing: "Save pricing",
-    chat: "Chat",
+    chat: "Chat question",
     chatHint: "Short question / clarification",
-    zoomCall: "Zoom call",
+    zoomCall: "Video session · 30 min",
     zoomHint: "Live 1-on-1 · per 30 min",
     weeklyAvailability: "Weekly availability",
     availabilityHint: "Tap a day to toggle when you accept sessions.",
@@ -354,7 +354,7 @@ const baseAr: BaseDict = {
     switchToLearning: "التبديل إلى التعلّم",
     loadingAccount: "جارٍ تحميل حسابك…",
     signInTitle: "سجّل الدخول للمتابعة",
-    signInBody: "مساحة عملك في تلِلمي خاصة وتتطلب حسابًا.",
+    signInBody: "مساحة عملك في تعليمي خاصة وتتطلب حسابًا.",
     logIn: "تسجيل الدخول",
     noAccessTitle: "ليس لديك صلاحية الوصول إلى هذه المنطقة",
     noAccessAdmins: "هذا القسم مخصص لمشرفي المنصة فقط.",
@@ -421,7 +421,7 @@ const baseAr: BaseDict = {
     welcome: "مرحبًا بعودتك، {name}",
     welcomeFirst: "مرحبًا بك، {name}",
     studentFallback: "طالب",
-    heroBody: "ارفع محاضرة ودع تلِلمي يحوّلها إلى ملخص دراسي واضح.",
+    heroBody: "ارفع محاضرة ودع تعليمي يحوّلها إلى ملخص دراسي واضح.",
     streak: "سلسلة الدراسة",
     days: "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
     noActivity: "لا يوجد نشاط دراسي بعد.",
@@ -475,7 +475,7 @@ const baseAr: BaseDict = {
     viewPublicProfile: "عرض الملف العام",
     welcome: "مرحبًا بعودتك، {name} 👋",
     welcomeFirst: "مرحبًا بك، {name} 👋",
-    heroBody: "لديك {sessions} جلسات اليوم، و{chats} محادثة بانتظار الرد، و{requests} طلبات جديدة.",
+    heroBody: "لديك {sessions, plural, zero {# جلسة} one {جلسة واحدة} two {جلستان} few {# جلسات} many {# جلسة} other {# جلسة}} اليوم، و{chats, plural, zero {# محادثة} one {محادثة واحدة} two {محادثتان} few {# محادثات} many {# محادثة} other {# محادثة}} بانتظار الرد، و{requests, plural, zero {# طلب} one {طلب واحد} two {طلبان} few {# طلبات} many {# طلبًا} other {# طلب}} جديدة.",
     viewStudents: "عرض طلابي",
     activeStudents: "الطلاب النشطون",
     sessionsThisMonth: "جلسات هذا الشهر",
@@ -489,12 +489,12 @@ const baseAr: BaseDict = {
     editServices: "تعديل الخدمات والأسعار",
     editServicesBody: "حدّد سعرًا مناسبًا لكل خدمة تقدّمها.",
     chatPerQuestion: "محادثة — لكل سؤال ($)",
-    zoomPer30: "مكالمة زوم — لكل 30 دقيقة ($)",
+    zoomPer30: "جلسة فيديو · 30 دقيقة — السعر ($)",
     savePricing: "حفظ الأسعار",
-    chat: "محادثة",
+    chat: "سؤال عبر المحادثة",
     chatHint: "سؤال قصير / توضيح",
-    zoomCall: "مكالمة زوم",
-    zoomHint: "مباشرة فردية · لكل 30 دقيقة",
+    zoomCall: "جلسة فيديو · 30 دقيقة",
+    zoomHint: "جلسة فردية مباشرة · لكل 30 دقيقة",
     weeklyAvailability: "التوفر الأسبوعي",
     availabilityHint: "اضغط على يوم لتبديل متى تقبل الجلسات.",
     weekdays: ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"],
@@ -610,7 +610,7 @@ const baseHe: BaseDict = {
     Home: "בית",
     Record: "הקלטה",
     Study: "למידה",
-    Chats: "צ'אטים",
+    Chats: "צ׳אטים",
     "Report a problem": "דיווח על תקלה",
   },
   shell: {
@@ -736,7 +736,7 @@ const baseHe: BaseDict = {
     viewPublicProfile: "צפייה בפרופיל הציבורי",
     welcome: "ברוכים השבים, {name} 👋",
     welcomeFirst: "ברוכים הבאים, {name} 👋",
-    heroBody: "יש לכם {sessions} מפגשים היום, {chats} צ'אט שממתין לתשובה ו-{requests} בקשות חדשות.",
+    heroBody: "יש לכם {sessions, plural, one {מפגש אחד} two {2 מפגשים} other {# מפגשים}} היום, {chats, plural, one {שאלה בצ׳אט אחת שממתינה} two {2 שאלות בצ׳אט שממתינות} other {# שאלות בצ׳אט שממתינות}} לתשובה ו{requests, plural, one {בקשה חדשה אחת} two {2 בקשות חדשות} other {# בקשות חדשות}}.",
     viewStudents: "צפייה בסטודנטים שלי",
     activeStudents: "סטודנטים פעילים",
     sessionsThisMonth: "מפגשים החודש",
@@ -748,13 +748,13 @@ const baseHe: BaseDict = {
     edit: "עריכה",
     editServices: "עריכת שירותים ומחירים",
     editServicesBody: "קבע מחיר נגיש לכל שירות שאתה מציע.",
-    chatPerQuestion: "צ'אט — לשאלה ($)",
-    zoomPer30: "שיחת זום — ל-30 דקות ($)",
+    chatPerQuestion: "צ׳אט — לשאלה ($)",
+    zoomPer30: "מפגש וידאו · 30 דק׳ — מחיר ($)",
     savePricing: "שמרו מחירים",
-    chat: "צ'אט",
+    chat: "שאלה בצ׳אט",
     chatHint: "שאלה קצרה / הבהרה",
-    zoomCall: "שיחת זום",
-    zoomHint: "אחד על אחד בשידור חי · ל-30 דקות",
+    zoomCall: "מפגש וידאו · 30 דק׳",
+    zoomHint: "מפגש אישי בשידור חי · לכל 30 דקות",
     weeklyAvailability: "זמינות שבועית",
     availabilityHint: "הקש על יום כדי לשנות מתי אתה מקבל מפגשים.",
     weekdays: ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"],
@@ -922,19 +922,19 @@ export const appDictionaries = dictionaries;
 /** Fills `{name}` placeholders and ICU-style plurals: `{count, plural, one {# day} other {# days}}`. */
 export function fill(template: string, values: Record<string, string | number>) {
   const withPlurals = template.replace(
-    /\{(\w+), plural,((?:\s*\w+\s*\{[^{}]*\})+)\s*\}/g,
+    /\{(\w+), plural,((?:\s*=?\w+\s*\{[^{}]*\})+)\s*\}/g,
     (match, key: string, body: string) => {
       if (!(key in values)) return match;
       const count = Number(values[key]);
       const options: Record<string, string> = {};
-      for (const m of body.matchAll(/(\w+)\s*\{([^{}]*)\}/g)) options[m[1]] = m[2];
+      for (const m of body.matchAll(/(=?\w+)\s*\{([^{}]*)\}/g)) options[m[1]] = m[2];
       let category = "other";
       try {
         category = new Intl.PluralRules(currentLang()).select(count);
       } catch {
         /* unsupported locale: use "other" */
       }
-      const chosen = options[category] ?? options.other ?? "";
+      const chosen = options[`=${count}`] ?? options[category] ?? options.other ?? "";
       return chosen.replace(/#/g, String(count));
     },
   );

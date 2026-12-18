@@ -51,6 +51,33 @@ class LectureController extends Controller
         return response()->json($intake->createdResponse($lecture), 201);
     }
 
+    /** A short-lived signed URL to the owner's own recording (used by clickable summary timestamps). */
+    public function audioLink(Request $request, int $id): JsonResponse
+    {
+        $lecture = $request->user()->lectures()->findOrFail($id);
+        if (! $lecture->audio_path || ! \Illuminate\Support\Facades\Storage::disk('private')->exists($lecture->audio_path)) {
+            return response()->json(['message' => 'No recording available'], 404);
+        }
+        $expires = now()->addMinutes(30);
+
+        return response()->json([
+            'url' => \Illuminate\Support\Facades\URL::temporarySignedRoute('lecture.audio', $expires, ['lecture' => $lecture->id], absolute: true),
+            'expires_at' => $expires->toIso8601String(),
+        ]);
+    }
+
+    /** Signed, expiring stream of the recording (Range requests supported). */
+    public function audio(Request $request, int $lecture)
+    {
+        $l = \App\Models\Lecture::findOrFail($lecture);
+        abort_unless($l->audio_path && \Illuminate\Support\Facades\Storage::disk('private')->exists($l->audio_path), 404);
+
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('private')->path($l->audio_path), [
+            'Content-Type' => $l->audio_mime ?: 'audio/mpeg',
+            'Cache-Control' => 'private, max-age=0',
+        ]);
+    }
+
     public function show(Request $request, int $id): JsonResponse
     {
         $lecture = $request->user()

@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { tx } from "@/lib/i18n-app";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -207,10 +208,9 @@ function Login() {
                 {t.loginPage.forgot}
               </Link>
             </div>
-            <Input
+            <PasswordInput
               id="password"
               name="password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}

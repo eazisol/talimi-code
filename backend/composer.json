@@ -16,6 +16,7 @@
         "laravel/socialite": "^5.16",
         "laravel/tinker": "^3.0",
         "league/commonmark": "^2.8",
+        "mpdf/mpdf": "^8.3",
         "stevebauman/purify": "^6.3"
     },
 

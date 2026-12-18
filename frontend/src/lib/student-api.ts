@@ -34,6 +34,7 @@ export type BookDto = {
 };
 export type SummaryDto = {
   id: string | number;
+  lecture_id?: string | number | null;
   title: string;
   content_markdown?: string;
   content_html?: string;
@@ -157,13 +158,17 @@ export type GraphProposal = {
   labels: string[];
   data: number[];
 };
+/** Stored with a plain answer: which mode produced it (AI-6). */
+export type AskMeta = { source: "material" | "general"; not_in_material: boolean };
+/** Stored with a persisted title edit (AI-4). */
+export type TitleEditMeta = { target: "title"; before: string; after: string; undone: boolean };
 export type AiHistoryEntryDto = {
   id: number;
   question: string;
   selection: string | null;
   answer: string;
-  action: "ask" | "rewrite" | "graph";
-  proposal: RewriteProposal | GraphProposal | null;
+  action: "ask" | "rewrite" | "graph" | "edit";
+  proposal: RewriteProposal | GraphProposal | AskMeta | TitleEditMeta | null;
   thread_id: number | null;
   created_at: string | null;
 };
@@ -696,12 +701,25 @@ export const studentApi = {
     summary_id?: string | number;
     selection?: string;
     thread_id?: number | null;
-    action?: "ask" | "rewrite" | "graph";
+    action?: "ask" | "rewrite" | "graph" | "edit";
     instruction?: string;
+    source?: "material" | "general";
+    base_updated_at?: string;
   }) =>
     apiRequest<{
       answer?: string;
       action?: string;
+      source?: "material" | "general";
+      not_in_material?: boolean;
+      edit?: {
+        applied: boolean;
+        target: "title" | "body";
+        reason?: string;
+        before?: string;
+        after?: string;
+        history_id?: number;
+        updated_at?: string | null;
+      };
       proposal?: RewriteProposal | GraphProposal | null;
       summary_id?: number | null;
       history_id?: number | null;
@@ -712,6 +730,10 @@ export const studentApi = {
     toList<AiHistoryEntryDto>(
       (await apiRequest<unknown>(`/summaries/${summaryId}/ai-history`)) as never,
     ),
+  undoAiEdit: (summaryId: string | number, id: number) =>
+    apiRequest<{ title: string }>(`/summaries/${summaryId}/ai-history/${id}/undo`, {
+      method: "POST",
+    }),
   deleteAiHistory: (summaryId: string | number, id: number) =>
     apiRequest<{ message: string }>(`/summaries/${summaryId}/ai-history/${id}`, {
       method: "DELETE",

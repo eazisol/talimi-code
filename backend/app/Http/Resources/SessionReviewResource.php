@@ -17,6 +17,8 @@ class SessionReviewResource extends JsonResource
             'comment' => $this->comment,
             'tags' => $this->tags ?? [],
             'status' => $this->status,
+            // PROVIDER-R-1: true once an admin has ruled on a reported review; the provider cannot report it again.
+            'admin_reviewed' => $this->admin_reviewed_at !== null,
             'student' => [
                 'id' => $this->student_id,
                 'name' => $this->whenLoaded('student', fn () => $this->student?->name),

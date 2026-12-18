@@ -60,7 +60,7 @@ const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function NotFoundView() {
   const { t } = useAppT();
   return (
-    <AppShell title={t.providerProfile.notFoundTitle} activeLabel="Providers">
+    <AppShell title={t.providerProfile.notFoundTitle} activeLabel="Providers" role="auto">
       <div className="grid place-items-center py-20 text-center">
         <p className="text-muted-foreground">{t.providerProfile.notFoundBody}</p>
         <Button asChild variant="brand" className="mt-4">
@@ -199,7 +199,7 @@ function MentorProfile() {
   }
 
   return (
-    <AppShell title={t.providerProfile.title} activeLabel="Providers">
+    <AppShell title={t.providerProfile.title} activeLabel="Providers" role="auto">
       <div className="mx-auto max-w-4xl">
         <Link
           to="/mentors"

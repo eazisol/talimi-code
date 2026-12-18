@@ -105,7 +105,11 @@ class ProcessLectureJob implements ShouldQueue
                 $this->lecture->update(['status' => LectureStatus::Summarizing]);
                 $this->lecture->reportProgress('summarizing');
 
-                $summaryData = $ai->summarize($this->lecture, $transcript);
+                // Structured pipeline when an administrator turned it on (Platform Settings), else the unchanged single call.
+                $pipelineMode = (string) config('ai_pipeline.mode', 'off');
+                $summaryData = in_array($pipelineMode, ['review', 'study', 'full'], true)
+                    ? app(\App\Services\SummaryPipeline\SummaryPipeline::class, ['ai' => $ai])->run($this->lecture, $transcript, $pipelineMode)
+                    : $ai->summarize($this->lecture, $transcript);
                 $this->lecture->reportProgress('summarized');
 
                 $markdownContent = $summaryData['content'];
@@ -113,7 +117,7 @@ class ProcessLectureJob implements ShouldQueue
                     'lecture_id' => $this->lecture->id,
                     'title' => $this->lecture->title,
                     'content_markdown' => $markdownContent,
-                    'content_html' => MarkdownService::toHtml($markdownContent),
+                    'content_html' => MarkdownService::toHtml($markdownContent, in_array($this->lecture->language, ['ar', 'he'], true)),
                     'transcript' => $transcript,
                     'language' => $this->lecture->language,
                     'tokens_used' => $summaryData['tokens_used'],

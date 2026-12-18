@@ -1,5 +1,7 @@
 import { dateLocale } from "@/lib/i18n-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CONVERSATIONS_UNREAD_KEY } from "@/lib/message-unread";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -105,6 +107,7 @@ export function LiveMessages({
   initialConversationId?: number;
 }) {
   const { t } = useAppT();
+  const queryClient = useQueryClient();
   const auth = useAuth();
   const isProvider = auth.me?.user.role === "mentor";
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -178,6 +181,8 @@ export function LiveMessages({
     try {
       const { conversation, messages: list, me } = await messagesApi.thread(conversationId);
       if (activeIdRef.current !== conversationId) return;
+      // Opening a thread marks it read on the server: refresh the sidebar and dashboard counters.
+      void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_UNREAD_KEY });
       setThreadError("");
       setMessages((prev) => (showSpinner ? list : mergeMessages(prev, list)));
       if (list.length)
@@ -212,7 +217,7 @@ export function LiveMessages({
     } finally {
       if (showSpinner && activeIdRef.current === conversationId) setThreadLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -500,10 +505,10 @@ export function LiveMessages({
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">
+                <p dir="auto" className="truncate text-sm font-semibold">
                   {c.counterpart.name ?? t.messages.conversation}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p dir="auto" className="truncate text-xs text-muted-foreground">
                   {c.last_message?.body ?? c.subject ?? t.messages.noMessagesYet}
                 </p>
               </div>

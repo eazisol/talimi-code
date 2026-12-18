@@ -18,7 +18,7 @@ export function qaMail(tag) {
   const m = /^([^@+\s]+)(?:\+[^@\s]*)?@([^@\s]+)$/.exec(QA_MAILBOX);
   return m ? `${m[1]}+${tag}@${m[2]}` : `qa+${tag}@example.invalid`;
 }
-export const OUT = path.resolve(here, "..", "..", "audit", "remediation", "live-acceptance-2026-11-27");
+export const OUT = process.env.LIVE_OUT ? path.resolve(process.env.LIVE_OUT) : path.resolve(here, "..", "..", "audit", "remediation", "live-acceptance-2026-11-27");
 export const WORK = process.env.LIVE_WORK ?? path.join(here, ".work"); // generated media + QA account file (gitignored)
 mkdirSync(OUT, { recursive: true });
 mkdirSync(WORK, { recursive: true });

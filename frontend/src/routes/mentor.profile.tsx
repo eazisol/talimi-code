@@ -1,3 +1,5 @@
+import { AvailabilitySummaryCard } from "@/components/mentor/AvailabilitySummaryCard";
+import { zoneLabel } from "@/lib/timezone";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { languageName } from "@/lib/language-names";
 import { useQuery } from "@tanstack/react-query";
@@ -69,7 +71,7 @@ function MentorPublicProfile() {
         <Button asChild variant="outline" size="sm" className="gap-1.5">
           <Link to="/mentor/settings">
             <Pencil className="h-4 w-4" />{" "}
-            <span className="hidden sm:inline">{t.mentorProfile.edit}</span>
+            <span>{t.mentorProfile.edit}</span>
           </Link>
         </Button>
       }
@@ -227,9 +229,12 @@ function MentorPublicProfile() {
                 </div>
               </div>
               <Button asChild variant="hero" className="mt-4 w-full">
-                <Link to="/mentors">{t.mentorProfile.viewInMarketplace}</Link>
+                <Link to="/mentors/$id" params={{ id: String(profile.id) }}>
+                  {t.mentorProfile.viewInMarketplace}
+                </Link>
               </Button>
             </Card>
+            <AvailabilitySummaryCard timezone={profile.timezone ? zoneLabel(profile.timezone, lang as "en" | "ar" | "he") : null} />
           </div>
         </div>
       )}

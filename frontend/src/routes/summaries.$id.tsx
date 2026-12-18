@@ -1,5 +1,5 @@
 import { dateLocale, dateOnlyLocale } from "@/lib/i18n-lang";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { AskAiPanel, buildGraphHtml, type GraphProposal } from "@/components/app/AskAiPanel";
+import {
+  AskAiPanel,
+  buildGraphHtml,
+  type ApplyResult,
+  type GraphProposal,
+} from "@/components/app/AskAiPanel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,6 +41,8 @@ import {
   BookOpen,
   Save,
   Bot,
+  Wand2,
+  BarChart3,
   FolderInput,
   HelpCircle,
   FolderPlus,
@@ -77,7 +84,7 @@ const HIGHLIGHT_COLORS: { label: string; value: string; className: string }[] = 
   { label: "Pink", value: "#fbcfe8", className: "bg-pink-200" },
 ];
 import { toList } from "@/lib/api";
-import { apiDownload, ApiError } from "@/lib/api";
+import { apiDownload, apiRequest, ApiError } from "@/lib/api";
 import { isTalimiMobileApp } from "@/lib/mobile-app";
 import { cn } from "@/lib/utils";
 import { setChromeHidden } from "@/lib/ui-chrome";
@@ -85,6 +92,8 @@ import { toast } from "sonner";
 import { announceStudentDataChange } from "@/lib/student-refresh";
 import { simplifyInlineMath } from "@/lib/math-text";
 import { fill, useAppT, tx } from "@/lib/i18n-app";
+import { SafeMarkdown } from "@/components/ui/safe-markdown";
+import { ShareByUsername } from "@/components/app/ShareByUsername";
 
 export const Route = createFileRoute("/summaries/$id")({
   head: () => ({ meta: [{ title: "Summary — Talimi" }] }),
@@ -289,7 +298,7 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
 
 function SummaryDetail() {
   const { id } = Route.useParams();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState("");
@@ -302,6 +311,33 @@ function SummaryDetail() {
   const [courses, setCourses] = useState<CourseDto[]>([]);
   const [deckId, setDeckId] = useState<string | number | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  // Clickable timestamps (#t=SECONDS links in the summary) seek the owner's own recording.
+  const [lectureId, setLectureId] = useState<string | number | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const pendingSeek = useRef<number | null>(null);
+  const seekTo = useCallback(
+    async (seconds: number) => {
+      pendingSeek.current = seconds;
+      if (audioUrl && audioRef.current) {
+        audioRef.current.currentTime = seconds;
+        void audioRef.current.play().catch(() => undefined);
+        return;
+      }
+      if (lectureId == null) return;
+      try {
+        const r = await apiRequest<{ url: string }>(`/lectures/${lectureId}/audio-link`);
+        setAudioUrl(r.url);
+      } catch {
+        toast.error(
+          { en: "The recording is no longer available.", he: "ההקלטה אינה זמינה עוד.", ar: "التسجيل لم يعد متاحًا." }[
+            lang as "en" | "he" | "ar"
+          ] ?? "The recording is no longer available.",
+        );
+      }
+    },
+    [audioUrl, lectureId, lang],
+  );
   const [createdAt, setCreatedAt] = useState<string | null>(null);
 
   // Highlight → actions
@@ -318,6 +354,22 @@ function SummaryDetail() {
   // Persistent AI chat panel (CM-B3).
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelPreselected, setPanelPreselected] = useState<string | undefined>(undefined);
+  // AI-5: which selection action opened the panel (a nonce re-applies it for the same text).
+  const [panelMode, setPanelMode] = useState<"ask" | "rewrite" | "graph">("ask");
+  const [panelNonce, setPanelNonce] = useState(0);
+  const [panelInstruction, setPanelInstruction] = useState<string | undefined>(undefined);
+  function openSelectionAction(
+    mode: "ask" | "rewrite" | "graph",
+    text: string | undefined,
+    instruction?: string,
+  ) {
+    setPanelPreselected(text);
+    setPanelMode(mode);
+    setPanelInstruction(instruction);
+    setPanelNonce((n) => n + 1);
+    setPanelOpen(true);
+    setSelection(null);
+  }
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveText, setMoveText] = useState("");
   const [folders, setFolders] = useState<FolderDto[]>([]);
@@ -424,6 +476,7 @@ function SummaryDetail() {
         setCourseDraft(summary.course?.name ?? "");
         setDeckId(summary.deck_id ?? null);
         setDuration(summary.lecture?.duration_seconds ?? null);
+        setLectureId(summary.lecture_id ?? null);
         setCreatedAt(summary.created_at ?? null);
         setFolders(summary.folders ?? []);
       })
@@ -907,56 +960,67 @@ function SummaryDetail() {
     setAskError("");
   }
 
-  /** Apply a rewrite proposal from the AI panel into the content editable. */
-  function applyRewrite(original: string, proposedText: string) {
+  /**
+   * Save what is in the editor right now. On failure the editor goes back to `previousHtml`, so the page never shows a
+   * change that the server does not have (AI-4/AI-5: success is reported only after this resolves true).
+   */
+  async function persistEditor(previousHtml: string): Promise<boolean> {
     const el = contentRef.current;
-    if (!el) return;
+    if (!el) return false;
+    const nextHtml = el.innerHTML;
+    const nextMarkdown = htmlToMarkdown(nextHtml);
+    try {
+      await studentApi.updateSummary(id, { content_html: nextHtml, content_markdown: nextMarkdown });
+      setBody(nextMarkdown);
+      setInitialHtml(nextHtml);
+      setDirty(false);
+      return true;
+    } catch {
+      el.innerHTML = previousHtml;
+      applyLanguageDirection(el, contentDir);
+      appliedHtmlRef.current = el.innerHTML;
+      setHtml(el.innerHTML);
+      return false;
+    }
+  }
+
+  /** Apply a rewrite proposal from the AI panel to the selected passage ONLY, then save it. */
+  async function applyRewrite(original: string, proposedText: string): Promise<ApplyResult> {
+    const el = contentRef.current;
+    if (!el) return { ok: false, reason: "save_failed" };
     // The proposal is model output (and can be steered by the document text): it is only ever text.
     const proposed = proposedText
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/\n/g, "<br>");
-    // Try to do a text-level replacement in the HTML.
-    const currentHtml = el.innerHTML;
-    const escaped = original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // Replace the first occurrence that matches the original text content.
-    // We use a simple text search rather than DOM walking for reliability.
-    const idx = el.innerText.indexOf(original);
-    if (idx !== -1) {
-      // Find and replace inside innerHTML by matching escaped text.
-      const replaced = currentHtml.replace(escaped, () => proposed);
-      if (replaced !== currentHtml) {
-        el.innerHTML = replaced;
-        applyLanguageDirection(el, contentDir);
-        commitHistory(el.innerHTML);
-        appliedHtmlRef.current = el.innerHTML;
-        setHtml(el.innerHTML);
-        setDirty(true);
-        return;
-      }
-    }
-    // Fallback: append the proposed text as a new paragraph if exact match fails.
-    el.innerHTML = currentHtml + `<p>${proposed}</p>`;
+    const previousHtml = el.innerHTML;
+    const escaped = escapeHtml(original).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const replaced = previousHtml.replace(new RegExp(escaped), () => proposed);
+    // No exact match: change NOTHING (never append text somewhere else) and say so.
+    if (replaced === previousHtml) return { ok: false, reason: "not_found" };
+    el.innerHTML = replaced;
     applyLanguageDirection(el, contentDir);
     commitHistory(el.innerHTML);
     appliedHtmlRef.current = el.innerHTML;
     setHtml(el.innerHTML);
-    setDirty(true);
+    const saved = await persistEditor(previousHtml);
+    return saved ? { ok: true } : { ok: false, reason: "save_failed" };
   }
 
-  /** Insert a graph (as inline SVG / HTML) into the editor. */
-  function applyGraph(proposal: GraphProposal) {
+  /** Insert a chart (an inline PNG) at the end of the summary and save it. */
+  async function applyGraph(proposal: GraphProposal): Promise<ApplyResult> {
     const el = contentRef.current;
-    if (!el) return;
-    const graphHtml = buildGraphHtml(proposal);
-    el.innerHTML = el.innerHTML + graphHtml;
+    if (!el) return { ok: false, reason: "save_failed" };
+    const previousHtml = el.innerHTML;
+    el.innerHTML = previousHtml + buildGraphHtml(proposal);
     applyLanguageDirection(el, contentDir);
     commitHistory(el.innerHTML);
     appliedHtmlRef.current = el.innerHTML;
     setHtml(el.innerHTML);
-    setDirty(true);
-    toast.success(t.aiPanel?.graphInserted ?? "Graph inserted.");
+    const saved = await persistEditor(previousHtml);
+    if (saved) toast.success(t.aiPanel?.graphInserted ?? "Graph inserted.");
+    return saved ? { ok: true } : { ok: false, reason: "save_failed" };
   }
 
   // Loaded with the page, then kept in step locally as questions are asked or removed.
@@ -1382,10 +1446,34 @@ function SummaryDetail() {
                             <Sparkles className="h-3.5 w-3.5" /> {t.summaryEditor.tip}
                           </p>
                         )}
+                        {audioUrl && (
+                          <audio
+                            ref={audioRef}
+                            data-testid="summary-audio"
+                            className="sticky top-16 z-20 mb-3 w-full"
+                            src={audioUrl}
+                            controls
+                            preload="metadata"
+                            onLoadedMetadata={() => {
+                              if (pendingSeek.current != null && audioRef.current) {
+                                audioRef.current.currentTime = pendingSeek.current;
+                                void audioRef.current.play().catch(() => undefined);
+                                pendingSeek.current = null;
+                              }
+                            }}
+                          />
+                        )}
                         <div
                           ref={contentRef}
                           dir={contentDir}
                           style={{ textAlign: contentDir === "rtl" ? "right" : undefined }}
+                          onClickCapture={(e) => {
+                            const a = (e.target as HTMLElement).closest?.('a[href^="#t="]');
+                            if (!a || editing) return;
+                            e.preventDefault();
+                            const s = Number((a.getAttribute("href") ?? "").slice(3));
+                            if (Number.isFinite(s) && s >= 0) void seekTo(s);
+                          }}
                           onMouseUp={onSelect}
                           onTouchEnd={onTouchSelectionEnd}
                           onKeyUp={onSelect}
@@ -1600,13 +1688,44 @@ function SummaryDetail() {
                                 variant="ghost"
                                 size="sm"
                                 className="h-10 gap-1.5"
-                                onClick={() => {
-                                  setPanelPreselected(selection?.text ?? undefined);
-                                  setPanelOpen(true);
-                                  setSelection(null);
-                                }}
+                                data-testid="selection-ask"
+                                onClick={() => openSelectionAction("ask", selection?.text)}
                               >
-                                <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
+                                <Bot className="h-4 w-4" /> {t.aiPanel.askAboutThis}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                data-testid="selection-change"
+                                onClick={() => openSelectionAction("rewrite", selection?.text)}
+                              >
+                                <Wand2 className="h-4 w-4" /> {t.aiPanel.changeThis}
+                              </Button>
+                              {([
+                                ["quickSimplify", "Simplify this passage."],
+                                ["quickShorten", "Shorten this passage."],
+                                ["quickTranslate", "Translate this passage."],
+                                ["quickFix", "Fix mistakes in this passage."],
+                              ] as const).map(([key, instruction]) => (
+                                <Button
+                                  key={key}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-10"
+                                  onClick={() => openSelectionAction("rewrite", selection?.text, instruction)}
+                                >
+                                  {t.aiPanel[key]}
+                                </Button>
+                              ))}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                data-testid="selection-visual"
+                                onClick={() => openSelectionAction("graph", selection?.text)}
+                              >
+                                <BarChart3 className="h-4 w-4" /> {t.aiPanel.createVisual}
                               </Button>
                               <Button
                                 variant="ghost"
@@ -1666,7 +1785,7 @@ function SummaryDetail() {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-6">
+          <div className="space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
             {/* AI Chat Panel toggle card */}
             <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
               <Bot className="h-6 w-6 text-primary" />
@@ -1707,6 +1826,8 @@ function SummaryDetail() {
                 <Check className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
               </Button>
             </Card>
+
+            <ShareByUsername summaryId={Number(id)} />
 
             {/* Everything asked about this summary through Ask AI, newest first. */}
             <Card className="border-border/70 p-5 shadow-soft">
@@ -1759,9 +1880,7 @@ function SummaryDetail() {
                         })}
                       </p>
                     )}
-                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90">
-                      {entry.answer}
-                    </p>
+                    <SafeMarkdown text={entry.answer} className="mt-2 text-foreground/90" />
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground">
                         {entry.created_at
@@ -1794,6 +1913,32 @@ function SummaryDetail() {
         </div>
       </div>
 
+      {/* STUDENT-AI-1: on phones the sidebar sits below the text, so the actions are pinned above the tab bar. */}
+      <div
+        data-testid="summary-mobile-actions"
+        className="fixed inset-x-0 bottom-16 z-40 flex gap-2 border-t border-border bg-background/95 p-2 backdrop-blur-xl lg:hidden"
+      >
+        <Button
+          variant="brand"
+          size="sm"
+          className="h-auto min-h-9 flex-1 whitespace-normal py-2"
+          onClick={() => {
+            setPanelPreselected(undefined);
+            setPanelOpen(true);
+          }}
+        >
+          <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto min-h-9 flex-1 whitespace-normal py-2"
+          onClick={() => void generateQuestions()}
+        >
+          <Check className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
+        </Button>
+      </div>
+
       {/* Persistent AI chat panel (CM-B3) */}
       <AskAiPanel
         summaryId={id}
@@ -1801,7 +1946,11 @@ function SummaryDetail() {
         onClose={() => setPanelOpen(false)}
         onApplyRewrite={applyRewrite}
         onApplyGraph={applyGraph}
+        onTitleChanged={setTitle}
         preselectedText={panelPreselected}
+        preselectedMode={panelMode}
+        preselectedNonce={panelNonce}
+        preselectedInstruction={panelInstruction}
       />
 
       {/* Ask AI dialog — kept for backward compat (sidebar "Ask again" links redirect to panel) */}

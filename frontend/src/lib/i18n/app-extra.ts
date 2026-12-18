@@ -170,7 +170,7 @@ export type Sections = typeof en;
 const ar: Sections = {
   a11y: {
     primaryNav: "التنقل الرئيسي",
-    homeLink: "الصفحة الرئيسية لـ Talimi",
+    homeLink: "الصفحة الرئيسية لـ تعليمي",
     unreadBadge: "{count} غير مقروءة",
     changeLanguage: "تغيير اللغة",
   },
@@ -266,21 +266,21 @@ const ar: Sections = {
     "Something went wrong on the server. Please try again.":
       "حدث خطأ في الخادم. يرجى المحاولة مرة أخرى.",
     "Talimi's API returned an unexpected response. Please try again.":
-      "أعادت واجهة Talimi استجابة غير متوقعة. يرجى المحاولة مرة أخرى.",
+      "أعادت واجهة تعليمي استجابة غير متوقعة. يرجى المحاولة مرة أخرى.",
     "Your summary is ready.": "ملخصك جاهز.",
     "Processing failed.": "فشلت المعالجة.",
-    "Talimi could not process this file.": "تعذّر على Talimi معالجة هذا الملف.",
+    "تعليمي could not process this file.": "تعذّر على تعليمي معالجة هذا الملف.",
     "We lost track of this lecture. Check your summaries.":
       "فقدنا تتبّع هذه المحاضرة. تحقق من ملخصاتك.",
     "Saved on this device. Talimi will upload it when you're back online.":
-      "تم الحفظ على هذا الجهاز. سيرفعه Talimi عند عودة الاتصال بالإنترنت.",
+      "تم الحفظ على هذا الجهاز. سيرفعه تعليمي عند عودة الاتصال بالإنترنت.",
     "Uploading your reference book…": "جارٍ رفع كتابك المرجعي…",
     "Uploading your lecture…": "جارٍ رفع محاضرتك…",
     "Your lecture is queued.": "محاضرتك في قائمة الانتظار.",
     "Upload cancelled.": "تم إلغاء الرفع.",
     "Upload failed. Please try again.": "فشل الرفع. يرجى المحاولة مرة أخرى.",
     "Upload failed, and Talimi could not save this recording offline.":
-      "فشل الرفع، وتعذّر على Talimi حفظ هذا التسجيل دون اتصال.",
+      "فشل الرفع، وتعذّر على تعليمي حفظ هذا التسجيل دون اتصال.",
     "The reference book could not be uploaded. Please try again.":
       "تعذّر رفع الكتاب المرجعي. يرجى المحاولة مرة أخرى.",
     "Could not save the recording offline.": "تعذّر حفظ التسجيل دون اتصال.",
@@ -298,7 +298,7 @@ const ar: Sections = {
     "The video has no audio track.": "لا يحتوي الفيديو على مسار صوتي.",
     "The Google window was closed before finishing.": "أُغلقت نافذة Google قبل اكتمال العملية.",
     "Popup blocked. Allow popups for Talimi and try again.":
-      "تم حظر النافذة المنبثقة. اسمح بالنوافذ المنبثقة لموقع Talimi وحاول مرة أخرى.",
+      "تم حظر النافذة المنبثقة. اسمح بالنوافذ المنبثقة لموقع تعليمي وحاول مرة أخرى.",
     "Google sign-in did not complete.": "لم يكتمل تسجيل الدخول عبر Google.",
     "Download failed": "فشل التنزيل",
     "Google sign-in is not available yet. Please use email and password, or try again later.":
@@ -318,7 +318,7 @@ const ar: Sections = {
 const he: Sections = {
   a11y: {
     primaryNav: "ניווט ראשי",
-    homeLink: "דף הבית של Talimi",
+    homeLink: "דף הבית של תלימי",
     unreadBadge: "{count} שלא נקראו",
     changeLanguage: "החלפת שפה",
   },
@@ -413,14 +413,14 @@ const he: Sections = {
     "You do not have permission to perform this action.": "אין לכם הרשאה לבצע פעולה זו.",
     "Something went wrong on the server. Please try again.": "אירעה שגיאה בשרת. נסו שוב.",
     "Talimi's API returned an unexpected response. Please try again.":
-      "ה-API של Talimi החזיר תשובה לא צפויה. נסו שוב.",
+      "ה-API של תלימי החזיר תשובה לא צפויה. נסו שוב.",
     "Your summary is ready.": "הסיכום שלכם מוכן.",
     "Processing failed.": "העיבוד נכשל.",
-    "Talimi could not process this file.": "Talimi לא הצליח לעבד את הקובץ הזה.",
+    "תלימי could not process this file.": "תלימי לא הצליח לעבד את הקובץ הזה.",
     "We lost track of this lecture. Check your summaries.":
       "איבדנו את המעקב אחר ההרצאה הזו. בדקו בסיכומים שלכם.",
     "Saved on this device. Talimi will upload it when you're back online.":
-      "נשמר במכשיר הזה. Talimi יעלה אותו כשתחזרו להיות מחוברים.",
+      "נשמר במכשיר הזה. תלימי יעלה אותו כשתחזרו להיות מחוברים.",
     "Uploading your reference book…": "מעלה את ספר העיון שלכם…",
     "Uploading your lecture…": "מעלה את ההרצאה שלכם…",
     "Your lecture is queued.": "ההרצאה שלכם בתור.",
@@ -444,7 +444,7 @@ const he: Sections = {
     "The video has no audio track.": "אין בסרטון רצועת שמע.",
     "The Google window was closed before finishing.": "חלון Google נסגר לפני שהתהליך הסתיים.",
     "Popup blocked. Allow popups for Talimi and try again.":
-      "החלון הקופץ נחסם. אפשרו חלונות קופצים עבור Talimi ונסו שוב.",
+      "החלון הקופץ נחסם. אפשרו חלונות קופצים עבור תלימי ונסו שוב.",
     "Google sign-in did not complete.": "ההתחברות באמצעות Google לא הושלמה.",
     "Download failed": "ההורדה נכשלה",
     "Google sign-in is not available yet. Please use email and password, or try again later.":

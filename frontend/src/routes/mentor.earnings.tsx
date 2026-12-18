@@ -19,6 +19,7 @@ import { ErrorState } from "@/components/app/StateViews";
 import { errorMessage } from "@/lib/api";
 import { fetchMentorEarnings, fetchMentorEarningsSummary } from "@/lib/admin-api";
 import { monthLabel, useAppT } from "@/lib/i18n-app";
+import { formatDateOnly } from "@/lib/i18n-lang";
 
 export const Route = createFileRoute("/mentor/earnings")({
   head: () => ({
@@ -118,11 +119,15 @@ function EarningsPage() {
         </div>
         <div className="flex h-52 items-end gap-3">
           {monthly.map((m) => (
-            <div key={m.month} className="flex flex-1 flex-col items-center gap-2">
-              <div
-                className="w-full rounded-t-lg bg-gradient-brand transition-all"
-                style={{ height: `${(m.value / max) * 100}%` }}
-              />
+            <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+              <span className="text-xs font-medium tabular-nums">${m.value.toFixed(2)}</span>
+              {/* E-1: the bar needs a definite-height box, otherwise a % height collapses to zero. */}
+              <div className="flex min-h-0 w-full flex-1 items-end">
+                <div
+                  className="w-full rounded-t-lg bg-gradient-brand transition-all"
+                  style={{ height: `${Math.max(m.value > 0 ? 4 : 0, (m.value / max) * 100)}%` }}
+                />
+              </div>
               <span className="text-xs text-muted-foreground">{monthLabel(m.month, lang)}</span>
             </div>
           ))}
@@ -168,11 +173,11 @@ function EarningsPage() {
                     ) : (
                       <MessageSquare className="h-4 w-4" />
                     )}
-                    {e.service}
+                    {`${e.type === "zoom" ? t.mentorEarnings.serviceVideo : t.mentorEarnings.serviceChat} · ${e.topic || t.mentorEarnings.defaultTopic}`}
                   </span>
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                  {e.date}
+                  {formatDateOnly(e.date)}
                 </TableCell>
                 <TableCell className="text-end">${e.amount.toFixed(2)}</TableCell>
                 <TableCell className="hidden text-end text-muted-foreground sm:table-cell">
@@ -195,7 +200,9 @@ function EarningsPage() {
                         ? t.mentorEarnings.statusPending
                         : e.status === "Scheduled"
                           ? t.mentorEarnings.statusScheduled
-                          : e.status}
+                          : e.status === "Awaiting completion"
+                            ? t.mentorSessions.statusAwaiting
+                            : e.status}
                   </Badge>
                 </TableCell>
               </TableRow>

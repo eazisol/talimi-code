@@ -20,6 +20,8 @@ import { SensitivePreferenceCard } from "@/components/mentor/SensitivePreference
 import { mentorApi, type MentorDto } from "@/lib/mentor-api";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ShowEmailSetting } from "@/components/app/ShowEmailSetting";
+import { UsernameSetting } from "@/components/app/UsernameSetting";
 import { useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentor/settings")({
@@ -391,6 +393,9 @@ function MentorSettings() {
         )}
 
         <AvailabilityEditor />
+
+        <UsernameSetting />
+        <ShowEmailSetting />
 
         {/* Notifications */}
         <SensitivePreferenceCard />

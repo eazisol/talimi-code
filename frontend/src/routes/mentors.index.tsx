@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { messagesApi } from "@/lib/sessions-api";
+import { errorMessage } from "@/lib/api";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { AppShell } from "@/components/app/AppShell";
@@ -59,6 +62,17 @@ const PAGE_SIZE = 12;
 
 function Mentors() {
   const { t } = useAppT();
+  const navigate = useNavigate();
+  // Client feedback M-1: resolve the CHOSEN provider to its conversation (open or create) before navigating.
+  // The Messages page only understands ?c=<conversation id>, so a bare provider id used to open the default chat.
+  async function openChat(slug: string, name: string) {
+    try {
+      const conversation = await messagesApi.start({ mentor: slug, subject: name });
+      navigate({ to: "/messages", search: { c: conversation?.id } as never });
+    } catch (cause) {
+      toast.error(errorMessage(cause, t.providerProfile.chatError));
+    }
+  }
   const tm = t.mentorB4;
   const initial = Route.useSearch();
   const [q, setQ] = useState(initial.q ?? "");
@@ -108,7 +122,7 @@ function Mentors() {
   const LANGUAGES = options.data?.languages ?? [];
 
   return (
-    <AppShell title={t.providers.title} activeLabel="Providers">
+    <AppShell title={t.providers.title} activeLabel="Providers" role="auto">
       <div className="mb-6">
         <p className="text-muted-foreground">{t.providers.intro}</p>
       </div>
@@ -269,15 +283,13 @@ function Mentors() {
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <Button asChild variant="hero" size="sm">
+              <Button asChild variant="hero" size="sm" className="h-auto min-h-9 whitespace-normal py-2 text-center">
                 <Link to="/mentors/$id" params={{ id: m.id }}>
                   {t.providers.viewProfileBook}
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="sm">
-                <Link to="/messages" search={{ mentor: m.id } as never}>
-                  <MessageSquare className="h-4 w-4" /> {t.providers.openChat}
-                </Link>
+              <Button variant="outline" size="sm" onClick={() => openChat(m.id, m.name)}>
+                <MessageSquare className="h-4 w-4" /> {t.providers.openChat}
               </Button>
             </div>
           </Card>

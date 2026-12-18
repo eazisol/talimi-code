@@ -88,6 +88,8 @@ class SubjectCatalogTest extends TestCase
         $this->actingAs($u)->postJson('/api/v1/mentor/subject-requests', ['name' => 'Mathematics'])->assertUnprocessable()->assertJsonPath('code', 'SUBJECT_EXISTS');
         $cat = SubjectCategory::where('slug', 'exact-sciences')->first();
         $id = $this->actingAs($u)->postJson('/api/v1/mentor/subject-requests', ['name' => 'Quantum Computing', 'subject_category_id' => $cat->id])->assertCreated()->json('data.id');
+        // PROVIDER-SE-2: the administrator is notified the moment the request is filed.
+        $this->assertDatabaseHas('notifications', ['user_id' => $admin->id, 'type' => 'subject.request_new']);
         $this->actingAs($u)->postJson('/api/v1/mentor/subject-requests', ['name' => 'quantum computing'])->assertUnprocessable()->assertJsonPath('code', 'SUBJECT_REQUEST_DUPLICATE');
 
         $this->actingAs($admin)->postJson("/api/v1/admin/subject-requests/{$id}/decide", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.status', 'approved');

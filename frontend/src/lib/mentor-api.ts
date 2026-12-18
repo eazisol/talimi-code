@@ -197,12 +197,13 @@ export const mentorApi = {
   ) => apiRequest("/mentor/availability", { method: "PUT", body: { rules } }),
   addAvailabilityException: (body: {
     date: string;
+    end_date?: string | null;
     is_blocked?: boolean;
     start_time?: string | null;
     end_time?: string | null;
     note?: string | null;
   }) =>
-    apiRequest<{ data: AvailabilityException }>("/mentor/availability/exceptions", {
+    apiRequest<AvailabilityException | AvailabilityException[]>("/mentor/availability/exceptions", {
       method: "POST",
       body,
     }),

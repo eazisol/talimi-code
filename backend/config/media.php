@@ -14,6 +14,8 @@ return [
     ],
 
     'transcription' => [
+        // Ask the model for [mm:ss] paragraph markers (Platform Settings: ai.transcript_timestamps). Off = plain transcripts exactly as before.
+        'timestamps' => false,
         // Recordings up to this length are sent in one request (verified exact up to 31 minutes; the model limit is 1 hour per request).
         'single_pass_max_seconds' => (int) env('TRANSCRIBE_SINGLE_PASS_MAX_SECONDS', 1800),
         // Default and maximum chunk length. The maximum is a hard ceiling for any configured value.

@@ -83,6 +83,25 @@ class SubjectController extends Controller
             'name' => $name, 'note' => $data['note'] ?? null, 'status' => 'pending',
         ]);
 
+        // PROVIDER-SE-2: every administrator is told in the app (and by e-mail when notifications e-mail is on), so a request
+        // is never only a silent "Pending" row on the provider's side.
+        $notifications = app(\App\Services\NotificationService::class);
+        foreach (\App\Models\User::where('role', 'admin')->pluck('id') as $adminId) {
+            try {
+                $notifications->create(
+                    $adminId,
+                    'subject.request_new',
+                    'New subject request',
+                    "{$request->user()->name} asked to add the subject \"{$name}\".",
+                    '/admin/subjects',
+                    ['subject_request_id' => $row->id],
+                    $request->user(),
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Could not notify an admin about a subject request', ['request_id' => $row->id, 'error' => $e->getMessage()]);
+            }
+        }
+
         return response()->json(['data' => ['id' => $row->id, 'status' => $row->status]], 201);
     }
 }

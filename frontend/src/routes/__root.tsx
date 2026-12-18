@@ -11,7 +11,8 @@ import {
 import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, useI18n } from "@/lib/i18n";
+import { DirectionProvider } from "@radix-ui/react-direction";
 import { currentLang } from "@/lib/i18n-lang";
 import { appText, useAppT } from "@/lib/i18n-app";
 import { Toaster } from "@/components/ui/sonner";
@@ -147,6 +148,15 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Client feedback L-1/L-2/L-5/G-1: Radix parts (Tabs, Select, DropdownMenu, Switch ...) default to LTR unless a
+ * DirectionProvider says otherwise, so in Hebrew/Arabic they rendered mirrored. One provider at the root fixes them all.
+ */
+function RadixDirection({ children }: { children: React.ReactNode }) {
+  const { dir } = useI18n();
+  return <DirectionProvider dir={dir}>{children}</DirectionProvider>;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -155,6 +165,7 @@ function RootComponent() {
       <AuthProvider>
         <NotificationsProvider>
           <I18nProvider>
+            <RadixDirection>
             <LocaleSync />
             <MobileAppControls />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
@@ -162,6 +173,7 @@ function RootComponent() {
               <Outlet />
             </RoleGate>
             <Toaster />
+            </RadixDirection>
           </I18nProvider>
         </NotificationsProvider>
       </AuthProvider>

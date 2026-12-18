@@ -9,7 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Forum } from "@/components/community/Forum";
 import { GraduationCap, BookOpen, MessageSquare, Star, Video } from "lucide-react";
 import { loadMentors } from "@/lib/mentor-api";
-import { fetchStudentDirectory, tintFor } from "@/lib/admin-api";
 import { useQuery } from "@tanstack/react-query";
 import { fill, useAppT } from "@/lib/i18n-app";
 import { useAuth } from "@/lib/auth";
@@ -23,68 +22,6 @@ export const Route = createFileRoute("/community")({
   },
   component: Community,
 });
-
-function StudentsGrid() {
-  const { t } = useAppT();
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["students", "directory"],
-    queryFn: fetchStudentDirectory,
-  });
-  const students = data ?? [];
-
-  if (isLoading) {
-    return <p className="py-10 text-center text-muted-foreground">{t.community.loadingStudents}</p>;
-  }
-  if (isError) {
-    return <p className="py-10 text-center text-muted-foreground">{t.community.studentsError}</p>;
-  }
-  if (students.length === 0) {
-    return <p className="py-10 text-center text-muted-foreground">{t.community.noStudents}</p>;
-  }
-
-  return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {students.map((p) => (
-        <Card
-          key={p.id}
-          className="overflow-hidden border-border/70 shadow-soft transition-all hover:-translate-y-1 hover:shadow-card"
-        >
-          <div className="h-16 bg-gradient-hero" />
-          <div className="-mt-8 flex flex-col items-center px-6 pb-6 text-center">
-            <Avatar className="h-16 w-16 border-4 border-card">
-              <AvatarFallback
-                className={`${tintFor(p.id)} text-lg font-bold text-primary-foreground`}
-              >
-                {p.initials}
-              </AvatarFallback>
-            </Avatar>
-            <h3 className="mt-3 font-semibold">{p.name}</h3>
-            {p.university && (
-              <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                <GraduationCap className="h-4 w-4" /> {p.university}
-              </p>
-            )}
-            {p.field && (
-              <p className="flex items-center gap-1 text-sm text-muted-foreground">
-                <BookOpen className="h-4 w-4" /> {p.field}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-              <Badge variant="secondary">{t.community.studentBadge}</Badge>
-              {p.study_year ? (
-                <Badge className="gap-1">
-                  <GraduationCap className="h-3 w-3" />{" "}
-                  {fill(t.community.yearBadge, { year: p.study_year })}
-                </Badge>
-              ) : null}
-            </div>
-            {p.country && <p className="mt-3 text-sm text-muted-foreground">{p.country}</p>}
-          </div>
-        </Card>
-      ))}
-    </div>
-  );
-}
 
 function MentorsGrid() {
   const { t } = useAppT();
@@ -169,7 +106,7 @@ function MentorsGrid() {
                 <p className="font-display text-lg font-bold">${m.zoomPrice}</p>
               </div>
             </div>
-            <Button asChild variant="hero" size="sm" className="mt-4 w-full">
+            <Button asChild variant="hero" size="sm" className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2 text-center">
               <Link to="/mentors/$id" params={{ id: m.id }}>
                 {t.community.viewProfileBook}
               </Link>
@@ -185,8 +122,6 @@ function Community() {
   const { thread } = Route.useSearch();
   const [tab, setTab] = useState("forum");
   const { t } = useAppT();
-  // UX only: the server refuses the student directory to providers (403).
-  const showStudents = useAuth().user?.role !== "mentor";
 
   return (
     <AppShell role="auto" title={t.community.title}>
@@ -200,7 +135,6 @@ function Community() {
           <TabsList>
             <TabsTrigger value="forum">{t.community.tabForum}</TabsTrigger>
             <TabsTrigger value="mentors">{t.community.tabProviders}</TabsTrigger>
-            {showStudents && <TabsTrigger value="students">{t.community.tabStudents}</TabsTrigger>}
           </TabsList>
         </div>
 
@@ -210,11 +144,6 @@ function Community() {
         <TabsContent value="mentors">
           <MentorsGrid />
         </TabsContent>
-        {showStudents && (
-          <TabsContent value="students">
-            <StudentsGrid />
-          </TabsContent>
-        )}
       </Tabs>
     </AppShell>
   );

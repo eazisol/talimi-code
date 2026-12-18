@@ -512,7 +512,7 @@ Rules:
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
         $this->ensureApiKeyConfigured();
 
@@ -530,7 +530,7 @@ Rules:
 - Vary which position holds the correct option
 - The explanation says why the correct option is right, in one or two sentences
 - Questions must be answerable from the material alone
-- Difficulty appropriate for university level";
+- Difficulty appropriate for university level".(($r = \App\Support\AiLanguage::rule($language)) !== '' ? "\n- {$r}" : '');
 
         [$result, $model] = $this->generateContentWithFallback(
             $this->summaryModels(),
@@ -982,7 +982,9 @@ Rules:
                     'systemInstruction' => [
                         'parts' => [[
                             'text' => 'You transcribe university lecture recordings verbatim. '
-                                .'Return only the transcript text, with no commentary, headings, timestamps or speaker labels.',
+                                .(config('media.transcription.timestamps')
+                                    ? 'Return only the transcript text. Start every paragraph with a time marker [mm:ss] (or [h:mm:ss] after one hour) giving when it begins, counted from the start of the audio you are given. No other commentary, headings or speaker labels.'
+                                    : 'Return only the transcript text, with no commentary, headings, timestamps or speaker labels.'),
                         ]],
                     ],
                     'contents' => [[
@@ -1439,11 +1441,15 @@ Rules:
     {
         $name = $this->languageName($lecture);
 
+        $stamps = config('media.transcription.timestamps')
+            ? ' Begin each paragraph (roughly every 30 to 60 seconds) with a [mm:ss] marker relative to the start of this audio.'
+            : '';
+
         if ($name === null) {
-            return 'Transcribe this lecture recording in its original spoken language.';
+            return 'Transcribe this lecture recording in its original spoken language.'.$stamps;
         }
 
-        return 'Transcribe this lecture recording. The audio is in '.$name.'.';
+        return 'Transcribe this lecture recording. The audio is in '.$name.'.'.$stamps;
     }
 
     /** Display name for a known code, the typed name for anything else, null for auto. */
@@ -1574,6 +1580,35 @@ Rules:
     }
 
     /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
+    {
+        $this->ensureApiKeyConfigured();
+        $start = microtime(true);
+        $payload = [
+            'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+            'contents' => [['parts' => [['text' => $prompt]]]],
+        ];
+        if ($json) {
+            $payload['generationConfig'] = ['responseMimeType' => 'application/json'];
+        }
+        [$result, $model] = $this->generateContentWithFallback($this->summaryModels(), $payload, timeout: $this->generateTimeout(), context: 'pipeline.'.$stage, lecture: $lecture);
+        $tokens = $this->tokensUsed($result);
+        $thought = data_get($result, 'usageMetadata.thoughtsTokenCount');
+        $input = data_get($result, 'usageMetadata.promptTokenCount');
+        $output = data_get($result, 'usageMetadata.candidatesTokenCount');
+        app(AiUsageRecorder::class)->record('gemini', $model, 'pipeline.'.$stage, $lecture, $this->elapsedMs($start), [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output,
+            'thought' => $thought === null ? null : (int) $thought, 'total' => $tokens,
+        ]);
+        $text = $this->extractText($result);
+        $text = $json ? trim($text) : $this->stripCodeFence($text);
+        if ($text === '') {
+            throw new AiRequestFailedException('Gemini returned an empty answer for stage '.$stage);
+        }
+
+        return ['text' => $text, 'tokens_used' => $tokens, 'model' => $model];
+    }
+
     private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
     {
         $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';

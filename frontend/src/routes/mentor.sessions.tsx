@@ -41,6 +41,7 @@ import {
   type SessionDto,
 } from "@/lib/sessions-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { sessionHasEnded } from "@/lib/session-phase";
 
 export const Route = createFileRoute("/mentor/sessions")({
   head: () => ({
@@ -307,11 +308,11 @@ function SessionsPage() {
                     {initialsOf(s.student.name)}
                   </AvatarFallback>
                 </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
+                <div className="min-w-[9rem] flex-1 basis-40">
+                  <p dir="auto" className="break-words font-semibold">
                     {s.student.name ?? t.mentorSessions.student}
                   </p>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p dir="auto" className="break-words text-sm text-muted-foreground">
                     {s.topic || t.mentorSessions.defaultTopic}
                   </p>
                 </div>
@@ -333,8 +334,11 @@ function SessionsPage() {
                   </p>
                 </div>
                 <p className="w-16 text-end font-semibold">${s.price}</p>
-                <Badge className={statusColor[s.status]}>{statusLabel(t, s.status)}</Badge>
-                <div className="flex flex-wrap gap-2">
+                <Badge className={statusColor[s.status]}>
+                  {s.status === "upcoming" && sessionHasEnded(s) ? t.mentorSessions.statusAwaiting : statusLabel(t, s.status)}
+                </Badge>
+                {/* PROVIDER-S-1/MB-1: actions get their own row so the student name and title stay readable. */}
+                <div className="flex w-full flex-wrap justify-end gap-2 empty:hidden">
                   {s.status === "pending" && (
                     <>
                       <Button
@@ -372,7 +376,7 @@ function SessionsPage() {
                   )}
                   {s.status === "upcoming" && (
                     <>
-                      {s.meeting_url ? (
+                      {s.meeting_url && !sessionHasEnded(s) ? (
                         <Button asChild size="sm" variant="hero">
                           <a href={s.meeting_url} target="_blank" rel="noreferrer">
                             {t.mentorSessions.join}

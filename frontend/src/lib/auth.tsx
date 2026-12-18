@@ -27,6 +27,8 @@ export type User = {
   level?: number;
   bio?: string | null;
   notification_preferences?: Record<string, boolean>;
+  /** Owner-controlled e-mail visibility (default off). */
+  show_email?: boolean;
   provider_plan_active?: boolean;
   /** Mentors only: verification + plan state that gates the provider pages. */
   provider?: ProviderStatus | null;

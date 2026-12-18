@@ -547,6 +547,10 @@ class AdminController extends Controller
         ]);
 
         $review = SessionReview::findOrFail($id);
+        // PROVIDER-R-1: ruling on a reported review (re-publish or archive) closes it to further provider reports.
+        if ($review->status === 'flagged' && $data['status'] !== 'flagged') {
+            $data['admin_reviewed_at'] = now();
+        }
         $review->update($data);
         $this->recalculateRating($review->mentor_profile_id);
 

@@ -120,7 +120,7 @@ function StudentsPage() {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate font-semibold">{s.name}</p>
+                  <p dir="auto" className="truncate font-semibold">{s.name}</p>
                   {s.level ? (
                     <Badge variant="secondary" className="gap-1">
                       <GraduationCap className="h-3 w-3" />{" "}
@@ -128,7 +128,7 @@ function StudentsPage() {
                     </Badge>
                   ) : null}
                 </div>
-                <p className="truncate text-sm text-muted-foreground">{s.email}</p>
+                {s.email ? <p dir="auto" className="truncate text-sm text-muted-foreground">{s.email}</p> : null}
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="rounded-lg bg-secondary/60 p-2">
                     <p className="font-bold">{s.sessions_count}</p>
@@ -139,7 +139,7 @@ function StudentsPage() {
                     <p className="text-muted-foreground">{t.mentorStudents.completed}</p>
                   </div>
                   <div className="rounded-lg bg-secondary/60 p-2">
-                    <p className="font-bold">${s.total_spent}</p>
+                    <p className="font-bold">${s.earned_net ?? s.total_spent}</p>
                     <p className="text-muted-foreground">{t.mentorStudents.earned}</p>
                   </div>
                 </div>

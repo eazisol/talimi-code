@@ -74,7 +74,9 @@ class MentorEarningsController extends Controller
                 'pending' => round($net($pending), 2),
                 'expected' => round($net($expected), 2),
                 'labels' => config('platform.earnings_labels'),
-                'this_month' => round($net($sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
+                // X-2: month-to-date counts COMPLETED sessions only; accepted sessions still ahead (or not yet completed) are "expected".
+                'this_month' => round($net($sessions->where('status', 'completed')->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
+                'expected_this_month' => round($net($sessions->where('status', 'upcoming')->where('payment_status', '!=', 'paid')->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
                 'lifetime' => round($net($paid), 2),
                 'fee_rate' => $this->commission()->describe()['model'] === 'percentage' ? $this->commission()->describe()['percentage_rate'] : null,
                 'commission' => $this->commission()->describe(),
@@ -100,13 +102,15 @@ class MentorEarningsController extends Controller
         return [
             'id' => $s->id,
             'student' => $s->student?->name ?? 'Student',
-            'service' => ($s->type === 'zoom' ? 'Zoom call' : 'Chat').' · '.($s->topic ?? 'Session'),
+            // E-3 / X-5: the service name is built in the UI language from these two fields; `service` stays for old clients.
+            'service' => ($s->type === 'zoom' ? 'Video session' : 'Chat question').' · '.($s->topic ?? 'Session'),
             'type' => $s->type,
+            'topic' => $s->topic,
             'amount' => round($gross, 2),
             'fee' => $fee,
             'net' => round($gross - $fee, 2),
             'date' => optional($s->scheduled_at)->toDateString(),
-            'status' => $s->payment_status === 'paid' ? 'Paid' : ($s->status === 'upcoming' ? 'Scheduled' : 'Pending'),
+            'status' => $s->payment_status === 'paid' ? 'Paid' : ($s->status === 'upcoming' ? ($s->scheduled_at && $s->scheduled_at->copy()->addMinutes((int) ($s->duration_minutes ?? 30))->isPast() ? 'Awaiting completion' : 'Scheduled') : 'Pending'),
         ];
     }
 

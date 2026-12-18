@@ -393,6 +393,8 @@ export type EarningRow = {
   student: string;
   service: string;
   type: "chat" | "zoom";
+  /** Free-text topic of the session (the service NAME is built in the UI language). */
+  topic?: string | null;
   amount: number;
   fee: number;
   net: number;
@@ -406,6 +408,8 @@ export type EarningsSummary = {
   expected?: number;
   labels?: { pending?: Record<string, string>; expected?: Record<string, string> };
   this_month: number;
+  /** Accepted sessions of this month that are not completed/paid yet (never counted in this_month). */
+  expected_this_month?: number;
   lifetime: number;
   fee_rate: number;
   monthly: { month: string; value: number }[];
@@ -493,23 +497,6 @@ export async function fetchSupportReportScreenshot(id: number) {
   });
   if (!response.ok) throw new ApiError("Could not load the screenshot.", response.status);
   return URL.createObjectURL(await response.blob());
-}
-
-/* -------------------------- Student directory ---------------------------- */
-
-export type DirectoryStudent = {
-  id: number;
-  name: string;
-  initials: string;
-  university: string | null;
-  field: string | null;
-  study_year: number | null;
-  country: string | null;
-};
-
-export async function fetchStudentDirectory() {
-  const payload = await apiRequest<{ data: DirectoryStudent[] }>("/students");
-  return toList<DirectoryStudent>(payload as never);
 }
 
 export type AdminContactMessage = {

@@ -345,8 +345,11 @@ class GoogleService
                     $user,
                     'google_disconnected',
                     'Google account disconnected',
-                    'Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.',
-                    '/calendar',
+                    // PROVIDER-X-4: providers have no Drive page; their calendar connection lives in Sessions.
+                    $user->role === 'mentor'
+                        ? 'Talimi lost access to your Google account, so Google Calendar has stopped working. Reconnect from Sessions > Connect Google Calendar.'
+                        : 'Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.',
+                    $user->role === 'mentor' ? '/mentor/sessions' : '/calendar',
                 );
             } catch (\Throwable $e) {
                 Log::warning('Could not notify about a lost Google grant', ['user_id' => $user->id, 'error' => $e->getMessage()]);

@@ -52,8 +52,19 @@ class ForumController extends Controller
         $perPage = min(50, max(1, (int) $request->query('per_page', 20)));
         $page = max(1, (int) $request->query('page', 1));
 
+        // PROVIDER-C-3 / STUDENT-C-2: `saved=1` lists only the viewer's own saved posts, newest saved first.
+        $savedOnly = $request->boolean('saved');
+        $savedAt = null;
+        if ($savedOnly) {
+            $savedAt = ForumReaction::query()
+                ->where('type', 'save')
+                ->where('user_id', $request->user()->id)
+                ->pluck('created_at', 'thread_id');
+        }
+
         $query = $this->baseQuery($request)
             ->withMax('replies', 'created_at')
+            ->when($savedOnly, fn ($q) => $q->whereIn('forum_threads.id', $savedAt->keys()->all()))
             ->when($category && $category !== 'all', fn ($q) => $q->where('category', $category))
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($inner) use ($search) {
@@ -61,9 +72,19 @@ class ForumController extends Controller
                         ->orWhere('body', 'like', "%{$search}%");
                 });
             })
-            ->orderByDesc('pinned');
+            ->when(! $savedOnly, fn ($q) => $q->orderByDesc('pinned'));
 
-        if ($sort === 'active') {
+        if ($savedOnly) {
+            $savedIds = $savedAt->sortDesc()->keys()->all();
+            if ($savedIds) {
+                // Portable ordering (works on SQLite and MySQL): rank by position in the newest-saved-first list.
+                $case = 'CASE forum_threads.id';
+                foreach ($savedIds as $rank => $threadId) {
+                    $case .= ' WHEN '.(int) $threadId.' THEN '.(int) $rank;
+                }
+                $query->orderByRaw($case.' END');
+            }
+        } elseif ($sort === 'active') {
             // Last activity = newest reply, or the thread itself when nobody replied yet.
             $query->orderByRaw(
                 'COALESCE((select max(created_at) from forum_replies where forum_replies.thread_id = forum_threads.id), forum_threads.created_at) desc'

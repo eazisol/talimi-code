@@ -106,7 +106,19 @@ class SessionReviewController extends Controller
             ]);
         }
 
-        $review->update(['status' => $data['status']]);
+        // A provider may not report a review again after an administrator has ruled on it.
+        if (! $isAdmin && $review->admin_reviewed_at !== null) {
+            throw ValidationException::withMessages([
+                'status' => 'This review was already reviewed by Talimi and cannot be reported again.',
+            ]);
+        }
+
+        $update = ['status' => $data['status']];
+        // An admin moving a reported review back to published (or archiving it) is the ruling.
+        if ($isAdmin && $review->status === 'flagged' && $data['status'] !== 'flagged') {
+            $update['admin_reviewed_at'] = now();
+        }
+        $review->update($update);
         $this->recalculate($review->mentor_profile_id);
 
         return response()->json(['data' => new SessionReviewResource($review->fresh()->load(['student', 'mentorProfile']))]);

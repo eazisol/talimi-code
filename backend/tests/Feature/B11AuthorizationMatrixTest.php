@@ -165,13 +165,18 @@ class B11AuthorizationMatrixTest extends TestCase
         $this->assertStringNotContainsString($s2->email, $earn->getContent());
     }
 
-    public function test_global_student_directory_is_closed_to_providers(): void
+    public function test_no_endpoint_lists_students_to_anyone(): void
     {
+        // Client feedback C-1 (privacy): the community student directory was removed, not only hidden.
         [$m] = $this->provider();
-        $this->user('student');
-        $this->getJson('/api/v1/students')->assertStatus(401);
-        $this->actingAs($m)->getJson('/api/v1/students')->assertForbidden();
-        $this->actingAs($this->user('student'))->getJson('/api/v1/students')->assertOk();
+        $student = $this->user('student');
+        $admin = $this->user('admin');
+        foreach (['/api/v1/students', '/api/v1/students?q=a', '/api/v1/community/students'] as $url) {
+            $this->getJson($url)->assertNotFound();
+            $this->actingAs($m)->getJson($url)->assertNotFound();
+            $this->actingAs($student)->getJson($url)->assertNotFound();
+            $this->actingAs($admin)->getJson($url)->assertNotFound();
+        }
     }
 
     public function test_session_actions_matrix(): void

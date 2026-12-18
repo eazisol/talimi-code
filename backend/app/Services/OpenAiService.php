@@ -218,7 +218,7 @@ class OpenAiService implements AiSummaryProvider
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
         $this->ensureApiKeyConfigured();
 
@@ -233,7 +233,8 @@ class OpenAiService implements AiSummaryProvider
             ."- Vary which position holds the correct option\n"
             ."- The explanation says why the correct option is right, in one or two sentences\n"
             ."- Questions must be answerable from the material alone\n"
-            ."- Difficulty appropriate for university level\n\n"
+            ."- Difficulty appropriate for university level\n"
+            .((($r = \App\Support\AiLanguage::rule($language)) !== '') ? "- {$r}\n" : '')."\n"
             .'Return a JSON array. Each element must have keys: "question" (string), "options" (array of 4 strings), "correct_index" (integer), "explanation" (string). No prose, only JSON.';
 
         $result = $this->chat(
@@ -660,6 +661,28 @@ class OpenAiService implements AiSummaryProvider
     }
 
     /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
+    {
+        $this->ensureApiKeyConfigured();
+        $start = microtime(true);
+        $result = $this->chat($systemPrompt, $prompt, 'pipeline.'.$stage, $lecture, $json);
+        $tokens = (int) data_get($result, 'usage.total_tokens', 0);
+        $input = data_get($result, 'usage.prompt_tokens', data_get($result, 'usage.input_tokens'));
+        $output = data_get($result, 'usage.completion_tokens', data_get($result, 'usage.output_tokens'));
+        $thought = data_get($result, 'usage.completion_tokens_details.reasoning_tokens');
+        app(AiUsageRecorder::class)->record('openai', $this->summaryModel, 'pipeline.'.$stage, $lecture, $this->elapsedMs($start), [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output,
+            'thought' => $thought === null ? null : (int) $thought, 'total' => $tokens,
+        ]);
+        $text = (string) data_get($result, 'choices.0.message.content', '');
+        $text = $json ? trim($text) : $this->stripCodeFence($text);
+        if ($text === '') {
+            throw new AiRequestFailedException('OpenAI returned an empty answer for stage '.$stage);
+        }
+
+        return ['text' => $text, 'tokens_used' => $tokens, 'model' => $this->summaryModel];
+    }
+
     private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
     {
         $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';

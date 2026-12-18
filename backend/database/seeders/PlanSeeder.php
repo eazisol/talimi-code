@@ -47,6 +47,7 @@ class PlanSeeder extends Seeder
             ],
             [
                 'code' => 'provider',
+                'audience' => 'provider',
                 'name' => 'Service provider',
                 'description' => 'For mentors and tutors.',
                 'sort_order' => 3,

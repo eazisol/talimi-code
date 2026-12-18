@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { useCollegeFormText } from "@/lib/i18n/college-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -603,9 +604,8 @@ function Signup() {
             {!googleSignup && (
               <div className="space-y-2">
                 <Label htmlFor="password">{t.signupPage.passwordLabel}</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   className="h-11"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
