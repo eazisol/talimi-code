@@ -10,6 +10,7 @@ use App\Jobs\ProcessLectureJob;
 use App\Models\Lecture;
 use App\Services\LectureIntake;
 use App\Services\LectureRetry;
+use App\Services\QueueHealth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -48,6 +49,33 @@ class LectureController extends Controller
         ]);
 
         return response()->json($intake->createdResponse($lecture), 201);
+    }
+
+    /** A short-lived signed URL to the owner's own recording (used by clickable summary timestamps). */
+    public function audioLink(Request $request, int $id): JsonResponse
+    {
+        $lecture = $request->user()->lectures()->findOrFail($id);
+        if (! $lecture->audio_path || ! \Illuminate\Support\Facades\Storage::disk('private')->exists($lecture->audio_path)) {
+            return response()->json(['message' => 'No recording available'], 404);
+        }
+        $expires = now()->addMinutes(30);
+
+        return response()->json([
+            'url' => \Illuminate\Support\Facades\URL::temporarySignedRoute('lecture.audio', $expires, ['lecture' => $lecture->id], absolute: true),
+            'expires_at' => $expires->toIso8601String(),
+        ]);
+    }
+
+    /** Signed, expiring stream of the recording (Range requests supported). */
+    public function audio(Request $request, int $lecture)
+    {
+        $l = \App\Models\Lecture::findOrFail($lecture);
+        abort_unless($l->audio_path && \Illuminate\Support\Facades\Storage::disk('private')->exists($l->audio_path), 404);
+
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('private')->path($l->audio_path), [
+            'Content-Type' => $l->audio_mime ?: 'audio/mpeg',
+            'Cache-Control' => 'private, max-age=0',
+        ]);
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -126,12 +154,43 @@ class LectureController extends Controller
             return;
         }
 
-        Log::warning('Rescuing stalled queued lecture processing job', [
+        $queue = app(QueueHealth::class);
+        if (! $queue->mayRescueStalledLectureViaQueue()) {
+            Log::info('Skipping stalled lecture rescue: queue not starved and rescue is queue-only', [
+                'lecture_id' => $lecture->id,
+                'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+                'queue' => $queue->snapshot(),
+            ]);
+
+            return;
+        }
+
+        Log::warning('Rescuing stalled queued lecture via queue dispatch', [
             'lecture_id' => $lecture->id,
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
-        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+        // Only one poll may win this claim. Without it every status poll while the
+        // worker is down queues another job for the same lecture.
+        if (! $this->claimRescue($lecture, $rescueAfter)) {
+            return;
+        }
+
+        // Never ProcessLectureJob::dispatchAfterResponse — IIS/PHP-FPM cannot safely
+        // run the heavy pipeline in the web request after the response is sent.
+        ProcessLectureJob::dispatch($lecture->withoutRelations());
+    }
+
+    /**
+     * Compare-and-set on updated_at: succeeds for exactly one caller per rescue
+     * window, so concurrent or repeated polls cannot each dispatch a job.
+     */
+    private function claimRescue(Lecture $lecture, int $afterSeconds): bool
+    {
+        return Lecture::whereKey($lecture->id)
+            ->where('status', LectureStatus::Queued->value)
+            ->where('updated_at', '<=', now()->subSeconds($afterSeconds))
+            ->update(['updated_at' => now()]) === 1;
     }
 
     private function rescueStaleProviderRetry(Lecture $lecture): void
@@ -151,13 +210,27 @@ class LectureController extends Controller
             return;
         }
 
-        Log::warning('Rescuing stale queued lecture after provider outage retry was missed', [
+        $queue = app(QueueHealth::class);
+        if (! $queue->mayRescueStalledLectureViaQueue()) {
+            Log::info('Skipping stale provider-retry rescue: queue not starved and rescue is queue-only', [
+                'lecture_id' => $lecture->id,
+                'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
+                'queue' => $queue->snapshot(),
+            ]);
+
+            return;
+        }
+
+        Log::warning('Rescuing stale queued lecture after provider outage retry was missed via queue dispatch', [
             'lecture_id' => $lecture->id,
             'queued_seconds' => $lecture->updated_at->diffInSeconds(now()),
         ]);
 
-        $lecture->touch();
-        ProcessLectureJob::dispatchAfterResponse($lecture->withoutRelations());
+        if (! $this->claimRescue($lecture, $rescueAfter)) {
+            return;
+        }
+
+        ProcessLectureJob::dispatch($lecture->withoutRelations());
 
         $lecture->refresh();
     }
@@ -178,14 +251,23 @@ class LectureController extends Controller
             'delay_seconds' => ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS,
         ]);
 
-        $lecture->update([
-            'status' => LectureStatus::Queued,
-            'failure_reason' => Lecture::RETRYING_AFTER_PROVIDER_OUTAGE,
-            'progress' => Lecture::STAGE_PROGRESS['queued'],
-            'progress_stage' => 'queued',
-            'processing_started_at' => null,
-            'heartbeat_at' => null,
-        ]);
+        $claimed = Lecture::whereKey($lecture->id)
+            ->where('status', LectureStatus::Failed->value)
+            ->update([
+                'status' => LectureStatus::Queued->value,
+                'failure_reason' => Lecture::RETRYING_AFTER_PROVIDER_OUTAGE,
+                'progress' => Lecture::STAGE_PROGRESS['queued'],
+                'progress_stage' => 'queued',
+                'processing_started_at' => null,
+                'heartbeat_at' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed !== 1) {
+            $lecture->refresh();
+
+            return;
+        }
 
         ProcessLectureJob::dispatch($lecture->fresh()->withoutRelations())
             ->delay(ProcessLectureJob::PROVIDER_OUTAGE_RETRY_DELAY_SECONDS);

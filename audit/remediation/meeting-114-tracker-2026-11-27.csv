@@ -1,0 +1,115 @@
+id,batch,requirement,status,status_detail,evidence,external_dependency,deployed,live_verified
+CM-B1-01,1,Finish E2E regression triage; resolve genuine failures,Complete (local),Complete (local),Full Playwright 609 pass / 77 fail / 9 skip on the pre-fix tree; every failure classified with evidence (see `audit/remediation/e2e-regression-triage-2026-11-27.md`); fixes re-run green,Live verify,No,No
+CM-B1-02,1,Strict Student / Mentor / Admin role isolation,Complete (local),Complete (local),"`RoleIsolationTest`, `role-isolation.spec.ts`",Live verify,No,No
+CM-B1-03,1,Provider Community retains provider navigation,Complete (local),Complete (local),community route + RoleGate,Live verify,No,No
+CM-B1-04,1,Reminder notification delivery + snooze,Complete (local),Complete (local),"`LazyReminderDeliveryTest`, planner e2e",Scheduler OFF,No,No
+CM-B1-05,1,Reminder / assignment timezone handling,Complete (local),Complete (local),planner / B11 tests,—,No,No
+CM-B1-06,1,Admin verification layouts + refresh,Complete (local),Complete (local),admin e2e specs touched,Live verify,No,No
+CM-B1-07,1,PDF footer URL environment-specific,Complete (local),Complete (local),PDF blade + SummaryRichText; `PdfFooterDomainTest` 3 (client confirmed www.talimi.co 2026-11-27),Set FRONTEND_URL per environment at deploy,No,No
+CM-B1-08,1,Quiz question count,Complete (local),Complete (local),"summary-display-regression.spec.ts (quiz list count), tsc",Live verify (bug seen live on the old build),No,No
+CM-B1-09,1,Password reset async processing,Complete (local),Complete (local),`PasswordResetQueuedTest`,Real SMTP,No,No
+CM-B1-10,1,Summary reload + nested formula rendering,Complete (local),Complete (local),"`MarkdownMathTest`, summary-display",Live verify,No,No
+CM-B1-11,1,Review tags,Complete (local),Complete (local),`SessionReviewTagsTest`,Live verify,No,No
+CM-B1-12,1,Booking timezone labels,Complete (local),Complete (local),Session resources / e2e,Live verify,No,No
+CM-B1-13,1,Future session completion restrictions,Complete (local),Complete (local),`SessionB4Test`,—,No,No
+CM-B1-14,1,Arabic / Hebrew translations (prior gaps),Partial,Partial,i18n e2e,Native reviewer,No,No
+CM-B2-01,2,Single student study workspace with tabs,Complete (local),Complete (local),`b2-study-workspace.spec.ts` 13/13 (2026-11-26),Live verify,No,No
+CM-B2-02,2,Avoid unnecessary cross-page navigation,Complete (local),Complete (local),Tab-click URL update tests 1–3; all study actions stay within /study,Live verify,No,No
+CM-B2-03,2,Preserve data and existing tool behaviour,Complete (local),Complete (local),StudyLive sub-components re-exported; student-api unchanged; b5-study-library 24/24 still passing,Live verify,No,No
+CM-B2-04,2,Deep links + browser refresh,Complete (local),Complete (local),"Test 2 (deep-link quiz), 3 (glossary), 4 (books refresh): 3/3 pass",—,No,No
+CM-B2-05,2,Consistent study context across tabs,Complete (local),Complete (local),URL params `course` + `folder` preserved across tab switches (test 1 URL check),Live verify,No,No
+CM-B2-06,2,Reduce sidebar clutter,Complete (local),Complete (local),"Test 9: single ""Study"" link; Summaries/Books/WhatsApp no longer separate sidebar entries",Live verify,No,No
+CM-B2-07,2,Responsive desktop / tablet / mobile,Complete (local),Complete (local),Test 6 (375px mobile): 0px horizontal overflow,Live verify,No,No
+CM-B2-08,2,EN / AR / HE + RTL,Complete (local),Complete (local),Tests 7–8 (AR+HE RTL): 0–2px overflow; workspace i18n keys added in study.ts (EN/AR/HE),Native review,No,No
+CM-B3-01,3,Replace popup with persistent contextual chat panel,Complete (local),Complete (local),"`AskAiChatPanelTest` (13), `b3-ask-ai-panel.spec.ts`",Live verify,No,No
+CM-B3-02,3,ChatGPT-style message bubbles,Complete (local),Complete (local),`b3-ask-ai-panel.spec.ts` b3-02 screenshot,Live verify,No,No
+CM-B3-03,3,Persistent conversation history,Complete (local),Complete (local),"`AskAiChatPanelTest::test_history_includes_action_and_thread_fields`, b3-03",—,No,No
+CM-B3-04,3,Follow-up with prior context,Complete (local),Complete (local),`AskAiChatPanelTest::test_follow_up_with_thread_id_uses_context_path`,Gemini live,No,No
+CM-B3-05,3,Context from selected summary / lecture / book,Complete (local),Complete (local),panel receives `summaryId`; content_markdown passed to AI,—,No,No
+CM-B3-06,3,AI-assisted paragraph rewrite / improve,Complete (local),Complete (local),"`AskAiChatPanelTest::test_rewrite_action_returns_proposal_and_saves_it`, b3-04",Gemini live,No,No
+CM-B3-07,3,AI-generated graphs where appropriate,Complete (local),Complete (local),"`AskAiChatPanelTest::test_graph_action_returns_proposal_when_data_found`, b3-05",Gemini live,No,No
+CM-B3-08,3,Preview and apply AI edits,Complete (local),Complete (local),Apply/Discard buttons in AiBubble; applyRewrite patches editor,—,No,No
+CM-B3-09,3,Permissions + subscription limits,Complete (local),Complete (local),`AskAiChatPanelTest::test_daily_limit_is_enforced_when_configured`,—,No,No
+CM-B3-10,3,Secure ownership / isolation,Complete (local),Complete (local),"`AskAiChatPanelTest` ownership tests (3), b3-ownership e2e",—,No,No
+CM-B3-11,3,Real Gemini integration,Blocked,Blocked,`AskAiChatPanelTest::test_ai_not_configured_returns_503_not_a_crash`,`GEMINI_API_KEY`,No,No
+CM-B3-12,3,Avoid unnecessary paid AI requests,Complete (local),Complete (local),`canSend` guard; Enter disabled while sending; no auto-fire on open,—,No,No
+CM-B3-13,3,"Loading, retry, error handling",Complete (local),Complete (local),`b3-ask-ai-panel.spec.ts` b3-06 error+retry; spinner while sending,—,No,No
+CM-B4-01,4,Mini word-processor editor,Complete (local),Complete (local),SummaryRichText + editor toolbar,Live verify,No,No
+CM-B4-02,4,Multi-color text highlighting,Complete (local),Complete (local),`summaries.$id.tsx` colour picker,Browser e2e,No,No
+CM-B4-03,4,Image insertion,Complete (local),Complete (local),"`SummaryImagePrivacyTest`, `b4-summary-editor.spec.ts`; images only from own storage path or small raster data URI",Live verify,No,No
+CM-B4-04,4,Graph insertion,Complete (local),Complete (local),Ask AI graph apply + `buildGraphHtml`,Live Gemini,No,No
+CM-B4-05,4,Tables + mathematical formulas,Complete (local),Complete (local),MarkdownMath + insertTable,Live verify,No,No
+CM-B4-06,4,Undo / redo,Complete (local),Complete (local),`document.execCommand` undo/redo buttons,Browser e2e,No,No
+CM-B4-07,4,Save / discard,Complete (local),Complete (local),existing save + discard confirm i18n,—,No,No
+CM-B4-08,4,Persistent formatting after refresh,Complete (local),Complete (local),"`b4-summary-editor.spec.ts` (undo/redo, save, reload), `b3-ask-ai-panel.spec.ts` graph persists after hard reload, summary-display-regression",Live verify,No,No
+CM-B4-09,4,HTML sanitization + secure uploads,Complete (local),Complete (local),"`SummaryHtmlGuard` (no SVG, own images only, safe hrefs), text upload mime + extension checks, `SummaryImagePrivacyTest`, `SummaryRichTextTest`",—,No,No
+CM-B4-10,4,PDF export with formatting / images / graphs,Complete (local),Complete (local),"`SummaryImagePrivacyTest` (PDF image count), `PdfService::forPdf`; graphs are PNG images",Dompdf layout limits; live verify,No,No
+CM-B4-11,4,Environment-specific PDF footer link,Complete (local),Complete (local),blade; `PdfFooterDomainTest` 3,Domain confirmed www.talimi.co (production); staging.talimi.co (staging),No,No
+CM-B5-01,5,Generate summary from PDF books,Complete (local),Complete (local),`B5DocumentSummaryTest` 14/14; DocumentUploadController,Live Gemini,No,No
+CM-B5-02,5,Generate from PDF lecture documents,Complete (local),Complete (local),`B5DocumentSummaryTest`,Live Gemini,No,No
+CM-B5-03,5,Generate from written lecture notes,Complete (local),Complete (local),`B5DocumentSummaryTest` source_type=text,Live Gemini,No,No
+CM-B5-04,5,Generate from manually entered rich text,Complete (local),Complete (local),`B5DocumentSummaryTest` source_type=manual,Live Gemini,No,No
+CM-B5-05,5,Reuse Gemini pipeline,Complete (local),Complete (local),ProcessLectureJob document branch,Live Gemini,No,No
+CM-B5-06,5,Secure file validation,Complete (local),Complete (local),`B5DocumentSummaryTest` rejects bad MIME/type,—,No,No
+CM-B5-07,5,Content extraction correct,Complete (local),Complete (local),unit in B5DocumentSummaryTest,—,No,No
+CM-B5-08,5,Processing status + progress,Complete (local),Complete (local),lecture status machine reused,Queue worker,No,No
+CM-B5-09,5,Background queue + duplicate-job prevention,Complete (local),Complete (local),existing lecture claim + document tests,Worker,No,No
+CM-B5-10,5,Retry + failure handling,Complete (local),Complete (local),lecture jobs + document path,—,No,No
+CM-B5-11,5,Source association,Complete (local),Complete (local),`lectures.source_type` migration,—,No,No
+CM-B5-12,5,Compatible with flashcards / quiz / glossary / Ask AI,Partial,Partial,Same Summary model; e2e pending,Gemini,No,No
+CM-B5-13,5,Real Gemini E2E when credentials available,Blocked,Blocked,—,`GEMINI_API_KEY`,No,No
+CM-B6-01,6,Combine Profile + Subscription tabs,Complete (local),Complete (local),b6-profile-subscription.spec.ts,—,No,No
+CM-B6-02,6,"Current plan, usage, management",Complete (local),Complete (local),b6-profile-subscription.spec.ts,Live verify,No,No
+CM-B6-03,6,Preserve billing / subscription rules,Complete (local),Complete (local),b6-profile-subscription.spec.ts,Payments disabled OK,No,No
+CM-B6-04,6,Remove unnecessary landing redirects,Complete (local),Complete (local),login.tsx auth redirect fix,—,No,No
+CM-B6-05,6,Collapsible icon-only sidebar (Noah-like),Complete (local),Complete (local),b6-sidebar-collapse.spec.ts,Live verify,No,No
+CM-B6-06,6,Role-specific navigation preserved,Complete (local),Complete (local),b6-sidebar-collapse.spec.ts role tests,—,No,No
+CM-B6-07,6,Responsive + RTL sidebar,Complete (local),Complete (local),"b6-sidebar-collapse.spec.ts, tooltip RTL side",Native review,No,No
+CM-B6-08,6,Student onboarding field mapping,Clarification Pending,Clarification Pending,—,Client field list,No,No
+CM-B6-09,6,Mentor/Provider onboarding field mapping,Clarification Pending,Clarification Pending,—,Client field list,No,No
+CM-B7-01,7,Reminder title + optional description,Complete (local),Complete (local),"`B7ReminderExtensionsTest` 23/23 — description stored, returned, updated",—,No,No
+CM-B7-02,7,Correct date/time/timezone,Complete (local),Complete (local),B11,—,No,No
+CM-B7-03,7,Edit / delete / snooze / reschedule,Complete (local),Complete (local),`B7ReminderExtensionsTest` reschedule + description update; edit button always visible,—,No,No
+CM-B7-04,7,Scheduled notification delivery,Partial,Partial,LazyReminder,Scheduler OFF,No,No
+CM-B7-05,7,Duplicate notification prevention,Complete (local),Complete (local),job tests,—,No,No
+CM-B7-06,7,Notification history,Complete (local),Complete (local),`B7ReminderExtensionsTest` notification_body + related_type tests,—,No,No
+CM-B7-07,7,Add-to-calendar checkbox,Complete (local),Complete (local),`B7ReminderExtensionsTest` calendar create/delete; Google push mocked,Google OAuth for live sync,No,No
+CM-B7-08,7,Internal planner calendar integration,Complete (local),Complete (local),calendar_event_id shown in UI; linked event cleaned on reminder delete,—,No,No
+CM-B7-09,7,Google Calendar sync when authorized,Partial,Partial (code wired; delete cleans Google event),`B7ReminderExtensionsTest` with mocked GoogleCalendarService,Google OAuth,No,No
+CM-B7-10,7,Link reminders to exams/homework/assignments/goals/milestones,Complete (local),Complete (local),`B7ReminderExtensionsTest` exam + milestone related_type tests; ownership enforced,—,No,No
+CM-B7-11,7,Student progress: upcoming exam + prep,Complete (local),Complete (local),`B7ReminderExtensionsTest` progress panel tests (past exams excluded; prep counts from real tasks; isolation),—,No,No
+CM-B7-12,7,Milestone reminders from actual progress,Complete (local),Complete (local),`B7ReminderExtensionsTest` milestone auto-generated on goal completion; idempotent,—,No,No
+CM-B7-13,7,Online / offline notification verify,Complete (local),Complete (local),See note below,Scheduler approval,No,No
+CM-B7-14,7,Polling must not replace background scheduling,Complete (local),Complete (local doc),PROJECT_MEMORY,Owner approval,No,No
+CM-B8-01,8,Planner + reminders EN/AR/HE,Complete (local),Complete (local),`multilingual-b8.ts` reminderDialogB8 + plannerG5,Native review,No,No
+CM-B8-02,8,Preferences translations,Complete (local),Complete (local),`multilingual-b8.ts` preferencesB8,Native review,No,No
+CM-B8-03,8,Study workspace translations,Complete (local),Complete (local),`multilingual-b8.ts` studyWorkspaceB8 (feature pending B2),Native review,No,No
+CM-B8-04,8,Summary editor translations,Complete (local),Complete (local),`multilingual-b8.ts` summaryEditorB8,Native review,No,No
+CM-B8-05,8,Ask AI chatbot translations,Complete (local),Complete (local),`multilingual-b8.ts` askAiPanelB8 (feature pending B3),Native review,No,No
+CM-B8-06,8,Profile + subscriptions translations,Complete (local),Complete (local),`multilingual-b8.ts` profileSubscriptionB8,Native review,No,No
+CM-B8-07,8,Dialogs / buttons / validation / server errors,Complete (local),Complete (local),`server-messages.ts` +18 phrases; `commonDialogsB8`,—,No,No
+CM-B8-08,8,Notification titles / descriptions,Complete (local),Complete (local),`notification-text.ts` +9 titles +5 body patterns,—,No,No
+CM-B8-09,8,"RTL layout (alignment, icons, chat bubbles, mobile)",Partial,Partial,dir attribute applied; native review pending,Native review,No,No
+CM-B8-10,8,Preserve user-generated content language,Complete (local),Complete (local policy),—,—,No,No
+CM-B9-01,9,Review Green API docs / capabilities,Complete (local),Complete (local),—,—,No,No
+CM-B9-02,9,One authorized platform WhatsApp number,Blocked,Blocked,Provider tab `whatsapp_green_api` (Admin > Integrations) ready; connection test mocked,Green API credentials + QR authorisation,No,No
+CM-B9-03,9,Receive/read authorized group messages,Complete (local),Complete (local),"`WhatsAppIntegrationTest` 23/23 (Bearer webhook auth, Green API payload parsing, dedupe, unapproved groups rejected); `whatsapp-module.spec.ts`",Live: BLOCKED (credentials + test group),No,No
+CM-B9-04,9,Custom date-range summaries,Complete (local),Complete (local),"`WhatsAppIntegrationTest` (range, 30-day cap, no-messages); `whatsapp-module.spec.ts` (fake Gemini end to end)",Live: Gemini + Green API,No,No
+CM-B9-05,9,Summarize exam Qs / study discussions,Complete (local),Complete (local),Anonymised transcript -> `ProcessLectureJob` -> summary tagged `source=whatsapp`; fake-Gemini e2e,Live: Gemini,No,No
+CM-B9-06,9,Retrieve authorized images / papers / files,Complete (local),Complete (local),"`DownloadWhatsAppAttachmentJob` (private disk, mime allowlist, size cap); signed attachment links; `WhatsAppIntegrationTest`",Live: Green API media URLs,No,No
+CM-B9-07,9,Match students by registered phone,Complete (local),Complete (local),Client approved 2026-11-27: verified phone ownership (WhatsApp code) + approved groups only; `WhatsAppPhoneMatchingTest` 15; `cd-whatsapp-phone-matching.spec.ts` 8 (admin-verified path; no Green API call),Live: Green API credentials + authorised test group (the code delivery is NEEDS LIVE TEST),No,No
+CM-B9-08,9,Admin approval of group<->course,Complete (local),Complete (local),`WhatsAppIntegrationTest`; admin UI course mapping (`whatsapp-module.spec.ts`),—,No,No
+CM-B9-09,9,Secure student access by membership,Complete (local),Complete (local),Membership-only `accessibleGroup`; outsider 403 / empty list; revoked member blocked mid-run; `whatsapp-module.spec.ts`,Live data,No,No
+CM-B9-10,9,Provider config + secure webhooks,Complete (local),Complete (local),Green API sends the webhook token as `Authorization: Bearer` (no body signature exists); `hash_equals`; blank secret refused outside local/testing; token managed in Admin > Integrations,Webhook token + public HTTPS URL on the server,No,No
+CM-B9-11,9,"Message sync, storage, dedupe",Complete (local),Complete (local),`SyncWhatsAppMessagesJob` sync state + sanitized errors; dedupe tests,Live (history capped at 1000 messages),No,No
+CM-B9-12,9,Group management + approval UI,Complete (local),Complete (local),"`/admin/whatsapp` (overview, groups, members, course mapping, files + retry, summary runs + retry, audit); `whatsapp-module.spec.ts`",—,No,No
+CM-B9-13,9,Student/group/course association,Complete (local),Complete (local),"`whatsapp_group_members`, `group_course_approvals`; admin endpoints; `WhatsAppIntegrationTest`",—,No,No
+CM-B9-14,9,AI summary + progress/errors,Complete (local),Complete (local),"`whatsapp_summary_runs` (queued/processing/ready/failed/no_messages), retry, error codes; student history polls",Live: Gemini,No,No
+CM-B9-15,9,Access controls + audit logs,Complete (local),Complete (local),Audit log for approve/reject/member/mapping/retry; Admin > WhatsApp > Audit,—,No,No
+CM-B9-16,9,Historical messages before connection,Clarification Pending,Clarification / capability limited,Docs,Green API,No,No
+CM-B9-17,9,Never collect unauthorized groups,Complete (local),Complete (local),Webhook drops unapproved groups; sync stores nothing for unapproved groups,—,No,No
+CM-B10-01,10,Student full functional flow (EN client doc),Complete (local),Complete (local),`B10-01-STUDENT-FUNCTIONAL-FLOW.md`,,No,No
+CM-B10-02,10,Mentor/Provider full functional flow,Complete (local),Complete (local),`B10-02-MENTOR-FUNCTIONAL-FLOW.md`,,No,No
+CM-B10-03,10,Admin approval and management flow,Complete (local),Complete (local),`B10-03-ADMIN-FLOW.md`,,No,No
+CM-B10-04,10,Updated feature status report,Complete (local),Complete (local),`B10-04-MEETING-FEATURE-STATUS-REPORT.md` (70-baseline unchanged),,No,No
+CM-B10-05,10,Remaining client dependencies list,Complete (local),Complete (local),`B10-05-CLIENT-DEPENDENCIES.md` (21 items; Contact Sync + Proposal Missing = Clarification Pending),,No,No

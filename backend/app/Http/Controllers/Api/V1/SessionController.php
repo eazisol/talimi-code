@@ -78,64 +78,16 @@ class SessionController extends Controller
             ->where('slug', $data['mentor'])
             ->firstOrFail();
 
-        // Unverified, unlisted or plan-inactive providers cannot take bookings.
-        if (! $profile->isPubliclyVisible()) {
-            throw new HttpResponseException(response()->json([
-                'message' => 'This provider is not accepting bookings right now.',
-                'code' => 'PROVIDER_UNAVAILABLE',
-            ], 422));
-        }
-
-        $user = $request->user();
-        if ($profile->user_id === $user->id) {
-            throw ValidationException::withMessages(['mentor' => 'You cannot book yourself.']);
-        }
-
-        $tz = $this->slots->zoneFor($profile);
-        $scheduled = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$data['date']} {$data['time']}", $tz);
-
-        if ($scheduled->isPast()) {
-            throw ValidationException::withMessages(['time' => 'That slot is in the past.']);
-        }
-
-        $price = $data['type'] === 'chat' ? $profile->chat_price_cents : $profile->zoom_price_cents;
-
-        // The availability check and the insert run in one transaction, and the
-        // unique (mentor_profile_id, slot_lock) index is the final guard: when two
-        // students race for the same slot the loser gets a clean 422, never a 500.
-        try {
-            $session = DB::transaction(function () use ($profile, $scheduled, $data, $user, $tz, $price) {
-                MentorProfile::query()->whereKey($profile->id)->lockForUpdate()->first();
-
-                if (! $this->slots->isBookable($profile, $scheduled)) {
-                    throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
-                }
-
-                return MentorSession::create([
-                    'mentor_profile_id' => $profile->id,
-                    'mentor_id' => $profile->user_id,
-                    'student_id' => $user->id,
-                    'type' => $data['type'],
-                    'status' => 'pending',
-                    'scheduled_at' => $scheduled->utc(),
-                    'duration_minutes' => $data['duration_minutes'] ?? 30,
-                    'timezone' => $tz,
-                    'topic' => $data['topic'] ?? null,
-                    'note' => $data['note'] ?? null,
-                    'price_cents' => (int) $price,
-                ]);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['time' => 'That slot is no longer available.']);
-        }
-        // Make sure a conversation exists so both sides can chat about the booking.
-        Conversation::firstOrCreate(
-            ['student_id' => $user->id, 'mentor_id' => $profile->user_id],
-            ['mentor_profile_id' => $profile->id, 'subject' => $data['topic'] ?? null]
+        $session = app(\App\Services\SessionBooking::class)->book(
+            $request->user(),
+            $profile,
+            $data['date'],
+            $data['time'],
+            $data['type'],
+            isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : null,
+            $data['topic'] ?? null,
+            $data['note'] ?? null,
         );
-
-        $this->notifications->bookingRequested($session);
-        SyncSessionToCalendarJob::dispatch($session);
 
         return response()->json([
             'data' => new MentorSessionResource($session->load(['mentor', 'student', 'mentorProfile'])),
@@ -148,7 +100,7 @@ class SessionController extends Controller
         $data = $request->validate([
             'action' => ['required', 'in:accept,decline,cancel,complete'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'meeting_url' => ['nullable', 'url', 'max:500'],
+            'meeting_url' => ['nullable', 'string', 'max:500', 'url', 'regex:/^https:\/\/\S+$/i'],
         ]);
 
         $session = $this->findForUser($request, $id);
@@ -168,10 +120,19 @@ class SessionController extends Controller
 
         $this->assertTransition($session, $data['action']);
 
+        // A session can only be completed once its start time has come. Otherwise a future
+        // booking could be closed (and reviewed, and counted as earnings) before it happens.
+        if ($data['action'] === 'complete' && $session->scheduled_at && $session->scheduled_at->isFuture()) {
+            throw ValidationException::withMessages([
+                'action' => 'This session has not started yet. You can mark it complete once it begins.',
+            ]);
+        }
+
         match ($data['action']) {
             'accept' => $this->guard($isMentor) && $session->update([
                 'status' => 'upcoming',
-                'meeting_url' => $data['meeting_url'] ?? $session->meeting_url ?? $this->fallbackMeetingUrl($session),
+                // No link is made up: without a real https link the session stays accepted with a pending link.
+                'meeting_url' => $data['meeting_url'] ?? $session->meeting_url,
             ]),
             'decline' => $this->guard($isMentor) && $session->update([
                 'status' => 'declined',
@@ -210,21 +171,30 @@ class SessionController extends Controller
             ->orderByDesc('scheduled_at')
             ->get();
 
-        $students = $sessions->groupBy('student_id')->map(function ($rows) {
+        $commission = \App\Services\CommissionCalculator::fromConfig();
+        $now = now();
+
+        $students = $sessions->groupBy('student_id')->map(function ($rows) use ($user, $commission, $now) {
             $student = $rows->first()->student;
             $completed = $rows->where('status', 'completed');
+            // "Last" = the latest session that already took place; "Next" = the next CONFIRMED one (never a future cancelled/pending row).
+            $tookPlace = $rows->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at <= $now && in_array($s->status, ['completed', 'upcoming'], true));
 
             return [
                 'id' => $student?->id,
                 'name' => $student?->name,
-                'email' => $student?->email,
+                'email' => $student?->emailVisibleTo($user) ? $student->email : null,
                 'level' => $student?->level,
+                // D-5: an "active" student has at least one CONFIRMED (upcoming or completed) session; pending, declined and cancelled never count.
+                'confirmed_count' => $rows->whereIn('status', ['upcoming', 'completed'])->count(),
                 'sessions_count' => $rows->count(),
                 'completed_count' => $completed->count(),
+                // Net earnings after the platform fee, the same figure the Earnings page shows (feedback X-3).
+                'earned_net' => round($completed->sum(fn ($s) => $commission->netCents((int) $s->price_cents)) / 100, 2),
                 'total_spent' => round($completed->sum('price_cents') / 100, 2),
-                'last_session_at' => $rows->max('scheduled_at')?->toIso8601String(),
-                'next_session_at' => $rows->whereIn('status', ['pending', 'upcoming'])
-                    ->where('scheduled_at', '>=', now())->min('scheduled_at')?->toIso8601String(),
+                'last_session_at' => $tookPlace->max('scheduled_at')?->toIso8601String(),
+                'next_session_at' => $rows->where('status', 'upcoming')
+                    ->where('scheduled_at', '>=', $now)->min('scheduled_at')?->toIso8601String(),
             ];
         })->values();
 
@@ -248,18 +218,74 @@ class SessionController extends Controller
         }
     }
 
+    /**
+     * The provider manually sends a meeting link (Zoom, Google Meet or any https link) to the session's
+     * student through the internal chat. Nothing is posted automatically and no meeting is created.
+     *
+     * Only the session's provider may call this, only for an accepted (upcoming) session, and the message
+     * goes to the conversation between that provider and that student. If `meeting_url` is sent it becomes
+     * the session's link; otherwise the link already on the session is used. A session without a real
+     * link cannot be shared.
+     */
+    public function shareLink(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'meeting_url' => ['nullable', 'string', 'max:500', 'url', 'regex:/^https:\/\/\S+$/i'],
+        ]);
+
+        $session = $this->findForUser($request, $id);
+        $user = $request->user();
+        $this->guard($session->mentor_id === $user->id);
+        $this->access->assertActive($user);
+
+        if ($session->status !== 'upcoming') {
+            throw ValidationException::withMessages(['session' => 'A meeting link can be shared for an accepted upcoming session only.']);
+        }
+
+        $url = $data['meeting_url'] ?? $session->meeting_url;
+        if (! $url) {
+            throw ValidationException::withMessages(['meeting_url' => 'Add a meeting link first.']);
+        }
+
+        if ($url !== $session->meeting_url) {
+            $session->update(['meeting_url' => $url]);
+            SyncSessionToCalendarJob::dispatch($session->fresh());
+        }
+
+        $conversation = Conversation::firstOrCreate(
+            ['student_id' => $session->student_id, 'mentor_id' => $session->mentor_id],
+            ['mentor_profile_id' => $session->mentor_profile_id]
+        );
+
+        $when = $session->scheduled_at->copy()->setTimezone($session->timezone ?: 'UTC')->format('Y-m-d H:i');
+        $intro = match ($user->locale) {
+            'ar' => 'رابط الاجتماع لجلستنا بتاريخ '.$when.': ',
+            'he' => 'קישור לפגישה שלנו בתאריך '.$when.': ',
+            default => 'Meeting link for our session on '.$when.': ',
+        };
+        $message = $conversation->messages()->create(['sender_id' => $user->id, 'body' => $intro.$url]);
+        $conversation->update(['last_message_at' => now()]);
+        $this->notifications->messageReceived($message);
+        try {
+            broadcast(new \App\Events\ConversationMessageSent($message));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json([
+            'data' => [
+                'conversation_id' => $conversation->id,
+                'message' => new \App\Http\Resources\ConversationMessageResource($message->load('sender')),
+                'session' => new MentorSessionResource($session->fresh()->load(['mentor', 'student', 'mentorProfile'])),
+            ],
+        ], 201);
+    }
+
     private function guard(bool $allowed): bool
     {
         abort_unless($allowed, 403, 'Only the mentor can perform this action.');
 
         return true;
-    }
-
-    private function fallbackMeetingUrl(MentorSession $session): ?string
-    {
-        return $session->type === 'zoom'
-            ? 'https://meet.google.com/lookup/talimi-'.$session->id
-            : null;
     }
 
     private function findForUser(Request $request, int $id): MentorSession

@@ -31,12 +31,24 @@ class AdminUsageResetTest extends TestCase
         ]);
     }
 
+    /** Free plan: lectures used this WEEK are slots in lecture_quota_slots; other plans keep the monthly counter. */
     private function useUploads(User $user, int $count): void
     {
-        UsageCounter::updateOrCreate(
-            ['user_id' => $user->id, 'period' => now()->format('Y-m')],
-            ['uploads_used' => $count],
-        );
+        $quota = app(\App\Services\UploadQuota::class);
+        if ($quota->weeklyLimit($user) === null) {
+            UsageCounter::updateOrCreate(
+                ['user_id' => $user->id, 'period' => now()->format('Y-m')],
+                ['uploads_used' => $count],
+            );
+
+            return;
+        }
+
+        $week = $quota->weekStart()->toDateString();
+        \App\Models\LectureQuotaSlot::where('user_id', $user->id)->where('week_start', $week)->delete();
+        for ($slot = 1; $slot <= $count; $slot++) {
+            \App\Models\LectureQuotaSlot::create(['user_id' => $user->id, 'week_start' => $week, 'slot' => $slot]);
+        }
     }
 
     /** `plans.code` is an enum, so reuse a real code rather than inventing one. */
@@ -108,23 +120,18 @@ class AdminUsageResetTest extends TestCase
         $this->assertTrue($student->fresh()->canUpload(), 'The student can upload again.');
     }
 
-    public function test_only_the_current_month_is_cleared(): void
+    public function test_only_the_current_week_is_cleared(): void
     {
         $admin = $this->makeUser('admin');
         $student = $this->makeUser();
         $this->useUploads($student, 3);
-        UsageCounter::create([
-            'user_id' => $student->id,
-            'period' => now()->subMonth()->format('Y-m'),
-            'uploads_used' => 7,
-        ]);
+        $lastWeek = app(\App\Services\UploadQuota::class)->weekStart()->subDays(7)->toDateString();
+        \App\Models\LectureQuotaSlot::create(['user_id' => $student->id, 'week_start' => $lastWeek, 'slot' => 1]);
 
         $this->actingAs($admin)->postJson("/api/v1/admin/users/{$student->id}/reset-usage")->assertOk();
 
-        $this->assertSame(0, UsageCounter::where('user_id', $student->id)
-            ->where('period', now()->format('Y-m'))->value('uploads_used'));
-        $this->assertSame(7, UsageCounter::where('user_id', $student->id)
-            ->where('period', now()->subMonth()->format('Y-m'))->value('uploads_used'),
+        $this->assertSame(0, $student->fresh()->getCurrentUsage()['uploads_used']);
+        $this->assertSame(1, \App\Models\LectureQuotaSlot::where('user_id', $student->id)->where('week_start', $lastWeek)->count(),
             'History must be left intact.');
     }
 

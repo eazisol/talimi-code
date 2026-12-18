@@ -1,5 +1,7 @@
+import { useUploadAllowance } from "@/lib/upload-allowance";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
+import { ProfileTabsNav } from "@/components/app/ProfileTabsNav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +9,6 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAvatarObjectUrl } from "@/lib/account-b5-api";
-import { Switch } from "@/components/ui/switch";
 import { useEffect, useState } from "react";
 import {
   Mail,
@@ -18,7 +19,6 @@ import {
   Crown,
   FileText,
   GraduationCap,
-  Star,
   Sparkles,
   Pencil,
   Settings,
@@ -36,11 +36,11 @@ export const Route = createFileRoute("/profile/")({
 
 function ProfilePage() {
   const auth = useAuth();
+  const allowance = useUploadAllowance(auth.me?.usage);
   const avatarSrc = useAvatarObjectUrl(auth.user?.avatar_url);
   const { t } = useAppT();
   const [dashboard, setDashboard] = useState<DashboardDto | null>(null);
   const [error, setError] = useState("");
-  const [tutoring, setTutoring] = useState(true);
   useEffect(() => {
     studentApi
       .dashboard()
@@ -82,11 +82,12 @@ function ProfilePage() {
     ? new Date(user.created_at).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })
     : t.profile.notAvailable;
   const planName = auth.me?.plan?.name ? tx(auth.me.plan.name) : t.profile.free;
-  const subscriptionStatus = auth.me?.subscription?.status ?? "inactive";
+  const subscriptionStatus = auth.me?.subscription?.status ?? "active";
 
   return (
     <AppShell title={t.profile.pageTitle} activeLabel="Profile">
       <div className="mx-auto max-w-4xl space-y-6">
+        <ProfileTabsNav />
         {/* Header */}
         <Card className="overflow-hidden border-border/70 shadow-soft">
           <div className="h-24 bg-gradient-hero" />
@@ -219,35 +220,15 @@ function ProfilePage() {
         {/* Provider mode — Advanced student only */}
         {level.canTutor && (
           <Card className="border-border/70 bg-gradient-hero p-6 shadow-soft">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-brand text-primary-foreground">
-                  <Crown className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold">{t.profile.providerMode}</h3>
-                  <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                    {t.profile.providerBody}
-                  </p>
-                  <div className="mt-2 flex items-center gap-1 text-sm">
-                    <Star className="h-4 w-4 fill-accent text-accent" />
-                    <span className="font-semibold">4.9</span>
-                    <span className="text-muted-foreground">
-                      {fill(t.profile.sessionsTaught, { count: 23 })}
-                    </span>
-                  </div>
-                </div>
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-brand text-primary-foreground">
+                <Crown className="h-5 w-5" />
               </div>
-              <div className="flex flex-col items-end gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">
-                    {tutoring ? t.profile.available : t.profile.paused}
-                  </span>
-                  <Switch checked={tutoring} onCheckedChange={setTutoring} />
-                </div>
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/mentor">{t.profile.openProviderDashboard}</Link>
-                </Button>
+              <div>
+                <h3 className="font-bold">{t.profile.providerMode}</h3>
+                <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                  {t.profile.providerBody}
+                </p>
               </div>
             </div>
           </Card>
@@ -268,11 +249,8 @@ function ProfilePage() {
                   </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {auth.me?.usage
-                    ? fill(t.profile.usage, {
-                        used: auth.me.usage.uploads_used,
-                        limit: auth.me.usage.uploads_limit ?? t.profile.unlimited,
-                      })
+                  {allowance.available
+                    ? `${allowance.text}${allowance.renewsText ? ` · ${allowance.renewsText}` : ""}`
                     : t.profile.usageUnavailable}
                 </p>
               </div>

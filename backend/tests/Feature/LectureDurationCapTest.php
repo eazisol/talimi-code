@@ -136,7 +136,7 @@ class LectureDurationCapTest extends TestCase
             ->assertCreated();
         $this->assertSame('Turkish', Lecture::latest('id')->first()->language);
 
-        $this->actingAs($user)->post('/api/v1/lectures', $this->payload($user, ['language' => 'EN']), ['Accept' => 'application/json'])
+        $this->actingAs($user)->post('/api/v1/lectures', $this->payload($user, ['language' => 'EN', 'audio' => UploadedFile::fake()->createWithContent('other.wav', $this->wavBytes(3))]), ['Accept' => 'application/json'])
             ->assertCreated();
         $this->assertSame('en', Lecture::latest('id')->first()->language);
 

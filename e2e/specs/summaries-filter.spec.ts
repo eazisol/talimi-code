@@ -29,6 +29,11 @@ function navLink(page: Page, label: string) {
   return page.locator("aside").first().getByRole("link", { name: label, exact: true });
 }
 
+/** The course/folder filter inside the Study workspace's Summaries tab (buttons in the tab panel). */
+function studyFilter(page: Page) {
+  return page.getByRole("tabpanel");
+}
+
 function summariesFilter(page: Page) {
   return page.locator("main aside");
 }
@@ -53,9 +58,9 @@ test.describe("Flow 4 - new course / folder appears in the Summaries filter", ()
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { name })).toBeVisible();
 
-    await navLink(page, "Summaries").click();
-    await expect(page).toHaveURL(/\/summaries$/);
-    await expect(summariesFilter(page).getByRole("button", { name })).toBeVisible();
+    await navLink(page, "Study").click();
+    await expect(page).toHaveURL(/\/study/); // "Study" is the single sidebar entry for summaries (CM-B2-06)
+    await expect(studyFilter(page).getByRole("button", { name })).toBeVisible();
     await expectSameDocument(page);
     await shot(page, "04-summaries-filter-new-course");
   });
@@ -76,7 +81,9 @@ test.describe("Flow 4 - new course / folder appears in the Summaries filter", ()
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(dialog).toBeHidden();
 
-    await navLink(page, "Summaries").click();
+    // The Highlight-folders filter lives on the /summaries page (the Study tab filters by course only), and
+    // the sidebar now has a single "Study" entry, so return the way the student came: browser Back.
+    await page.goBack();
     await expect(page).toHaveURL(/\/summaries$/);
     await expect(summariesFilter(page).getByRole("button", { name })).toBeVisible();
     await expectSameDocument(page);

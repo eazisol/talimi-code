@@ -14,13 +14,13 @@
                    style="max-width:560px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">
                 <tr>
                     <td style="background-color:#4f46e5;padding:24px 28px;">
-                        <span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.02em;">Talimi</span>
+                        <span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.02em;">{{ config('platform.localization.brand.'.$locale, 'Talimi') }}</span>
                     </td>
                 </tr>
                 <tr>
                     <td style="padding:28px;" dir="{{ $dir }}" align="{{ $dir === 'rtl' ? 'right' : 'left' }}">
                         <p style="margin:0 0 6px;color:#6b7280;font-size:14px;">
-                            {{ $user->name ? 'Hi '.$user->name.',' : 'Hi,' }}
+                            {{ $user->name ? str_replace('{name}', $user->name, (string) config('platform.communication.email.greeting.'.$locale, 'Hi {name},')) : '' }}
                         </p>
                         <h1 style="margin:0 0 12px;color:#111827;font-size:20px;font-weight:700;line-height:1.35;">
                             {{ $title }}
@@ -50,10 +50,9 @@
                 <tr>
                     <td style="border-top:1px solid #e5e7eb;padding:18px 28px;">
                         <p style="margin:0;color:#9ca3af;font-size:12px;line-height:1.6;">
-                            You're receiving this because you have a Talimi account.
-                            Manage which emails you get in your
+                            {{ config('platform.communication.email.footer.'.$locale) }}
                             <a href="{{ rtrim(config('app.frontend_url'), '/') }}/profile/settings"
-                               style="color:#4f46e5;text-decoration:none;">notification settings</a>.
+                               style="color:#4f46e5;text-decoration:none;">{{ $locale === 'ar' ? 'إعدادات الإشعارات' : ($locale === 'he' ? 'הגדרות התראות' : 'Notification settings') }}</a>
                         </p>
                     </td>
                 </tr>

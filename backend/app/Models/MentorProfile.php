@@ -13,10 +13,13 @@ class MentorProfile extends Model
 {
     use HasFactory;
 
+    /** Sensitive and private: never serialised by accident into a public or AI payload. */
+    protected $hidden = ['gender', 'gender_consent_at'];
+
     protected $fillable = [
         'user_id', 'slug', 'profession', 'field', 'major_id', 'university', 'college_id',
         'degree', 'bio', 'experience', 'languages', 'tags',
-        'chat_price_cents', 'zoom_price_cents', 'timezone',
+        'chat_price_cents', 'zoom_price_cents', 'timezone', 'gender', 'gender_consent_at',
         'verification_status', 'certificate_path', 'certificate_mime',
         'rejection_reason', 'verified_at', 'verified_by', 'is_listed',
         'rating_avg', 'rating_count',
@@ -29,11 +32,17 @@ class MentorProfile extends Model
             'tags' => 'array',
             'is_listed' => 'boolean',
             'verified_at' => 'datetime',
+            'gender_consent_at' => 'datetime',
             'rating_avg' => 'float',
             'rating_count' => 'integer',
             'chat_price_cents' => 'integer',
             'zoom_price_cents' => 'integer',
         ];
+    }
+
+    public function subjects(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'mentor_profile_subject');
     }
 
     public function user(): BelongsTo
@@ -66,6 +75,7 @@ class MentorProfile extends Model
     {
         return $this->verification_status === 'approved'
             && $this->is_listed
+            && $this->user?->status === 'active'
             && (bool) $this->user?->provider_plan_active;
     }
 
@@ -75,7 +85,7 @@ class MentorProfile extends Model
         return $query
             ->where('verification_status', 'approved')
             ->where('is_listed', true)
-            ->whereHas('user', fn (Builder $u) => $u->where('provider_plan_active', true));
+            ->whereHas('user', fn (Builder $u) => $u->where('provider_plan_active', true)->where('status', 'active'));
     }
 
     public static function uniqueSlug(string $name, ?int $ignoreId = null): string

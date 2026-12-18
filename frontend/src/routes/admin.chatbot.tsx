@@ -543,7 +543,7 @@ function OptionCard({
     <Card className="p-4">
       {row}
       {option.children.length > 0 && (
-        <div className="mt-3 space-y-2 border-l-2 border-border pl-4">
+        <div className="mt-3 space-y-2 border-s-2 border-border ps-4">
           {option.children.map((child, i) => (
             <OptionCard
               key={child.id}
@@ -564,7 +564,7 @@ function OptionCard({
     <div className="rounded-xl border border-border p-3">
       {row}
       {option.children.length > 0 && (
-        <div className="mt-3 space-y-2 border-l-2 border-border pl-4">
+        <div className="mt-3 space-y-2 border-s-2 border-border ps-4">
           {option.children.map((child, i) => (
             <OptionCard
               key={child.id}

@@ -4,17 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  ArrowLeft,
-  AlertTriangle,
-  CheckCircle2,
-  Archive,
-  Trash2,
-  ShieldOff,
-  Play,
-  FileText,
-  Sparkles,
-} from "lucide-react";
+import { ArrowLeft, Trash2, Play, FileText, Sparkles } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { deleteAdminSummary, fetchAdminSummary } from "@/lib/admin-api";
@@ -131,23 +121,6 @@ function SummaryDetail() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {item.status === "Flagged" ? (
-              <Button size="sm" onClick={() => navigate({ to: "/admin/summaries" })}>
-                <ShieldOff className="me-2 h-4 w-4" /> {ts.clearFlag}
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline">
-                <AlertTriangle className="me-2 h-4 w-4" /> {ts.flagContent}
-              </Button>
-            )}
-            {item.status !== "Published" && (
-              <Button size="sm" variant="outline">
-                <CheckCircle2 className="me-2 h-4 w-4" /> {ts.publish}
-              </Button>
-            )}
-            <Button size="sm" variant="outline">
-              <Archive className="me-2 h-4 w-4" /> {ts.archive}
-            </Button>
             <Button
               size="sm"
               variant="destructive"

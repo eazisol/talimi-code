@@ -54,6 +54,19 @@ export function exchangeGoogleCode(code: string): Promise<GoogleAuthResult> {
   });
 }
 
+/** Attaches a parked Drive/Calendar Google grant to the signed-in user. */
+export function confirmGoogleLink(
+  code: string,
+): Promise<{ connected: "drive" | "calendar"; message: string }> {
+  return apiRequest<{ connected: "drive" | "calendar"; message: string }>(
+    "/auth/google/confirm-link",
+    {
+      method: "POST",
+      body: { code },
+    },
+  );
+}
+
 /** Name and email Google supplied for a pending registration. */
 export async function fetchGoogleSignupPrefill(code: string): Promise<GoogleSignupPrefill> {
   const prefill = await apiRequest<{ email: string; name: string; avatar?: string | null }>(
@@ -70,6 +83,7 @@ export function completeGoogleSignup(body: {
   role: "student" | "mentor";
   phone?: string;
   locale?: string;
+  age_confirmed: boolean;
 }): Promise<GoogleAuthResult> {
   return apiRequest<GoogleAuthResult>("/auth/google/signup", { method: "POST", auth: false, body });
 }
@@ -271,8 +285,20 @@ export const calendarApi = {
   disconnect: () => apiRequest<{ message: string }>("/calendar/disconnect", { method: "DELETE" }),
 };
 
+export type DriveStatus = {
+  connected: boolean;
+  email: string | null;
+  /** When false, POST /drive/import returns 503 DRIVE_IMPORT_DISABLED. */
+  import_enabled: boolean;
+};
+
+export type DriveImportResult = {
+  message: string;
+  lecture: { id: number } & Record<string, unknown>;
+};
+
 export const driveApi = {
-  status: () => apiRequest<{ connected: boolean; email: string | null }>("/drive/status"),
+  status: () => apiRequest<DriveStatus>("/drive/status"),
   files: (search?: string) =>
     apiRequest<DriveFile[]>(`/drive/files${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   /** One page of files plus the token for the next one (null on the last page). */
@@ -284,5 +310,10 @@ export const driveApi = {
       `/drive/files?${q.toString()}`,
     );
   },
+  import: (fileId: string, extras?: { title?: string }) =>
+    apiRequest<DriveImportResult>("/drive/import", {
+      method: "POST",
+      body: { file_id: fileId, ...extras },
+    }),
   disconnect: () => apiRequest<{ message: string }>("/drive/disconnect", { method: "DELETE" }),
 };

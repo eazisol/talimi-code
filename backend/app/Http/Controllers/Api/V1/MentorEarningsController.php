@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\MentorSession;
+use App\Services\CommissionCalculator;
 use App\Services\ProviderAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,7 +12,6 @@ use Illuminate\Http\Request;
 class MentorEarningsController extends Controller
 {
     /** Platform commission applied to every paid session. */
-    private const FEE_RATE = 0.15;
 
     /** Session statuses that count towards earnings. */
     private const EARNING_STATUSES = ['completed', 'upcoming'];
@@ -20,6 +20,7 @@ class MentorEarningsController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $this->calculator = null; // fresh setting per request
         $mentorId = $this->mentorId($request);
 
         $sessions = MentorSession::query()
@@ -37,6 +38,7 @@ class MentorEarningsController extends Controller
 
     public function summary(Request $request): JsonResponse
     {
+        $this->calculator = null; // fresh setting per request
         $mentorId = $this->mentorId($request);
 
         // Only sessions that were accepted (upcoming) or delivered (completed) can earn;
@@ -48,7 +50,10 @@ class MentorEarningsController extends Controller
         $net = fn ($collection) => $collection->sum(fn ($s) => $this->netCents($s)) / 100;
 
         $paid = $sessions->where('payment_status', 'paid');
-        $pending = $sessions->where('payment_status', '!=', 'paid');
+        // B-30: "Pending" is money for sessions already delivered but not yet paid; accepted sessions still in the
+        // future are reported separately as "expected" so they are not mistaken for unpaid work.
+        $pending = $sessions->where('status', 'completed')->where('payment_status', '!=', 'paid');
+        $expected = $sessions->where('status', 'upcoming')->where('payment_status', '!=', 'paid');
         $monthStart = now()->startOfMonth();
         $monthEnd = now()->endOfMonth();
 
@@ -67,9 +72,14 @@ class MentorEarningsController extends Controller
             'data' => [
                 'available' => round($net($paid), 2),
                 'pending' => round($net($pending), 2),
-                'this_month' => round($net($sessions->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
+                'expected' => round($net($expected), 2),
+                'labels' => config('platform.earnings_labels'),
+                // X-2: month-to-date counts COMPLETED sessions only; accepted sessions still ahead (or not yet completed) are "expected".
+                'this_month' => round($net($sessions->where('status', 'completed')->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
+                'expected_this_month' => round($net($sessions->where('status', 'upcoming')->where('payment_status', '!=', 'paid')->filter(fn ($s) => $s->scheduled_at && $s->scheduled_at->between($monthStart, $monthEnd))), 2),
                 'lifetime' => round($net($paid), 2),
-                'fee_rate' => self::FEE_RATE,
+                'fee_rate' => $this->commission()->describe()['model'] === 'percentage' ? $this->commission()->describe()['percentage_rate'] : null,
+                'commission' => $this->commission()->describe(),
                 'monthly' => $monthly,
             ],
         ]);
@@ -80,26 +90,35 @@ class MentorEarningsController extends Controller
     {
         $gross = (int) ($s->price_cents ?? 0);
 
-        return $gross - (int) round($gross * self::FEE_RATE);
+        return $this->commission()->netCents($gross);
     }
 
     private function row(MentorSession $s): array
     {
         $grossCents = (int) ($s->price_cents ?? 0);
         $gross = $grossCents / 100;
-        $fee = (int) round($grossCents * self::FEE_RATE) / 100;
+        $fee = $this->commission()->feeCents($grossCents) / 100;
 
         return [
             'id' => $s->id,
             'student' => $s->student?->name ?? 'Student',
-            'service' => ($s->type === 'zoom' ? 'Zoom call' : 'Chat').' · '.($s->topic ?? 'Session'),
+            // E-3 / X-5: the service name is built in the UI language from these two fields; `service` stays for old clients.
+            'service' => ($s->type === 'zoom' ? 'Video session' : 'Chat question').' · '.($s->topic ?? 'Session'),
             'type' => $s->type,
+            'topic' => $s->topic,
             'amount' => round($gross, 2),
             'fee' => $fee,
             'net' => round($gross - $fee, 2),
             'date' => optional($s->scheduled_at)->toDateString(),
-            'status' => $s->payment_status === 'paid' ? 'Paid' : 'Pending',
+            'status' => $s->payment_status === 'paid' ? 'Paid' : ($s->status === 'upcoming' ? ($s->scheduled_at && $s->scheduled_at->copy()->addMinutes((int) ($s->duration_minutes ?? 30))->isPast() ? 'Awaiting completion' : 'Scheduled') : 'Pending'),
         ];
+    }
+
+    private ?CommissionCalculator $calculator = null;
+
+    private function commission(): CommissionCalculator
+    {
+        return $this->calculator ??= CommissionCalculator::fromConfig();
     }
 
     private function mentorId(Request $request): int

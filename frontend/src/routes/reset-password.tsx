@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -76,9 +77,8 @@ function ResetPassword() {
       <form className="space-y-4" onSubmit={submit}>
         <div className="space-y-2">
           <Label htmlFor="password">{t.resetPasswordPage.newPassword}</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -86,9 +86,8 @@ function ResetPassword() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmation">{t.resetPasswordPage.confirmPassword}</Label>
-          <Input
+          <PasswordInput
             id="confirmation"
-            type="password"
             required
             value={confirmation}
             onChange={(e) => setConfirmation(e.target.value)}

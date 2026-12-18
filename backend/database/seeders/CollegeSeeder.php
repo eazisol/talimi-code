@@ -56,5 +56,8 @@ class CollegeSeeder extends Seeder
                 }
             }
         }
+
+        // Israeli institutions first (University of Haifa, Open University, ...) with Arabic/Hebrew names: idempotent.
+        \Illuminate\Support\Facades\Artisan::call('institutions:ensure-israeli');
     }
 }

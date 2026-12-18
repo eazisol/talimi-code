@@ -1,0 +1,7 @@
+.work/
+# throw-away diagnostic scripts (owner decision 2026-12-01: never committed)
+q.mjs
+q[0-9].mjs
+recheck*.mjs
+only-ask.mjs
+record*.mjs

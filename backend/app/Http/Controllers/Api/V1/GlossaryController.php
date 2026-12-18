@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Exceptions\AiRateLimitedException;
+use App\Exceptions\AiNotConfiguredException;
 use App\Exceptions\AiRequestFailedException;
 use App\Http\Controllers\Controller;
+use App\Support\AiErrorResponder;
 use App\Http\Requests\StoreGlossaryTermRequest;
 use App\Http\Resources\GlossaryTermResource;
 use App\Models\GlossaryTerm;
@@ -114,16 +115,8 @@ class GlossaryController extends Controller
                 (int) ($validated['count'] ?? self::DEFAULT_TERM_COUNT),
                 $summary->lecture,
             );
-        } catch (AiRateLimitedException $e) {
-            return response()->json([
-                'message' => 'The glossary generator is busy right now. Please try again in a moment.',
-                'code' => 'AI_RATE_LIMITED',
-            ], 429);
-        } catch (AiRequestFailedException|ConnectionException $e) {
-            return response()->json([
-                'message' => 'The glossary could not be generated. Please try again.',
-                'code' => 'AI_GENERATION_FAILED',
-            ], 502);
+        } catch (AiRequestFailedException|AiNotConfiguredException|ConnectionException $e) {
+            return AiErrorResponder::respond($e, 'glossary');
         }
 
         $existing = GlossaryTerm::where('user_id', $request->user()->id)

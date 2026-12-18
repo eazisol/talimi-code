@@ -47,7 +47,7 @@ const PDF_PATH = path.join(FIXTURES_DIR, "sample-book.pdf");
 function bottomNav(page: Page) {
   return page
     .locator("nav[aria-label]:not(aside nav)")
-    .filter({ has: page.locator('a[href="/summaries"]') })
+    .filter({ has: page.locator('a[href="/study"]') })
     .first();
 }
 
@@ -144,15 +144,15 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
           await expect(bottomNav(page)).toBeHidden();
           await sidebar.locator('a[href="/courses"]').click();
           await expect(page).toHaveURL(/\/courses$/);
-          await sidebar.locator('a[href="/summaries"]').click();
-          await expect(page).toHaveURL(/\/summaries$/);
+          await sidebar.locator('a[href="/study"]').click(); // Study replaced the separate Summaries entry (CM-B2-06)
+          await expect(page).toHaveURL(/\/study/);
         } else {
           // Mobile: bottom nav visible, sidebar hidden; hamburger opens the sheet.
           const bottom = bottomNav(page);
           await expect(bottom).toBeVisible();
           await expect(page.locator("aside").first()).toBeHidden();
-          await bottom.locator('a[href="/summaries"]').click();
-          await expect(page).toHaveURL(/\/summaries$/);
+          await bottom.locator('a[href="/study"]').click();
+          await expect(page).toHaveURL(/\/study/);
           await page.locator('header button[class*="lg:hidden"]').last().click();
           const sheet = page.getByRole("dialog");
           await expect(sheet).toBeVisible();
@@ -224,7 +224,15 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
 
       test("folders", async ({ page }) => {
         const { data, probe } = await startAuthed(page, lang, "/folders", viewport);
-        await expect(page.getByText(data.folder.name).first()).toBeVisible();
+        // Shared matrix account is chatty (60 req/min); honour Retry-After instead of failing the list load.
+        await expect(async () => {
+          const folder = page.getByText(data.folder.name).first();
+          if (!(await folder.isVisible().catch(() => false))) {
+            await page.waitForTimeout(12_000);
+            await gotoApp(page, "/folders");
+          }
+          await expect(folder).toBeVisible({ timeout: 5_000 });
+        }).toPass({ timeout: 90_000, intervals: [2_000, 5_000, 12_000] });
         await expectHealthyPage(page, lang, label("folders"), probe.errors);
       });
 

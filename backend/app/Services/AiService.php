@@ -33,15 +33,56 @@ class AiService
         };
     }
 
+    /**
+     * The provider for one capability. An administrator may assign a capability to a specific provider
+     * (Admin > Integrations > AI provider settings: services.ai_capabilities.*); otherwise, and whenever the
+     * assignment is missing or not 'gemini'/'openai', the active provider is used, exactly as before.
+     * No provider is ever substituted silently: only an explicit, validated assignment changes the choice.
+     */
+    private function providerFor(string $capability): AiSummaryProvider
+    {
+        $choice = strtolower((string) config('services.ai_capabilities.'.$capability, 'default'));
+
+        return match ($choice) {
+            'gemini' => $this->gemini,
+            'openai' => $this->openAi,
+            default => $this->summaryProvider,
+        };
+    }
+
     // -------------------------------------------------------------------------
     // Transcription — routed to configured provider
     // -------------------------------------------------------------------------
 
     public function transcribe(Lecture $lecture): string
     {
-        return $this->driver === 'openai'
+        $driver = strtolower((string) config('services.ai_capabilities.transcription', 'default'));
+        $driver = in_array($driver, ['gemini', 'openai'], true) ? $driver : $this->driver;
+
+        return $driver === 'openai'
             ? $this->openAi->transcribe($lecture)
             : $this->gemini->transcribe($lecture);
+    }
+
+    // -------------------------------------------------------------------------
+    // CM-B5: Document text extraction (PDF / text / manual sources)
+    // Always routed to Gemini (OpenAI does not have a Files API equivalent).
+    // -------------------------------------------------------------------------
+
+    /**
+     * Extract readable text from a non-audio document attached to a lecture.
+     *
+     * @throws \App\Exceptions\AiRequestFailedException
+     */
+    public function extractFromDocument(Lecture $lecture): string
+    {
+        return $this->gemini->extractFromDocument($lecture);
+    }
+
+    /** Generic stage call for the structured summary pipeline (routed like a summary). */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
+    {
+        return $this->providerFor('summary')->generateStageText($stage, $systemPrompt, $prompt, $lecture, $json);
     }
 
     // -------------------------------------------------------------------------
@@ -53,7 +94,7 @@ class AiService
      */
     public function summarize(Lecture $lecture, string $transcript): array
     {
-        return $this->summaryProvider->summarize($lecture, $transcript);
+        return $this->providerFor('summary')->summarize($lecture, $transcript);
     }
 
     /**
@@ -61,7 +102,7 @@ class AiService
      */
     public function generateFlashcards(Lecture $lecture, string $transcript): array
     {
-        return $this->summaryProvider->generateFlashcards($lecture, $transcript);
+        return $this->providerFor('flashcards')->generateFlashcards($lecture, $transcript);
     }
 
     /**
@@ -69,9 +110,9 @@ class AiService
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
-        return $this->summaryProvider->generateQuizQuestions($content, $count, $lecture);
+        return $this->providerFor('quiz')->generateQuizQuestions($content, $count, $lecture, $language);
     }
 
     /**
@@ -81,7 +122,7 @@ class AiService
      */
     public function generateGlossary(string $content, int $count = 12, ?Lecture $lecture = null): array
     {
-        return $this->summaryProvider->generateGlossary($content, $count, $lecture);
+        return $this->providerFor('glossary')->generateGlossary($content, $count, $lecture);
     }
 
     /**
@@ -89,6 +130,42 @@ class AiService
      */
     public function answerQuestion(string $content, string $question, ?string $selection = null, ?Lecture $lecture = null): string
     {
-        return $this->summaryProvider->answerQuestion($content, $question, $selection, $lecture);
+        return $this->providerFor('ask')->answerQuestion($content, $question, $selection, $lecture);
+    }
+
+    /**
+     * Answer a follow-up question using prior conversation context.
+     *
+     * @param  array<int, array{role: string, text: string}>  $priorTurns
+     *
+     * @throws AiRequestFailedException
+     */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string
+    {
+        return $this->providerFor('ask')->answerQuestionWithContext($content, $question, $priorTurns, $selection, $lecture);
+    }
+
+    /**
+     * Rewrite a passage according to the given instruction.
+     *
+     * @return array{original: string, proposed: string}
+     *
+     * @throws AiRequestFailedException
+     */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array
+    {
+        return $this->providerFor('rewrite')->rewritePassage($passage, $instruction, $lecture);
+    }
+
+    /**
+     * Suggest a chart from study material. Returns null when no suitable data exists.
+     *
+     * @return array{type: string, title: string, labels: array<int, string>, data: array<int, float|int>}|null
+     *
+     * @throws AiRequestFailedException
+     */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array
+    {
+        return $this->providerFor('graph')->suggestGraph($content, $selection, $lecture);
     }
 }

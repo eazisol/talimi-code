@@ -1,0 +1,39 @@
+
+id        item                                                                                                      
+--        ----                                                                                                      
+B-06      Majors: 9 generic English items                                                                           
+B-09      No e-mail verification                                                                                    
+B-28      No student mode for providers                                                                             
+B-40      Colleges: single name field, no Moodle URL                                                                
+B-43      Guests cannot see providers                                                                               
+B-46      Pricing buttons all go to /pricing                                                                        
+B-48      Footer social icons not links; titles English                                                             
+G-01      Onboarding with learning settings                                                                         
+G-02      Student states Trial/Paid/Verified/Outstanding                                                            
+G-03      Tools by student state                                                                                    
+G-04      Provider is also a student (mode switch)                                                                  
+G-05      Guests browse providers                                                                                   
+G-06      Permission matrix by role/state/staff/user with audit log                                                 
+G-07      Outstanding-student path                                                                                  
+G-08      Connections page (WhatsApp, Moodle, university e-mail, Drive, Calendar)                                   
+G-14      Self-service account deletion                                                                             
+G-15      System settings: trial, quotas, prices, tags, fields                                                      
+L-01      Consent tick at sign-up with stored version/time/IP                                                       
+L-02      Separate consents (assistant, wellbeing, connections, cookies...)                                         
+L-03      Permission confirmation before each recording                                                             
+L-05      Self-service account deletion                                                                             
+L-06      Cookie banner with choices                                                                                
+L-07      Detect phone numbers/e-mails/links in provider chat                                                       
+L-08      Provider Agreement accepted at sign-up                                                                    
+L-09      Minimum age tick                                                                                          
+L-10      Price/renewal/cancellation shown before payment; refunds                                                  
+L-11      Audit log for permission changes, impersonation, grade sheets                                             
+L-12      Web accessibility statement (IS 5568)                                                                     
+LP-04     Legal footer, accessibility statement, cookie settings                                                    
+LP-08     Guests cannot see mentors                                                                                 
+LP-09     Pricing buttons open sign-up with the plan chosen                                                         
+LP-11     Localised page title/description and hreflang                                                             
+LP-DESIGN Landing redesign: new sections (demo, assistant, find a mentor, connections), design system, fonts, motion
+
+
+

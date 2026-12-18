@@ -2,10 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { PageHeader } from "@/components/marketing/PageHeader";
 import { Card } from "@/components/ui/card";
-
-import logoFull from "@/assets/talimi-logo-full.png.asset.json";
-import iconSilver from "@/assets/talimi-icon-silver.png.asset.json";
-import iconWhiteFlat from "@/assets/talimi-icon-white-flat.png.asset.json";
+import { ImageWithFallback } from "@/components/brand/ImageWithFallback";
 
 export const Route = createFileRoute("/app-icons")({
   head: () => ({
@@ -23,20 +20,24 @@ export const Route = createFileRoute("/app-icons")({
 
 const icons = [
   {
-    src: logoFull.url,
+    src: "/brand/talimi-logo.png",
     title: "Full Logo",
-    desc: 'Talimi wordmark with tagline. The logo typeface is "Poppins".',
-    wide: true,
+    desc: "The supplied Talimi logo (icon and wordmark).",
   },
   {
-    src: iconSilver.url,
-    title: "App Icon — Silver",
-    desc: "Metallic silver mark on the signature purple.",
+    src: "/brand/talimi-icon.png",
+    title: "Icon",
+    desc: "The standalone Talimi icon on a transparent background.",
   },
   {
-    src: iconWhiteFlat.url,
-    title: "App Icon — White",
-    desc: "Flat white mark on the signature purple.",
+    src: "/brand/app-icon-1024.png",
+    title: "App Icon",
+    desc: "The icon centred on a white square with safe margins, for app stores and home screens.",
+  },
+  {
+    src: "/brand/favicon.png",
+    title: "Favicon",
+    desc: "Browser tab and bookmark icon (also available as favicon.ico).",
   },
 ];
 
@@ -65,13 +66,15 @@ function AppIconsPage() {
                     className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring inline-block"
                   >
                     {isFullLogo ? (
-                      <img
+                      <ImageWithFallback
                         src={icon.src}
                         alt={icon.title}
-                        className="mx-auto max-h-64 w-auto object-contain"
+                        width={480}
+                        height={160}
+                        className="mx-auto max-h-64 w-full max-w-md object-contain"
                       />
                     ) : (
-                      <img
+                      <ImageWithFallback
                         src={icon.src}
                         alt={icon.title}
                         width={180}

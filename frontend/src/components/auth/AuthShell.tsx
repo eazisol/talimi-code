@@ -30,7 +30,7 @@ export function AuthShell({
       </div>
       {/* Brand panel */}
       <div className="relative hidden overflow-hidden bg-gradient-cta p-12 lg:flex lg:flex-col">
-        <Logo className="[&_span]:text-primary-foreground" />
+        <Logo onDark />
         <div className="my-auto max-w-md">
           <h2 className="font-display text-4xl font-extrabold leading-tight text-primary-foreground">
             {t.authShell.headline}

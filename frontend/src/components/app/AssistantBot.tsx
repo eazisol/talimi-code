@@ -43,8 +43,11 @@ import { fetchChatbotTree, type ChatbotOption, type ChatbotTree } from "@/lib/ch
 import {
   studentApi,
   type AssistantConversationSummary,
+  type AssistantSuggestionDto,
   type AssistantTurn,
 } from "@/lib/student-api";
+
+type ChatTurn = AssistantTurn & { suggestions?: AssistantSuggestionDto[] };
 import type { AppRole } from "@/components/app/AppShell";
 import { ASSISTANT_OPEN_EVENT } from "@/lib/assistant-events";
 
@@ -287,6 +290,14 @@ const fallbackTrees = (t: AppDict, locale: Lang): Record<AppRole, ChatbotTree> =
   };
 };
 
+const LEGACY_GENERIC_GREETINGS = ["Hi, mentor", "היי, מנטור", "مرحبًا أيها الموجّه", "مرحباً أيها المرشد"];
+
+function personalizeGreeting(title: string, template: string, firstName: string): string {
+  if (!firstName) return title.replace(/[,،]?\s*\{name\}/, "");
+  if (LEGACY_GENERIC_GREETINGS.includes(title.trim())) return template.replace("{name}", firstName);
+  return title.replace("{name}", firstName);
+}
+
 export function AssistantBot() {
   const auth = useAuth();
   const navigate = useNavigate();
@@ -294,6 +305,21 @@ export function AssistantBot() {
   const { t } = useAppT();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
+  // PROVIDER-MB-2: on phones the launcher fades out while the page scrolls so it never covers stats or text.
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      setScrolling(true);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setScrolling(false), 700);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
   const [mode, setMode] = useState<Mode>("guide");
   const [path, setPath] = useState<ChatbotOption[]>([]);
 
@@ -334,12 +360,15 @@ export function AssistantBot() {
     return () => window.removeEventListener(ASSISTANT_OPEN_EVENT, onOpen);
   }, []);
 
+  // Client feedback AS-1: greet the actual person by first name. The stored (admin-editable) greeting may still
+  // hold the old generic "Hi, mentor": that legacy text, or a "{name}" placeholder, is replaced by the user's name.
+  const firstName = (auth.user?.name ?? "").trim().split(/\s+/)[0] || "";
   const header = useMemo(
     () => ({
-      title: tree.greeting.title || fallback.greeting.title,
+      title: personalizeGreeting(tree.greeting.title || fallback.greeting.title || "", fallback.greeting.title || "", firstName),
       body: tree.greeting.body || fallback.greeting.body,
     }),
-    [tree, fallback],
+    [tree, fallback, firstName],
   );
 
   if (!auth.isAuthenticated || !auth.user) return null;
@@ -363,9 +392,10 @@ export function AssistantBot() {
         aria-label={open ? t.assistant.closeAssistant : t.assistant.openAssistant}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "fixed bottom-20 end-4 z-[60] grid h-14 w-14 place-items-center rounded-2xl",
+          "fixed bottom-20 end-3 z-[60] grid h-12 w-12 place-items-center rounded-2xl sm:h-14 sm:w-14",
           "bg-gradient-brand text-primary-foreground shadow-glow transition-transform",
           "hover:scale-105 active:scale-95 lg:bottom-6 lg:end-6",
+          scrolling && !open && "pointer-events-none opacity-0 lg:pointer-events-auto lg:opacity-100",
         )}
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-6 w-6" />}
@@ -576,9 +606,10 @@ function storeConversation(id: number | null) {
 function AssistantChat({ page }: { page: string }) {
   const { t } = useAppT();
   const { lang } = useI18n();
+  const navigate = useNavigate();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [conversationId, setConversationId] = useState<number | null>(null);
-  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -657,7 +688,14 @@ function AssistantChat({ page }: { page: string }) {
       });
       setConversationId(result.conversation_id);
       storeConversation(result.conversation_id);
-      setTurns((prev) => [...prev, { role: "assistant", text: result.answer }]);
+      setTurns((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: result.answer,
+          suggestions: result.suggestions,
+        },
+      ]);
     } catch (cause) {
       setTurns((prev) => [
         ...prev,
@@ -806,6 +844,43 @@ function AssistantChat({ page }: { page: string }) {
                     )}
                   >
                     {turn.role === "user" ? turn.text : renderAnswer(turn.text)}
+                    {turn.role === "assistant" &&
+                      turn.suggestions?.map((suggestion, sIndex) =>
+                        suggestion.href ? (
+                          <div key={sIndex} className="pt-1">
+                            <button
+                              type="button"
+                              className="inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline"
+                              onClick={() => {
+                                const [path, qs] = suggestion.href!.split("?");
+                                const profile = /^\/mentors\/([^/?]+)$/.exec(path ?? "");
+                                if (profile) {
+                                  void navigate({
+                                    to: "/mentors/$id" as never,
+                                    params: { id: decodeURIComponent(profile[1]) } as never,
+                                  });
+                                  return;
+                                }
+                                void navigate({
+                                  to: (path || "/mentors") as never,
+                                  search: Object.fromEntries(
+                                    new URLSearchParams(qs ?? ""),
+                                  ) as never,
+                                });
+                              }}
+                            >
+                              {suggestion.book_href
+                                ? t.planner.viewProviderToBook
+                                : suggestion.label || t.planner.browseProviders}
+                            </button>
+                            {suggestion.note ? (
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                {t.planner.suggestionNote}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null,
+                      )}
                   </div>
                 </li>
               ))}
@@ -899,7 +974,16 @@ function AssistantChat({ page }: { page: string }) {
 }
 
 function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void }) {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
+  const fileRef = useRef<HTMLInputElement>(null);
+  // PROVIDER-AS-2: the browser's own "Choose File / No file chosen" is English whatever the app language is.
+  const fileText = (
+    {
+      en: { choose: "Choose file", none: "No file chosen" },
+      ar: { choose: "اختيار ملف", none: "لم يتم اختيار ملف" },
+      he: { choose: "בחירת קובץ", none: "לא נבחר קובץ" },
+    } as const
+  )[lang as "en" | "ar" | "he"];
   const [description, setDescription] = useState("");
   const [where, setWhere] = useState(page);
   const [screenshot, setScreenshot] = useState<File | null>(null);
@@ -966,6 +1050,8 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
         <Input
           id="report-page"
           value={where}
+          dir="ltr"
+          className="text-start"
           onChange={(event) => setWhere(event.target.value)}
           maxLength={500}
         />
@@ -974,14 +1060,23 @@ function ProblemReportForm({ page, onDone }: { page: string; onDone: () => void 
         <Label htmlFor="report-screenshot" className="flex items-center gap-1.5">
           <ImagePlus className="h-4 w-4" /> {t.assistant.screenshot}
         </Label>
-        <Input
+        <input
+          ref={fileRef}
           id="report-screenshot"
           type="file"
           accept="image/png,image/jpeg,image/webp"
-          className="h-auto cursor-pointer py-1.5 text-xs"
+          className="sr-only"
+          tabIndex={-1}
           onChange={(event) => pickScreenshot(event.target.files?.[0] ?? null)}
         />
-        {screenshot && <p className="truncate text-xs text-muted-foreground">{screenshot.name}</p>}
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+            {fileText.choose}
+          </Button>
+          <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
+            {screenshot ? screenshot.name : fileText.none}
+          </span>
+        </div>
       </div>
       <Button type="submit" disabled={!ready || sending} className="gap-1.5">
         {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bug className="h-4 w-4" />}{" "}

@@ -20,7 +20,7 @@ async function horizontalOverflow(page: Page) {
 }
 
 async function chooseArabic(page: Page) {
-  await page.getByRole("button", { name: "Change language" }).first().click();
+  await page.getByTestId("language-switcher").locator("visible=true").first().click();
   await page.getByRole("menuitem", { name: "العربية" }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 }
@@ -129,7 +129,8 @@ test.describe("Flow 6 - mobile viewport (390x844)", () => {
 
   test("marketing header language switcher works on a phone and sets dir=rtl", async ({ page }) => {
     await gotoApp(page, "/");
-    await expect(page.getByRole("button", { name: "Change language" }).first()).toBeVisible();
+    // Marketing SiteHeader keeps the switcher visible on phones (not AppShell's sm:hidden top bar).
+    await expect(page.getByTestId("language-switcher").locator("visible=true").first()).toBeVisible();
     await chooseArabic(page);
     note("html-lang-after-arabic", (await page.locator("html").getAttribute("lang")) ?? "(none)");
     await shot(page, "06-mobile-home-rtl");

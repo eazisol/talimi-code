@@ -13,12 +13,18 @@ class OnboardingRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'country' => 'required|string|max:255',
-            'college_id' => 'nullable|exists:colleges,id',
-            'major_id' => 'nullable|exists:majors,id',
-            'study_year' => 'nullable|integer|min:1|max:10',
+        // Core fields (country, institution, major, academic year) follow the administrator's form settings; essential ones stay required.
+        return \App\Services\OnboardingForm::coreRules((string) $this->user()?->role) + [
             'locale' => 'required|in:en,he,ar',
+            'custom' => 'sometimes|array',
         ];
+    }
+
+    /** Only the real account columns are written; custom answers are validated and stored separately. */
+    public function validated($key = null, $default = null)
+    {
+        $data = parent::validated($key, $default);
+
+        return $key === null ? \Illuminate\Support\Arr::except($data, ['custom']) : $data;
     }
 }

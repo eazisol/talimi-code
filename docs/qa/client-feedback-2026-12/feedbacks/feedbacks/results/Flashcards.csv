@@ -1,0 +1,22 @@
+﻿Front,Back,Source
+Which choice fixes the price today?,A priced equity round fixes the price per share. A cap on a later conversion can constrain that price without fixing it today.,00:41
+Has the investor promised to fund?,A signed term sheet can restrict the company from shopping the deal while leaving the investor free to decline. Read the binding provisions.,04:40
+Does a veto protect against a lower share price?,A veto gives control over a decision. Price-based anti-dilution adjusts the economics after a qualifying issuance. The two protections solve different problems.,08:18
+Why was the founder still waiting after signing?,The founder had signed only a term sheet. Due diligence and the definitive contracts were still unfinished.,22:21
+Is the 8% interest an extra discount?,No. Interest can increase the amount converting. A discount reduces the price per share. Read both clauses before calculating the share count.,36:31
+"What if the next round raises $900,000?","Under a $1 million single-round trigger, mandatory conversion would not follow from that round alone. Look for an election or an aggregation clause.",48:26
+"How many shares would the same $80,000 buy at $10?","8,000 shares. Paying 20% less per share yields 25% more shares in this example.",56:47
+Is the USD 20 million test a company-wide pool?,"Section 2.2.1 specifies an individual investor, including direct and indirect investment. Other tests in the letter serve different purposes.",62:01
+Can the MFN holder keep only the best clause?,That depends on the election language. Compare a right to adopt any better term with a right to replace the whole instrument.,68:13
+AOA,"Articles of Association. Company rules that can define share classes, voting rights and approval thresholds.",Glossary
+Capitalization,"The share count defined by a particular formula. Check options, reserves and converting securities.",Glossary
+CLA,Convertible Loan Agreement. Debt that may become shares when specified conditions are met.,Glossary
+Closing,Completion of the transaction once the applicable conditions are met or waived.,Glossary
+DD,"Due diligence. Review of the evidence behind the company’s financial, legal and operating claims.",Glossary
+Discount,A reduction from the reference price. Verify whether the stated percentage is the saving or the price factor.,Glossary
+IRA,Investors’ Rights Agreement. A contract covering negotiated rights such as access to information.,Glossary
+MFN,"Most Favored Nation. A right to take specified later terms, subject to the clause’s scope and procedure.",Glossary
+No-shop,A time-limited restriction on seeking or negotiating competing transactions.,Glossary
+SAFE,Simple Agreement for Future Equity. A contract governing future equity and other specified outcomes.,Glossary
+SPA,"Share Purchase Agreement. In this round, the definitive contract for buying shares at an agreed price.",Glossary
+Valuation cap,A ceiling used in calculating a conversion price. It does not guarantee the company’s future valuation.,Glossary

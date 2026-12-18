@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { Page, Locator } from "@playwright/test";
 import { API_URL } from "../support/env";
 import {
   authHeaders,
@@ -34,7 +34,7 @@ const requireFromRoot = createRequire(path.join(frontendDir, "package.json"));
 type Labels = Record<string, string>;
 type Known = Record<string, string>;
 
-let dictionaries: Record<LangCode, { summaryEditor: Labels; known: Known }>;
+let dictionaries: Record<LangCode, { summaryEditor: Labels; aiPanel: Labels; known: Known }>;
 
 test.beforeAll(async () => {
   const { build } = requireFromRoot("esbuild") as typeof import("esbuild");
@@ -82,11 +82,25 @@ function content(page: Page) {
   return page.locator("[contenteditable]").first();
 }
 
-async function openAskDialog(page: Page, label: string) {
-  await page.getByRole("button", { name: label, exact: true }).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  return dialog;
+/**
+ * Ask AI is a persistent side panel (CM-B3-01), no longer a modal dialog: open it from the header button
+ * and return the panel. `label` is kept so call sites read the same.
+ */
+async function openAskDialog(page: Page, _label: string, lang: LangCode = "en") {
+  await page
+    .getByRole("button", { name: dictionaries[lang].aiPanel.openPanel, exact: true })
+    .first()
+    .click();
+  const panel = page.getByTestId("ask-ai-panel");
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Types a question into the panel and sends it with Enter (the panel's own send gesture). */
+async function askInPanel(panel: Locator, question: string) {
+  const input = panel.getByRole("textbox").last();
+  await input.fill(question);
+  await input.press("Enter");
 }
 
 test.describe("AI summary page (stubbed provider)", () => {
@@ -107,14 +121,17 @@ test.describe("AI summary page (stubbed provider)", () => {
 
     // Ask AI
     const dialog = await openAskDialog(page, t.askAi);
-    await dialog.getByRole("textbox").fill("What do mitochondria produce?");
-    await dialog.getByRole("button", { name: t.ask, exact: true }).click();
+    await askInPanel(dialog, "What do mitochondria produce?");
     await expect(
       dialog.getByText("Mitochondria produce ATP, the cell's energy currency."),
     ).toBeVisible();
     await shot(page, "ai-02-ask-answer-en");
-    await dialog.getByRole("button", { name: t.close, exact: true }).first().click();
-    await expect(page.getByText("What do mitochondria produce?").first()).toBeVisible();
+    await dialog.getByRole("button", { name: dictionaries.en.aiPanel.closePanel, exact: true }).first().click();
+    await expect(page.getByTestId("ask-ai-panel")).toHaveCount(0);
+    // the exchange is kept: reopening the panel shows it from the saved history
+    const reopened = await openAskDialog(page, t.askAi);
+    await expect(reopened.getByText("What do mitochondria produce?").first()).toBeVisible();
+    await reopened.getByRole("button", { name: dictionaries.en.aiPanel.closePanel, exact: true }).first().click();
 
     // Generate questions
     await page.getByRole("button", { name: t.generateQuestions }).first().click();
@@ -189,14 +206,13 @@ test.describe("AI failure states (stubbed provider)", () => {
     const t = dictionaries.en.summaryEditor;
 
     const ask = await openAskDialog(page, t.askAi);
-    await ask.getByRole("textbox").fill("Explain");
-    await ask.getByRole("button", { name: t.ask, exact: true }).click();
+    await askInPanel(ask, "Explain");
     const alert = ask.getByRole("alert");
     await expect(alert).toContainText("The assistant could not answer");
     await expect(alert).not.toContainText("Internal error encountered");
     await expect(alert).not.toContainText("Gemini");
     await shot(page, "ai-05-ask-500-en");
-    await ask.getByRole("button", { name: t.close, exact: true }).first().click();
+    await ask.getByRole("button", { name: dictionaries.en.aiPanel.closePanel, exact: true }).first().click();
 
     await page.getByRole("button", { name: t.generateQuestions }).first().click();
     const questions = page.getByRole("dialog");
@@ -214,8 +230,7 @@ test.describe("AI failure states (stubbed provider)", () => {
     const t = dictionaries.en.summaryEditor;
 
     const ask = await openAskDialog(page, t.askAi);
-    await ask.getByRole("textbox").fill("Explain");
-    await ask.getByRole("button", { name: t.ask, exact: true }).click();
+    await askInPanel(ask, "Explain");
     await expect(ask.getByRole("alert")).toContainText(/cooling down|busy/i);
   });
 
@@ -230,9 +245,8 @@ test.describe("AI failure states (stubbed provider)", () => {
       await openSummary(page, user.token, failing.summary_id);
       const t = dictionaries[lang].summaryEditor;
 
-      const ask = await openAskDialog(page, t.askAi);
-      await ask.getByRole("textbox").fill(lang === "ar" ? "اشرح" : "הסבר");
-      await ask.getByRole("button", { name: t.ask, exact: true }).click();
+      const ask = await openAskDialog(page, t.askAi, lang);
+      await askInPanel(ask, lang === "ar" ? "اشرح" : "הסבר");
       const expected =
         dictionaries[lang].known["The assistant could not answer. Please try again."];
       expect(expected).toBeTruthy();
@@ -249,10 +263,8 @@ test.describe("AI failure states (stubbed provider)", () => {
     const t = dictionaries.en.summaryEditor;
 
     const ask = await openAskDialog(page, t.askAi);
-    await ask.getByRole("textbox").fill("Explain");
-    await ask.getByRole("button", { name: t.ask, exact: true }).click();
-    await expect(ask.getByText(t.thinking)).toBeVisible();
-    await expect(ask.getByRole("button", { name: t.asking })).toBeDisabled();
+    await askInPanel(ask, "Explain");
+    await expect(ask.getByRole("button", { name: dictionaries.en.aiPanel.sending })).toBeDisabled();
     await expect(ask.getByText("Mitochondria produce ATP")).toBeVisible({ timeout: 20_000 });
   });
 
@@ -267,9 +279,8 @@ test.describe("AI failure states (stubbed provider)", () => {
     await page.route(/\/api\/v1\/ask$/, (route) => route.abort("connectionreset"));
 
     const ask = await openAskDialog(page, t.askAi);
-    await ask.getByRole("textbox").fill("Explain");
-    await ask.getByRole("button", { name: t.ask, exact: true }).click();
-    await expect(ask.getByRole("alert")).toContainText(/Unable to reach Talimi/);
+    await askInPanel(ask, "Explain");
+    await expect(ask.getByRole("alert")).toContainText(/(Unable to|Could not) reach Talimi/);
   });
 });
 

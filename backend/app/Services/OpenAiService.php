@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Exceptions\AiNotConfiguredException;
+use App\Exceptions\AiProviderUnavailableException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
@@ -99,7 +101,7 @@ class OpenAiService implements AiSummaryProvider
             throw new AiRequestFailedException('OpenAI transcription returned empty text.');
         }
 
-        $this->logRequest($lecture, $this->transcribeModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->transcribeModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         return $text;
     }
@@ -139,7 +141,7 @@ class OpenAiService implements AiSummaryProvider
         );
 
         $tokensUsed = (int) data_get($result, 'usage.total_tokens', 0);
-        $this->logRequest($lecture, $this->summaryModel, $tokensUsed, $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, $tokensUsed, $this->elapsedMs($startTime), $result);
 
         $content = $this->stripCodeFence((string) data_get($result, 'choices.0.message.content', ''));
 
@@ -189,7 +191,7 @@ class OpenAiService implements AiSummaryProvider
             return [];
         }
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = (string) data_get($result, 'choices.0.message.content', '[]');
         $cards = json_decode($raw, true);
@@ -216,7 +218,7 @@ class OpenAiService implements AiSummaryProvider
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
         $this->ensureApiKeyConfigured();
 
@@ -231,7 +233,8 @@ class OpenAiService implements AiSummaryProvider
             ."- Vary which position holds the correct option\n"
             ."- The explanation says why the correct option is right, in one or two sentences\n"
             ."- Questions must be answerable from the material alone\n"
-            ."- Difficulty appropriate for university level\n\n"
+            ."- Difficulty appropriate for university level\n"
+            .((($r = \App\Support\AiLanguage::rule($language)) !== '') ? "- {$r}\n" : '')."\n"
             .'Return a JSON array. Each element must have keys: "question" (string), "options" (array of 4 strings), "correct_index" (integer), "explanation" (string). No prose, only JSON.';
 
         $result = $this->chat(
@@ -242,7 +245,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $raw = (string) data_get($result, 'choices.0.message.content', '[]');
         $decoded = json_decode($raw, true);
@@ -298,7 +301,7 @@ class OpenAiService implements AiSummaryProvider
             jsonMode: true,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode((string) data_get($result, 'choices.0.message.content', '[]'), true);
 
@@ -351,7 +354,7 @@ class OpenAiService implements AiSummaryProvider
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
 
@@ -360,6 +363,142 @@ class OpenAiService implements AiSummaryProvider
         }
 
         return $answer;
+    }
+
+    /** {@inheritdoc} */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string
+    {
+        // Build messages from prior turns, then append new question.
+        $messages = [];
+        $passage = blank($selection) ? '' : "\n\nThe student highlighted this passage:\n\"{$selection}\"";
+        $contextPrefix = "Study material:\n{$content}{$passage}\n\n";
+
+        foreach ($priorTurns as $i => $turn) {
+            $openAiRole = $turn['role'] === 'assistant' ? 'assistant' : 'user';
+            $text = $i === 0 ? $contextPrefix . $turn['text'] : $turn['text'];
+            $messages[] = ['role' => $openAiRole, 'content' => $text];
+        }
+
+        $newText = empty($priorTurns) ? $contextPrefix . $question : $question;
+        $messages[] = ['role' => 'user', 'content' => $newText];
+
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $result = $this->chatMultiTurn(
+            systemPrompt: 'You are a patient study tutor. Be concise and reply in the same language as the question.',
+            messages: $messages,
+            context: 'ask ai with context',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
+
+        $answer = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        if ($answer === '') {
+            throw new AiRequestFailedException('OpenAI returned an empty answer');
+        }
+
+        return $answer;
+    }
+
+    /** {@inheritdoc} */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array
+    {
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $result = $this->chat(
+            systemPrompt: 'You are a writing assistant. Return ONLY a JSON object: {"original": "<exact original>", "proposed": "<improved version>"}. Preserve language.',
+            userPrompt: "Passage:\n{$passage}\n\nInstruction:\n{$instruction}",
+            context: 'rewrite passage',
+            lecture: $lecture,
+            jsonMode: true,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
+
+        $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || blank($decoded['original'] ?? null) || blank($decoded['proposed'] ?? null)) {
+            throw new AiRequestFailedException('OpenAI returned an unexpected rewrite response');
+        }
+
+        return ['original' => (string) $decoded['original'], 'proposed' => (string) $decoded['proposed']];
+    }
+
+    /** {@inheritdoc} */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array
+    {
+        $this->ensureApiKeyConfigured();
+        $startTime = microtime(true);
+
+        $source = blank($selection) ? $content : $selection;
+
+        $result = $this->chat(
+            systemPrompt: 'You are a data visualization assistant. Extract numeric data for a chart from study material. Return JSON: {"type":"bar","title":"...","labels":[...],"data":[...]}. If no data, return {"type":null}.',
+            userPrompt: "Study material:\n{$source}",
+            context: 'suggest graph',
+            lecture: $lecture,
+            jsonMode: true,
+        );
+
+        $this->logRequest($lecture, $this->summaryModel, (int) data_get($result, 'usage.total_tokens', 0), $this->elapsedMs($startTime), $result);
+
+        $raw = trim($this->stripCodeFence((string) data_get($result, 'choices.0.message.content', '')));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || ($decoded['type'] ?? null) === null) {
+            return null;
+        }
+
+        $type = in_array($decoded['type'], ['bar', 'line', 'pie'], true) ? $decoded['type'] : 'bar';
+        $labels = array_values(array_filter(array_map('strval', (array) ($decoded['labels'] ?? []))));
+        $data = array_values(array_map(fn ($v) => is_numeric($v) ? (float) $v : 0.0, (array) ($decoded['data'] ?? [])));
+
+        return empty($labels) || empty($data) ? null : [
+            'type'   => $type,
+            'title'  => (string) ($decoded['title'] ?? 'Chart'),
+            'labels' => $labels,
+            'data'   => $data,
+        ];
+    }
+
+    /**
+     * Multi-turn chat – messages already built by the caller.
+     *
+     * @param  array<int, array{role: string, content: string}>  $messages
+     */
+    private function chatMultiTurn(string $systemPrompt, array $messages, string $context, ?Lecture $lecture, bool $jsonMode = false): array
+    {
+        $payload = [
+            'model'    => $this->summaryModel,
+            'messages' => array_merge([['role' => 'system', 'content' => $systemPrompt]], $messages),
+        ];
+        if ($jsonMode) {
+            $payload['response_format'] = ['type' => 'json_object'];
+        }
+
+        $response = Http::timeout(max(1, (int) config('services.openai.chat_timeout', 300)))
+            ->withToken($this->apiKey)
+            ->post($this->baseUrl().'/chat/completions', $payload);
+
+        if (in_array($response->status(), [429, 503], true)) {
+            $this->fail($context.' rate-limited', $lecture, $response->body(), $response->status());
+        }
+        if ($response->failed()) {
+            $this->fail($context.' failed', $lecture, $response->body(), $response->status());
+        }
+
+        $result = $response->json();
+        $result = is_array($result) ? $result : [];
+
+        if (data_get($result, 'choices.0.finish_reason') === 'content_filter' || filled(data_get($result, 'choices.0.message.refusal'))) {
+            $this->fail($context.' was refused by the model', $lecture, $response->body());
+        }
+
+        return $result;
     }
 
     private function chat(
@@ -465,7 +604,9 @@ class OpenAiService implements AiSummaryProvider
     private function ensureApiKeyConfigured(): void
     {
         if ($this->apiKey === '') {
-            throw new AiRequestFailedException('OPENAI_API_KEY is not configured.');
+            Log::error('OpenAI provider is not configured: API key missing');
+
+            throw AiNotConfiguredException::make();
         }
     }
 
@@ -499,6 +640,10 @@ class OpenAiService implements AiSummaryProvider
 
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null): never
     {
+        app(AiUsageRecorder::class)->record('openai', 'unknown', (string) (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3)[2]['function'] ?? 'unknown'), $lecture, 0, [
+            'status' => match (true) { $status === 429 => 'rate_limited', in_array($status, [500, 502, 503, 504], true) => 'unavailable', default => 'failed' },
+        ]);
+
         Log::error('OpenAI '.$message, [
             'lecture_id' => $lecture?->id,
             'status' => $status,
@@ -509,19 +654,42 @@ class OpenAiService implements AiSummaryProvider
         $message = 'OpenAI '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
         throw match ($status) {
-            429, 503 => new AiRateLimitedException($message),
+            429 => new AiRateLimitedException($message),
+            503 => new AiProviderUnavailableException($message),
             default => new AiRequestFailedException($message),
         };
     }
 
-    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs): void
+    /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
     {
-        AiRequest::create([
-            'lecture_id' => $lecture?->id,
-            'model' => $model,
-            'tokens_used' => $tokensUsed,
-            'duration_ms' => $durationMs,
-            'created_at' => now(),
+        $this->ensureApiKeyConfigured();
+        $start = microtime(true);
+        $result = $this->chat($systemPrompt, $prompt, 'pipeline.'.$stage, $lecture, $json);
+        $tokens = (int) data_get($result, 'usage.total_tokens', 0);
+        $input = data_get($result, 'usage.prompt_tokens', data_get($result, 'usage.input_tokens'));
+        $output = data_get($result, 'usage.completion_tokens', data_get($result, 'usage.output_tokens'));
+        $thought = data_get($result, 'usage.completion_tokens_details.reasoning_tokens');
+        app(AiUsageRecorder::class)->record('openai', $this->summaryModel, 'pipeline.'.$stage, $lecture, $this->elapsedMs($start), [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output,
+            'thought' => $thought === null ? null : (int) $thought, 'total' => $tokens,
+        ]);
+        $text = (string) data_get($result, 'choices.0.message.content', '');
+        $text = $json ? trim($text) : $this->stripCodeFence($text);
+        if ($text === '') {
+            throw new AiRequestFailedException('OpenAI returned an empty answer for stage '.$stage);
+        }
+
+        return ['text' => $text, 'tokens_used' => $tokens, 'model' => $this->summaryModel];
+    }
+
+    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
+    {
+        $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';
+        $input = data_get($result, 'usage.input_tokens', data_get($result, 'usage.prompt_tokens')); $output = data_get($result, 'usage.output_tokens', data_get($result, 'usage.completion_tokens'));
+        app(AiUsageRecorder::class)->record('openai', $model, (string) $feature, $lecture, $durationMs, [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output, 'total' => $tokensUsed,
+            'audio_seconds' => str_contains(strtolower((string) $feature), 'transcri') ? $lecture?->duration_seconds : null,
         ]);
     }
 }

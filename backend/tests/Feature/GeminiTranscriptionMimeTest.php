@@ -50,6 +50,8 @@ class GeminiTranscriptionMimeTest extends TestCase
     private function announcedMimeTypes(string $storedMime): array
     {
         config()->set('services.gemini.api_key', 'test-key');
+        // These cases exercise the general-model path, which is opt-in since Batch 11.
+        config()->set('services.gemini.transcribe_allow_general_fallback', true);
         Storage::fake('private');
 
         $lecture = $this->makeLecture($storedMime);

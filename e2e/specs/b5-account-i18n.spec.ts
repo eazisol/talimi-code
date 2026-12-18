@@ -31,6 +31,7 @@ const ALLOWED_WORDS = new Set([
   "notifications",
   "calendar",
   "talimi",
+  "json",
   "google",
   "ai",
   "pdf",

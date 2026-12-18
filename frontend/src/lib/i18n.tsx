@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { marketingCoreSections } from "@/lib/i18n/marketing-core";
 import { marketingContentSections } from "@/lib/i18n/marketing-content";
 import { authSections } from "@/lib/i18n/auth";
+import { englishDateLocale, fetchSiteSettings, firstVisitLang } from "@/lib/site-settings";
+import { setEnglishDateLocale } from "@/lib/i18n-lang";
 
 export type Lang = "en" | "ar" | "he";
 
@@ -31,7 +33,7 @@ const base = {
     titleHighlight: "capture, summarize",
     titleB: "and study your lectures",
     subtitle:
-      "With Talimi, every class is automatically recorded, summarized, and saved as a polished PDF — helping you study smarter and stay ahead.",
+      "Record or upload your lectures. Talimi turns them into AI summaries, flashcards and a PDF you can export — so you can study smarter.",
     ctaPrimary: "Start for free",
     ctaSecondary: "Contact sales",
     note: "No credit card required · Free plan available",
@@ -152,7 +154,12 @@ const base = {
       {
         name: "Free",
         desc: "For getting started.",
-        features: ["3 recordings / month", "Basic AI summaries", "Community access"],
+        features: [
+          "3 lectures / week",
+          "Up to 120 minutes per lecture",
+          "Basic AI summaries",
+          "Community access",
+        ],
         cta: "Start free",
       },
       {
@@ -205,7 +212,7 @@ const base = {
   cta: {
     title: "What are you waiting for?",
     subtitle:
-      "Take the first step to learning smarter today. Join thousands of students already studying with Talimi.",
+      "Take the first step to learning smarter today. Be among the first students on Talimi.",
     button: "Start for free",
   },
   footer: {
@@ -249,12 +256,12 @@ const baseAr: BaseDict = {
     titleHighlight: "لتسجيل وتلخيص",
     titleB: "ودراسة محاضراتك",
     subtitle:
-      "مع تلِلمي، تُسجَّل كل محاضرة وتُلخَّص تلقائيًا وتُحفظ كملف PDF أنيق — لتدرس بذكاء وتبقى في المقدمة.",
+      "سجّل محاضراتك أو ارفعها. تحوّلها المنصة إلى ملخصات بالذكاء الاصطناعي وبطاقات مراجعة وملف PDF قابل للتصدير — لتدرس بذكاء أكبر.",
     ctaPrimary: "ابدأ مجانًا",
-    ctaSecondary: "تواصل مع المبيعات",
+    ctaSecondary: "تواصل معنا",
     note: "بدون بطاقة ائتمان · خطة مجانية متاحة",
     imageAlt:
-      "تطبيق تلِلمي يعرض ملخص محاضرة بالذكاء الاصطناعي مع النقاط الرئيسية والبطاقات التعليمية",
+      "تطبيق تعليمي يعرض ملخص محاضرة بالذكاء الاصطناعي مع النقاط الرئيسية والبطاقات التعليمية",
   },
   social: { title: "موثوق من طلاب في أفضل الجامعات" },
   features: {
@@ -266,7 +273,7 @@ const baseAr: BaseDict = {
         title: "تسجيل المحاضرات مباشرة",
         desc: "سجّل المحاضرات فوريًا بضغطة واحدة — بدون إعداد ودون تفويت كلمة.",
       },
-      { title: "رفع ملفات المحاضرات", desc: "أضف الصوت أو الفيديو ودع تلِلمي يتولى الباقي." },
+      { title: "رفع ملفات المحاضرات", desc: "أضف الصوت أو الفيديو ودع تعليمي يتولى الباقي." },
       {
         title: "ملخصات بالذكاء الاصطناعي",
         desc: "ملخصات واضحة ومنظمة مع النقاط الرئيسية والمصطلحات المميزة.",
@@ -285,19 +292,19 @@ const baseAr: BaseDict = {
       { title: "سجّل أو ارفع", desc: "التقط محاضرة مباشرة أو ارفع تسجيلاً من جهازك." },
       {
         title: "الذكاء الاصطناعي يلخّص",
-        desc: "يفرّغ تلِلمي الصوت ويحوّل ساعات إلى ملاحظات موجزة.",
+        desc: "يفرّغ تعليمي الصوت ويحوّل ساعات إلى ملاحظات موجزة.",
       },
-      { title: "حرّر ونظّم", desc: "رتّب ملاحظاتك واحفظها بدقة حسب المقرر." },
+      { title: "حرّر ونظّم", desc: "رتّب ملاحظاتك واحفظها بدقة حسب المساق." },
       { title: "أنشئ أدوات الدراسة", desc: "أنشئ بطاقات واختبارات ومسرد مصطلحات بنقرة واحدة." },
       { title: "راجع وصدّر", desc: "ادرس في أي مكان وصدّر ملف PDF نظيف متى احتجت." },
     ],
   },
   benefits: {
-    tag: "لماذا تلِلمي",
+    tag: "لماذا تعليمي",
     title: "ادرس أقل، افهم أكثر",
     subtitle:
-      "صُمّم تلِلمي حول كيفية تعلّم الطلاب فعليًا — بنية واضحة، فوضى أقل، وخطوة تالية واضحة دائمًا.",
-    imageAlt: "مساحة الدراسة في تلِلمي",
+      "صُمّم تعليمي حول كيفية تعلّم الطلاب فعليًا — بنية واضحة، فوضى أقل، وخطوة تالية واضحة دائمًا.",
+    imageAlt: "مساحة الدراسة في تعليمي",
     items: [
       {
         title: "وفّر ساعات كل أسبوع",
@@ -314,7 +321,7 @@ const baseAr: BaseDict = {
       {
         role: "طالب طب",
         quote:
-          "حوّل تلِلمي محاضراتي التي تمتد لساعتين إلى ملخصات أدرس منها فعلاً. إنه منقذ في موسم الامتحانات.",
+          "حوّل تعليمي محاضراتي التي تمتد لساعتين إلى ملخصات أدرس منها فعلاً. إنه منقذ في موسم الامتحانات.",
       },
       {
         role: "هندسة، MIT",
@@ -332,9 +339,9 @@ const baseAr: BaseDict = {
     perMonth: "/شهر",
     perSession: "+ 1$ لكل جلسة تزيد عن 30 دقيقة",
     verifiedNote:
-      "الطلاب الموثّقون يدفعون 20$/شهر — خصم 5$ للعام الدراسي الحالي، يُجدَّد سنويًا بإثبات الالتحاق.",
+      "الطلاب الموثّقون يدفعون 20$/شهر — خصم 5$ للعام الدراسي الحالي، يُجدَّد سنويًا بإثبات التسجيل.",
     verificationFooter:
-      "التوثيق الطلابي: قم بتحميل إثبات الالتحاق للحصول على خصم 5$/شهر على خطة الطالب. التوثيق صالح لعام دراسي واحد ويُجدَّد كل عام بشهادة جديدة. التوثيق عبر الهاتف (OTP) ينطبق على مقدمي الخدمة فقط.",
+      "التوثيق الطلابي: ارفع إثبات التسجيل للحصول على خصم 5$/شهر على خطة الطالب. التوثيق صالح لعام دراسي واحد ويُجدَّد كل عام بشهادة جديدة. التوثيق عبر الهاتف (OTP) ينطبق على مقدمي الخدمة فقط.",
     plans: [
       {
         name: "مجاني",
@@ -351,7 +358,7 @@ const baseAr: BaseDict = {
       {
         name: "مقدم خدمة",
         desc: "للموجهين والمعلمين الخصوصيين.",
-        features: ["ملف شخصي عام", "حجوزات وتوفر أسبوعي", "أرباع ومدفوعات", "مراسلة الطلاب"],
+        features: ["ملف شخصي عام", "حجوزات وتوفر أسبوعي", "أرباح ومدفوعات", "مراسلة الطلاب"],
         cta: "كن مقدم خدمة",
       },
     ],
@@ -363,7 +370,7 @@ const baseAr: BaseDict = {
     items: [
       {
         q: "كيف يعمل التسجيل المباشر؟",
-        a: "اضغط بدء التسجيل ويلتقط تلِلمي محاضرتك فوريًا. وعند التوقف، يفرّغها ويلخّصها تلقائيًا.",
+        a: "اضغط بدء التسجيل ويلتقط تعليمي محاضرتك فوريًا. وعند التوقف، يفرّغها ويلخّصها تلقائيًا.",
       },
       {
         q: "ما أنواع الملفات التي يمكنني رفعها؟",
@@ -375,14 +382,13 @@ const baseAr: BaseDict = {
       },
       {
         q: "ما اللغات المدعومة؟",
-        a: "يدعم تلِلمي الملخصات بالعديد من اللغات الرئيسية، مع إضافة المزيد بانتظام.",
+        a: "يدعم تعليمي الملخصات بالعديد من اللغات الرئيسية، مع إضافة المزيد بانتظام.",
       },
     ],
   },
   cta: {
     title: "ماذا تنتظر؟",
-    subtitle:
-      "اتخذ الخطوة الأولى نحو تعلّم أذكى اليوم. انضم إلى آلاف الطلاب الذين يدرسون بالفعل مع تلِلمي.",
+    subtitle: "اتخذ الخطوة الأولى نحو تعلّم أذكى اليوم. كن من أوائل الطلاب في Talimi.",
     button: "ابدأ مجانًا",
   },
   footer: {
@@ -424,13 +430,13 @@ const baseHe: BaseDict = {
     badge: "למידה מבוססת בינה מלאכותית לסטודנטים",
     titleA: "הדרך החכמה ביותר",
     titleHighlight: "להקליט, לסכם",
-    titleB: "וללמוד את ההרצאות שלך",
+    titleB: "וללמוד את ההרצאות שלכם",
     subtitle:
-      "עם Talimi, כל שיעור מוקלט, מסוכם ונשמר אוטומטית כקובץ PDF מלוטש — כדי שתלמדו חכם יותר ותישארו מובילים.",
+      "הקליטו או העלו את ההרצאות שלכם. המערכת הופכת אותן לסיכומי בינה מלאכותית, כרטיסיות וקובץ PDF לייצוא — כדי ללמוד חכם יותר.",
     ctaPrimary: "התחילו בחינם",
     ctaSecondary: "דברו עם מכירות",
     note: "ללא כרטיס אשראי · תוכנית חינמית זמינה",
-    imageAlt: "אפליקציית Talimi מציגה סיכום הרצאה בבינה מלאכותית עם נקודות מפתח וכרטיסיות",
+    imageAlt: "אפליקציית תלימי מציגה סיכום הרצאה בבינה מלאכותית עם נקודות מפתח וכרטיסיות",
   },
   social: { title: "בשימוש סטודנטים באוניברסיטאות מובילות" },
   features: {
@@ -458,19 +464,19 @@ const baseHe: BaseDict = {
     tag: "איך זה עובד",
     title: "מהרצאה לשליטה בחמישה צעדים",
     items: [
-      { title: "הקליטו או העלו", desc: "לכדו הרצאה חיה או העלו הקלטה מהמכשיר שלכם." },
-      { title: "הבינה מסכמת", desc: "Talimi מתמלל והופך שעות של אודיו להערות תמציתיות." },
+      { title: "הקליטו או העלו", desc: "הקליטו הרצאה חיה או העלו הקלטה מהמכשיר שלכם." },
+      { title: "הבינה מסכמת", desc: "תלימי מתמלל והופך שעות של אודיו להערות תמציתיות." },
       { title: "ערכו וארגנו", desc: "סדרו את ההערות ותייקו אותן לפי קורס." },
       { title: "צרו כלי לימוד", desc: "צרו כרטיסיות, מבחנים ומילון מונחים בלחיצה אחת." },
       { title: "חזרו וייצאו", desc: "למדו בכל מקום וייצאו PDF נקי בכל עת." },
     ],
   },
   benefits: {
-    tag: "למה Talimi",
+    tag: "למה תלימי",
     title: "ללמוד פחות, להבין יותר",
     subtitle:
-      "Talimi תוכננה סביב איך שסטודנטים באמת לומדים — מבנה ברור, פחות עומס, ותמיד צעד הבא ברור.",
-    imageAlt: "מרחב הלמידה של Talimi",
+      "תלימי תוכננה סביב איך שסטודנטים באמת לומדים — מבנה ברור, פחות עומס, ותמיד צעד הבא ברור.",
+    imageAlt: "מרחב הלמידה של תלימי",
     items: [
       { title: "חסכו שעות בכל שבוע", desc: "הפסיקו להאזין שוב להרצאות. קבלו את העיקר בדקות." },
       { title: "בנוי לריכוז", desc: "ממשק רגוע וידידותי שמראה לכם בדיוק מה הבא." },
@@ -483,7 +489,7 @@ const baseHe: BaseDict = {
     items: [
       {
         role: "סטודנט לרפואה",
-        quote: "Talimi הפכה הרצאות של שעתיים לסיכומים שאני באמת לומד מהם. מציל חיים בעונת המבחנים.",
+        quote: "תלימי הפכה הרצאות של שעתיים לסיכומים שאני באמת לומד מהם. מציל חיים בעונת המבחנים.",
       },
       { role: "הנדסה, MIT", quote: "הכרטיסיות והמבחנים נוצרים מיידית. זמן החזרה שלי ירד בחצי." },
       {
@@ -494,7 +500,7 @@ const baseHe: BaseDict = {
   },
   pricing: {
     tag: "תמחור",
-    title: "תוכניות גמישות לצרכים שלך",
+    title: "תוכניות גמישות לצרכים שלכם",
     subtitle: "התחילו בחינם. שדרגו רק כשצריך.",
     mostPopular: "הכי פופולרי",
     forever: "לתמיד",
@@ -503,7 +509,7 @@ const baseHe: BaseDict = {
     verifiedNote:
       "סטודנטים מאומתים משלמים 20$/חודש — הנחה של 5$ לשנת הלימודים הנוכחית, מתחדשת מדי שנה עם אישור לימודים.",
     verificationFooter:
-      "אימות סטודנט: העלו אישור לימודים כדי לקבל הנחה של 5$/חודש בתוכנית Student. האימות תקף לשנה אקדמית אחת ומתחדש מדי שנה באישור חדש. אימות טלפוני (OTP) חל על מספקי שירות בלבד.",
+      "אימות סטודנט: העלו אישור לימודים כדי לקבל הנחה של 5$/חודש בתוכנית Student. האימות תקף לשנה אקדמית אחת ומתחדש מדי שנה באישור חדש. אימות טלפוני (OTP) חל על נותני שירות בלבד.",
     plans: [
       {
         name: "חינם",
@@ -518,15 +524,15 @@ const baseHe: BaseDict = {
         cta: "בחרו סטודנט",
       },
       {
-        name: "מספק שירות",
+        name: "נותן שירות",
         desc: "למנטורים ומורים פרטיים.",
         features: [
           "פרופיל ציבורי",
           "הזמנות וזמינות שבועית",
-          "רווחים ותשלומים",
+          "הכנסות ותשלומים",
           "התכתבות עם סטודנטים",
         ],
-        cta: "הפוך למספק שירות",
+        cta: "הפוך לנותן שירות",
       },
     ],
   },
@@ -546,18 +552,17 @@ const baseHe: BaseDict = {
       { q: "האם ההקלטות שלי נשמרות בבטחה?", a: "כן. הכל מוצפן ונגיש רק לכם אלא אם תבחרו לשתף." },
       {
         q: "אילו שפות נתמכות?",
-        a: "Talimi תומכת בסיכומים בשפות מרכזיות רבות, ועוד נוספות באופן קבוע.",
+        a: "תלימי תומכת בסיכומים בשפות מרכזיות רבות, ועוד נוספות באופן קבוע.",
       },
     ],
   },
   cta: {
     title: "למה אתם מחכים?",
-    subtitle:
-      "עשו את הצעד הראשון ללמידה חכמה יותר היום. הצטרפו לאלפי סטודנטים שכבר לומדים עם Talimi.",
+    subtitle: "עשו את הצעד הראשון ללמידה חכמה יותר היום. היו מהסטודנטים הראשונים ב-Talimi.",
     button: "התחילו בחינם",
   },
   footer: {
-    tagline: "הדרך החכמה ביותר להקליט, לסכם וללמוד את ההרצאות שלך עם בינה מלאכותית.",
+    tagline: "הדרך החכמה ביותר להקליט, לסכם וללמוד את ההרצאות שלכם עם בינה מלאכותית.",
     product: "מוצר",
     company: "החברה",
     account: "חשבון",
@@ -568,7 +573,7 @@ const baseHe: BaseDict = {
     mentors: "מנטורים",
     about: "אודות",
     blog: "בלוג",
-    contact: "צור קשר",
+    contact: "צרו קשר",
     help: "מרכז עזרה",
     login: "התחברות",
     signup: "הרשמה",
@@ -606,6 +611,9 @@ const he: Dict = {
 
 const dictionaries: Record<Lang, Dict> = { en, ar, he };
 
+/** Exposed so tooling and tests can check that every language has every string translated. */
+export const marketingDictionaries = dictionaries;
+
 type I18nContextValue = {
   lang: Lang;
   dir: "ltr" | "rtl";
@@ -624,6 +632,23 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const stored = (typeof window !== "undefined" &&
       window.localStorage.getItem(STORAGE_KEY)) as Lang | null;
     if (stored && dictionaries[stored]) setLangState(stored);
+    // Administrator settings: numeric date order, and the language of a first-time visitor (never overrides a saved choice).
+    fetchSiteSettings()
+      .then((site) => {
+        setEnglishDateLocale(englishDateLocale(site.localization?.date_format));
+        // Only a genuine first visit: nothing saved, no signed-in account (its own language wins), and nobody changed the
+        // language while the settings were loading.
+        const savedNow = window.localStorage.getItem(STORAGE_KEY);
+        const signedIn = !!window.localStorage.getItem("talimi.auth.token");
+        if (!stored && !savedNow && !signedIn) {
+          setLangState((current) =>
+            current === "en" ? firstVisitLang(site.localization) : current,
+          );
+        }
+      })
+      .catch(() => {
+        /* settings unavailable: built-in defaults stay */
+      });
   }, []);
 
   const dir = LANGUAGES.find((l) => l.code === lang)?.dir ?? "ltr";
@@ -634,6 +659,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       document.documentElement.dir = dir;
     }
   }, [lang, dir]);
+
+  // Logging out forgets the language so the next visitor on this browser starts from the default.
+  useEffect(() => {
+    const reset = () => {
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        /* storage unavailable */
+      }
+      setLangState("en");
+    };
+    window.addEventListener("talimi:logout", reset);
+    return () => window.removeEventListener("talimi:logout", reset);
+  }, []);
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);

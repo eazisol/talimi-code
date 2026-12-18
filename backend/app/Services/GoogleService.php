@@ -52,6 +52,9 @@ class GoogleService
 
     private const REQUEST_TIMEOUT = 15;
 
+    /** Drive media download can be large; keep well above the metadata timeout. */
+    private const DOWNLOAD_TIMEOUT = 600;
+
     /**
      * Persist the OAuth tokens returned by Google on the user record.
      * Tokens are stored encrypted — never as plaintext columns.
@@ -252,6 +255,74 @@ class GoogleService
         return $this->listFilesPage($user, $search, $folderId, $pageSize)['files'];
     }
 
+    /**
+     * Metadata for one Drive file the user can read (id, name, mime, size).
+     *
+     * @return array{id: string, name: string, mimeType: ?string, size: ?int}
+     */
+    public function getDriveFileMeta(User $user, string $fileId): array
+    {
+        $response = $this->googleCall(
+            $user,
+            fn (PendingRequest $http) => $http->get(
+                self::apiBase().'/drive/v3/files/'.rawurlencode($fileId),
+                ['fields' => 'id,name,mimeType,size'],
+            ),
+            feature: 'drive',
+        );
+
+        $size = $response->json('size');
+
+        return [
+            'id' => (string) $response->json('id'),
+            'name' => (string) $response->json('name', 'lecture'),
+            'mimeType' => $response->json('mimeType'),
+            'size' => is_numeric($size) ? (int) $size : null,
+        ];
+    }
+
+    /**
+     * Streams a Drive file's binary content to $destinationPath using alt=media.
+     * Returns the number of bytes written. Caller must validate size/MIME first.
+     */
+    public function downloadDriveFile(User $user, string $fileId, string $destinationPath): int
+    {
+        $url = self::apiBase().'/drive/v3/files/'.rawurlencode($fileId).'?alt=media';
+
+        $attempt = function (bool $forceRefresh) use ($user, $url, $destinationPath): Response {
+            try {
+                return Http::withToken($this->accessTokenFor($user, $forceRefresh))
+                    ->connectTimeout(self::CONNECT_TIMEOUT)
+                    ->timeout(self::DOWNLOAD_TIMEOUT)
+                    ->withOptions(['sink' => $destinationPath])
+                    ->get($url);
+            } catch (ConnectionException $e) {
+                throw GoogleApiException::unavailable($e);
+            }
+        };
+
+        $response = $attempt(false);
+
+        if ($response->status() === 401) {
+            @unlink($destinationPath);
+            $response = $attempt(true);
+        }
+
+        if (! $response->successful()) {
+            @unlink($destinationPath);
+            throw $this->calendarFailure($user, $response, 'drive');
+        }
+
+        clearstatcache(true, $destinationPath);
+        $bytes = is_file($destinationPath) ? (int) filesize($destinationPath) : 0;
+
+        if ($bytes <= 0) {
+            @unlink($destinationPath);
+            throw GoogleApiException::failed('Drive download returned an empty file');
+        }
+
+        return $bytes;
+    }
 
     /** Drops the shared Google grant. The account keeps its google_id for login. */
     private function forgetCredentials(User $user, bool $notify = false): void
@@ -274,8 +345,11 @@ class GoogleService
                     $user,
                     'google_disconnected',
                     'Google account disconnected',
-                    'Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.',
-                    '/calendar',
+                    // PROVIDER-X-4: providers have no Drive page; their calendar connection lives in Sessions.
+                    $user->role === 'mentor'
+                        ? 'Talimi lost access to your Google account, so Google Calendar has stopped working. Reconnect from Sessions > Connect Google Calendar.'
+                        : 'Talimi lost access to your Google account, so Google Calendar and Drive have stopped working. Reconnect from your calendar or Drive page.',
+                    $user->role === 'mentor' ? '/mentor/sessions' : '/calendar',
                 );
             } catch (\Throwable $e) {
                 Log::warning('Could not notify about a lost Google grant', ['user_id' => $user->id, 'error' => $e->getMessage()]);

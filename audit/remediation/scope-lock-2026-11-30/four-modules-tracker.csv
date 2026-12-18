@@ -1,0 +1,43 @@
+module,id,requirement,status_2026-11-30,evidence_or_next_step,live_verified
+M1 Marketplace,M1-01,Provider publishes available dates/time slots,Implemented,"MentorAvailability, MentorSlotService; live: provider login needed",no
+M1 Marketplace,M1-02,Students browse slots and book directly,Implemented,"SessionBooking, double-booking protection; student side live-tested",no
+M1 Marketplace,M1-03,Provider sets prices in advance,Implemented,MentorProfile chat/zoom price,no
+M1 Marketplace,M1-04,Meeting links (Zoom/Meet) sent through chat,Implemented,session meeting_url + share-link flow; live: provider login needed,no
+M1 Marketplace,M1-05,Student rates provider (stars + written review),Implemented,SessionReviewController (public reviews preserved),no
+M1 Marketplace,M1-06,Provider rates student (visible only to authorized providers and admins),"Implemented locally (uncommitted, not deployed, not live verified)","StudentRatingController (client decision 2026-12-01: students/public never see it; related providers read via /mentor/students/{id}/ratings), mentor sessions dialog, StudentRatingTest",no
+M1 Marketplace,M1-07,Private feedback to administrators (author retained for administrators only),"Implemented locally (uncommitted, not deployed, not live verified)",PlatformFeedbackController: hidden from the other person and public; legacy rows keep no author; policy text shown before sending,no
+M1 Marketplace,M1-08,Admin complaint management,"Implemented locally (uncommitted, not deployed, not live verified)","admin Feedbacks tab: overview, status, notes, rating moderation",no
+M1 Marketplace,M1-09,Manual suspension / removal after review,Implemented,PUT /admin/users/{id} status=suspended (last-admin guard); no automatic suspension,no
+M1 Marketplace,M1-10,"Provider registration, approval, timezone, booking concurrency",Implemented,MySQL concurrency verified earlier; admin/provider live pending (no login),no
+M2 Commissions,M2-01,Percentage-based commission calculation,"Implemented locally (uncommitted, not deployed, not live verified)",CommissionCalculator (default 15% unchanged),no
+M2 Commissions,M2-02,Fixed per-transaction fee calculation,"Implemented locally (uncommitted, not deployed, not live verified)",CommissionCalculator fixed model,no
+M2 Commissions,M2-03,Flexible: either model selectable,"Implemented locally (uncommitted, not deployed, not live verified)",config/commission.php env-driven,no
+M2 Commissions,M2-04,Admin configuration UI,"Implemented locally (uncommitted, not deployed, not live verified)",CommissionSettingsCard on Admin > Orders; AdminCommissionController (admin only),no
+M2 Commissions,M2-05,Validation and audit history of commission changes,"Implemented locally (uncommitted, not deployed, not live verified)","commission_settings append-only history, validation (0-50 %, confirm flag), AdminCommissionTest",no
+M2 Commissions,M2-06,Provider earnings use the engine,"Implemented locally (uncommitted, not deployed, not live verified)",MentorEarningsController,no
+M2 Commissions,M2-07,"Payment-processing fee, rates, refund rules, who pays",Pending client decision (configurable foundation only),client decision; nothing invented,no
+M2 Commissions,M2-08,Real payment processing / gateway,EXCLUDED (#64) until client confirms scope and gateway,not activated,no
+M3 Chat and offers,M3-01,Student to provider private conversations,Implemented,Conversation/ConversationMessage; live student side tested,no
+M3 Chat and offers,M3-02,Authorized provider-to-student messaging,Implemented,27 Nov decision; unrestricted student-to-student refused,no
+M3 Chat and offers,M3-03,Meeting link sharing in chat,Implemented,b5-meeting-link-chat.spec 4/4 passed 2026-11-30 (subset run); live pending,no
+M3 Chat and offers,M3-04,Real-time WebSocket delivery,Fix ready locally; deploy + live verify pending,LB-04 root cause fixed in realtime.ts,no
+M3 Chat and offers,M3-05,Booking request offers,Implemented,ChatOfferService,no
+M3 Chat and offers,M3-06,"Provider-defined payment offers, incl. message packages (no charge)","Implemented locally (uncommitted, not deployed, not live verified)","ChatOfferService + ChatPackageService: quantity, price, pending_payment package, balance; activation blocked while payments are off; counting rule blocked until confirmed; ChatMessagePackageTest",no
+M3 Chat and offers,M3-07,Offer accept / decline / cancel / expiry,Implemented,"ChatOfferService (accept, decline, cancel, expireIfDue), ChatOffersTest",no
+M3 Chat and offers,M3-08,"Notifications, audit history, permissions",Implemented,"ChatOfferEvent, AppNotification",no
+M3 Chat and offers,M3-09,Mobile + RTL chat UI,Implemented,b5-chat-overflow.spec 9/9 passed 2026-11-30 (en/ar/he at 375/390/768); live pending,no
+M4 AI assistant,M4-01,Exams and deadlines,Implemented,StudentExam / StudentAssignment,no
+M4 AI assistant,M4-02,Assignments and completed tasks,Implemented,StudentAssignmentController,no
+M4 AI assistant,M4-03,Study schedules and study hours,Implemented,"planner, StudyActivity",no
+M4 AI assistant,M4-04,Academic progress and personal goals,Implemented,"StudentProgress, StudentGoal, WeeklyGoal",no
+M4 AI assistant,M4-05,Proactive reminders,Implemented; needs Scheduler (not approved),DispatchDueRemindersJob every minute,no
+M4 AI assistant,M4-06,Workload analysis (objective),"Implemented locally (uncommitted, not deployed, not live verified)",AssistantInsights,no
+M4 AI assistant,M4-07,Personalized study plan,"Implemented locally (uncommitted, not deployed, not live verified)","deterministic, explainable",no
+M4 AI assistant,M4-08,Time-management recommendations,"Implemented locally (uncommitted, not deployed, not live verified)",AssistantInsights::timeManagement (rule-based tips from the student's own plan); AssistantInsightsTest,no
+M4 AI assistant,M4-09,"Break and general stress suggestions (consent-gated, no diagnosis, student-set frequency)","Implemented locally (uncommitted, not deployed, not live verified)",uses platform flag + preference + consent,no
+M4 AI assistant,M4-10,Professional recommendations from real marketplace data,"Implemented locally (uncommitted, not deployed, not live verified)","visible providers; rating, language, expertise, availability",no
+M4 AI assistant,M4-11,Interactive collection of student preferences,"Implemented locally (uncommitted, not deployed, not live verified)","AssistantRecommendationPreferenceController + preferences form in AssistantInsightsCard (expertise, language, budget, availability, opt-out, erase); AssistantRecommendationPreferencesTest",no
+M4 AI assistant,M4-12,"Approved, voluntarily provided provider preferences (e.g. gender, languages)","Implemented locally (uncommitted, not deployed, not live verified)","voluntary mentor_profiles.gender (API only, never public); sensitive filters OFF by config ASSISTANT_SENSITIVE_FILTERS_ENABLED until policy approved; provider UI field intentionally not exposed yet",no
+M4 AI assistant,M4-13,Direct navigation to real booking flows,"Implemented locally (uncommitted, not deployed, not live verified)",links to /mentors/{slug},no
+M4 AI assistant,M4-14,Recommendation feedback and opt-out,"Implemented locally (uncommitted, not deployed, not live verified)",accept/dismiss loop; opt-out via existing assistant preferences,no
+M4 AI assistant,M4-15,No private data disclosed to providers; no invented data,"Implemented locally (uncommitted, not deployed, not live verified)",covered by AssistantInsightsTest,no

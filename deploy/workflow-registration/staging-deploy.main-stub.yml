@@ -1,0 +1,52 @@
+name: Staging Deploy
+
+# REGISTRATION STUB - lives on the default branch (main) ONLY so that GitHub shows the "Run workflow" button.
+# GitHub lists a workflow_dispatch workflow in the Actions UI only when its file exists on the default branch. The complete, tested
+# workflow (checks, migration review, approvals, deploy) exists ONLY on `staging`; to use it choose "Use workflow from: staging"
+# (or `gh workflow run staging-deploy.yml --ref staging`). Dispatching with ref=staging runs the file that is on staging, not this one.
+#
+# This file deploys NOTHING: no secrets, no environment, no reusable workflow, no checkout of application code, read-only token.
+# If it is ever started from main (or any branch without its own copy) it fails immediately with an explanation.
+# Source of truth for this file: deploy/workflow-registration/staging-deploy.main-stub.yml on staging (see docs/release/MAIN-BRANCH-REGISTRATION.md).
+# The inputs below must stay identical to staging's .github/workflows/staging-deploy.yml (a staging regression check compares them).
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to deploy (must be on the staging branch). Blank = current head of staging."
+        required: false
+        default: ""
+      approve_destructive_migrations:
+        description: "I approve migrations that drop/truncate/delete data (a verified DB backup is taken first)"
+        type: boolean
+        default: false
+      plan_only:
+        description: "Plan only: run checks, resolve the baseline and list the migrations that would run. Deploys NOTHING. Do this first."
+        type: boolean
+        default: false
+      approved_migration_count:
+        description: "Review gate: when migrations are pending, type the number the plan run listed (the deploy is refused unless it matches)."
+        required: false
+        default: ""
+      bootstrap_baseline_sha:
+        description: "FIRST RELEASE ONLY: baseline commit derived from the staging database (docs/release/FIRST-RELEASE-BOOTSTRAP.md). Ignored once a verified release exists."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-deploy-registration-stub
+  cancel-in-progress: false
+
+jobs:
+  refuse-on-default-branch:
+    name: Refuse (registration stub, deploys nothing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Explain
+        run: |
+          echo "::error::This is the registration stub on the default branch; it deploys nothing. Run the workflow again with 'Use workflow from: staging'."
+          exit 1

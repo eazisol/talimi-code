@@ -6,6 +6,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +26,17 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiters();
         $this->configurePasswordResetUrl();
+        \App\Settings\PlatformSettings::applyToConfig();
+        // Long-running queue workers boot once: re-read the (cache-invalidated) settings before every job so an admin change applies
+        // to the next job without a worker restart.
+        \Illuminate\Support\Facades\Queue::before(function () {
+            \App\Settings\PlatformSettings::flush();
+            \App\Settings\PlatformSettings::applyToConfig();
+        });
+
+        // Controllers type-hint `int $id`; a value like /courses/abc would otherwise throw a
+        // TypeError (HTTP 500). Constrain it at routing so it is an ordinary 404.
+        Route::pattern('id', '[0-9]+');
     }
 
     /**
@@ -57,6 +69,22 @@ class AppServiceProvider extends ServiceProvider
      */
     private function registerRateLimiters(): void
     {
+        // Chat sends: 20 per minute per user. The 429 body carries a stable code; the SPA maps it to
+        // its own translated text (EN/AR/HE) and shows the Retry-After seconds.
+        RateLimiter::for('messages-send', function (Request $request) {
+            return Limit::perMinute(20)
+                ->by('messages-send:'.($request->user()?->id ?: $request->ip()))
+                ->response(function (Request $request, array $headers) {
+                    $seconds = (int) ($headers['Retry-After'] ?? 60);
+
+                    return response()->json([
+                        'message' => "You are sending messages too fast. Wait {$seconds} seconds and try again.",
+                        'code' => 'MESSAGE_RATE_LIMITED',
+                        'retry_after' => $seconds,
+                    ], 429, $headers);
+                });
+        });
+
         RateLimiter::for('lecture-uploads', function (Request $request) {
             return Limit::perMinute(10)->by('lecture-uploads:'.($request->user()?->id ?: $request->ip()));
         });
@@ -105,9 +133,19 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('support-reports', function (Request $request) {
             return Limit::perMinute(10)->by('support-reports:'.($request->user()?->id ?: $request->ip()));
         });
+        RateLimiter::for('contact-form', function (Request $request) {
+            return Limit::perMinute(5)->by('contact-form:'.$request->ip());
+        });
         // Guessing the current password through an authenticated session.
         RateLimiter::for('password-change', function (Request $request) {
             return Limit::perMinute(5)->by('password-change:'.($request->user()?->id ?: $request->ip()));
+        });
+        // Phone verification (#63): own buckets, so ordinary API traffic neither uses them up nor is slowed by them.
+        RateLimiter::for('phone-code', fn (Request $request) => Limit::perHour(6)->by('phone-code:'.($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('phone-confirm', fn (Request $request) => Limit::perHour(20)->by('phone-confirm:'.($request->user()?->id ?: $request->ip())));
+        // Privacy data export — own bucket so ordinary API traffic cannot exhaust it.
+        RateLimiter::for('data-export', function (Request $request) {
+            return Limit::perHour(3)->by('data-export:'.($request->user()?->id ?: $request->ip()));
         });
         // --- batch5 E end ---
 

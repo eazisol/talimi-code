@@ -83,15 +83,19 @@ class MentorSlotService
             : GoogleCalendarService::timeZone();
     }
 
-    /** Is a specific datetime (in the mentor's timezone) still bookable? */
-    public function isBookable(MentorProfile $profile, CarbonImmutable $moment): bool
+    /**
+     * Is a specific datetime (in the mentor's timezone) still bookable for $durationMinutes?
+     * Rejects exact slot locks and any pending/upcoming session whose [start, end) overlaps.
+     */
+    public function isBookable(MentorProfile $profile, CarbonImmutable $moment, int $durationMinutes = 30): bool
     {
         $profile->loadMissing(['availability', 'availabilityExceptions']);
         $tz = $this->zoneFor($profile);
         $moment = $moment->setTimezone($tz);
         $key = $moment->format('Y-m-d H:i');
+        $durationMinutes = max(1, $durationMinutes);
 
-        if (in_array($key, $this->bookedKeys($profile, $tz), true)) {
+        if ($this->overlapsBookedSessions($profile, $moment, $durationMinutes)) {
             return false;
         }
 
@@ -117,7 +121,40 @@ class MentorSlotService
 
                 $busy = $this->busyRanges($profile, $cursor->subDay(), $cursor->addDay());
 
-                return ! $this->overlapsBusy($busy, $cursor, $step);
+                return ! $this->overlapsBusy($busy, $cursor, $durationMinutes);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * True when [$moment, $moment + $durationMinutes) collides with a live booking
+     * (pending/upcoming), including the same start covered by slot_lock.
+     */
+    public function overlapsBookedSessions(MentorProfile $profile, CarbonImmutable $moment, int $durationMinutes): bool
+    {
+        $tz = $this->zoneFor($profile);
+        $moment = $moment->setTimezone($tz);
+        $durationMinutes = max(1, $durationMinutes);
+        $slotStart = $moment->utc();
+        $slotEnd = $slotStart->addMinutes($durationMinutes);
+
+        // Live rows hold slot_lock; interval check also covers identical starts that the
+        // unique (mentor_profile_id, slot_lock) index guards at insert time.
+        $sessions = MentorSession::query()
+            ->where('mentor_profile_id', $profile->id)
+            ->whereIn('status', ['pending', 'upcoming'])
+            ->where('scheduled_at', '>=', now()->subDay())
+            ->get(['scheduled_at', 'duration_minutes']);
+
+        foreach ($sessions as $session) {
+            $existingStart = CarbonImmutable::parse($session->scheduled_at)->utc();
+            $existingMinutes = max(1, (int) ($session->duration_minutes ?: 30));
+            $existingEnd = $existingStart->addMinutes($existingMinutes);
+
+            if ($slotStart->lt($existingEnd) && $slotEnd->gt($existingStart)) {
+                return true;
             }
         }
 

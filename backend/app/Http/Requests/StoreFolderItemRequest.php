@@ -23,7 +23,9 @@ class StoreFolderItemRequest extends FormRequest
                 Rule::exists('summaries', 'id')->where(function ($query) {
                     $query->whereIn('lecture_id', DB::table('lectures')
                         ->select('id')
-                        ->where('user_id', $this->user()->id));
+                        ->where('user_id', $this->user()->id)
+                        // Archived (soft-deleted) recordings no longer count as the user's content.
+                        ->whereNull('archived_at'));
                 }),
             ],
             'text' => 'required|string',

@@ -1,0 +1,43 @@
+module,id,requirement,live_status_2026-12-02,evidence,prior_live_status
+M1 Marketplace,M1-01,Provider publishes available dates/time slots,LIVE PASS,L-PROV-AV 106 public slots from provider availability,NOT LIVE VERIFIED
+M1 Marketplace,M1-02,Students browse slots and book directly,LIVE PASS,L-PROV-AV student booked; second booking of same slot 422,PARTIAL
+M1 Marketplace,M1-03,Provider sets prices in advance,LIVE PASS,browser /mentors lists per-service prices ($5 chat/$10 zoom; $6/$20),NOT LIVE VERIFIED
+M1 Marketplace,M1-04,Meeting links (Zoom/Meet) sent through chat,PARTIAL,Meeting link in chat covered by Playwright locally; live provider browser flow not completed,NOT LIVE VERIFIED
+M1 Marketplace,M1-05,Student rates provider (stars + written review),PARTIAL,"Existing seeded review visible to admin, provider and in marketplace; creating a new review needs a completed session (not possible for future QA bookings)",PARTIAL
+M1 Marketplace,M1-06,Provider rates student (visible only to authorized providers and admins),PARTIAL,API: provider can read ratings only for own students (unrelated 404); admin /student-ratings 403 for student/provider; creating a rating needs a COMPLETED session (time-bound; only seeded client session is completed - not modified),NOT LIVE VERIFIED
+M1 Marketplace,M1-07,Private feedback to administrators (author retained for administrators only),LIVE PASS,Student private feedback accepted; Admin Feedbacks tab shows author (retained for admins); provider/student 403 on admin feedback; admin note + Resolved persisted after reload (B-25/26/27),NOT LIVE VERIFIED
+M1 Marketplace,M1-08,Admin complaint management,LIVE PASS,Complaint needs shared session (422 otherwise); admin complaint overview shows Open complaints 1; suspension stays manual (note in UI),NOT LIVE VERIFIED
+M1 Marketplace,M1-09,Manual suspension / removal after review,LIVE PASS,Admin suspended QA user with reason via UI; login 403 ACCOUNT_SUSPENDED; reactivated via UI (B-21/22),NOT LIVE VERIFIED
+M1 Marketplace,M1-10,"Provider registration, approval, timezone, booking concurrency",LIVE PASS,L-PROV-1 unapproved hidden; L-ADM-4 certificate required then approved; L-PROV-AV double booking refused (timezone display not re-verified),BLOCKED
+M2 Commissions,M2-01,Percentage-based commission calculation,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M2 Commissions,M2-02,Fixed per-transaction fee calculation,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M2 Commissions,M2-03,Flexible: either model selectable,PARTIAL,Both models selectable in UI; save not performed (see M2-04),NOT LIVE VERIFIED
+M2 Commissions,M2-04,Admin configuration UI,PARTIAL,Admin UI present; 60% rejected (Save disabled); a valid save NOT performed: final rates are a pending business decision (client/owner),NOT LIVE VERIFIED
+M2 Commissions,M2-05,Validation and audit history of commission changes,PARTIAL,Audit history for commission changes covered locally; no live change made,NOT LIVE VERIFIED
+M2 Commissions,M2-06,Provider earnings use the engine,LIVE PASS,"Provider earnings page: $10.00 gross - $1.50 fee = $8.50 net, status Pending; Expected $0; nothing shown as Paid (B-32)",NOT LIVE VERIFIED
+M2 Commissions,M2-07,"Payment-processing fee, rates, refund rules, who pays",NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M2 Commissions,M2-08,Real payment processing / gateway,OWNER APPROVAL REQUIRED,real payment gateway not integrated; payments disabled by design,NOT LIVE VERIFIED
+M3 Chat and offers,M3-01,Student to provider private conversations,LIVE PASS,"L-MSG-2, s04 conversation tests",PASS
+M3 Chat and offers,M3-02,Authorized provider-to-student messaging,LIVE PASS,provider may message a student with a shared session/conversation; cold message policy per code (open client decision on who may start a chat),PARTIAL
+M3 Chat and offers,M3-03,Meeting link sharing in chat,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M3 Chat and offers,M3-04,Real-time WebSocket delivery,LIVE PASS,"L-WS-1..6 real WSS to Reverb, private-channel auth, message without refresh, non-participant 403, reconnect",FAIL
+M3 Chat and offers,M3-05,Booking request offers,LIVE PASS,L-OFFER-LIVE booking offer created and accepted (session created),BLOCKED
+M3 Chat and offers,M3-06,"Provider-defined payment offers, incl. message packages (no charge)",LIVE PASS,L-OFFER-LIVE payment offer created/declined; payment_processed=false (no real payment),BLOCKED
+M3 Chat and offers,M3-07,Offer accept / decline / cancel / expiry,PARTIAL,accept/decline/re-accept 409 verified; expiry not live-tested,BLOCKED
+M3 Chat and offers,M3-08,"Notifications, audit history, permissions",PARTIAL,Notifications badge (10 unread) visible on student account; message notification delivery covered by s05; email notification delivery unverified,NOT LIVE VERIFIED
+M3 Chat and offers,M3-09,Mobile + RTL chat UI,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M4 AI assistant,M4-01,Exams and deadlines,LIVE PASS,L-PLAN-EXAM create/update/delete with exam_at,PASS
+M4 AI assistant,M4-02,Assignments and completed tasks,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,PASS
+M4 AI assistant,M4-03,Study schedules and study hours,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,PARTIAL
+M4 AI assistant,M4-04,Academic progress and personal goals,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,PASS
+M4 AI assistant,M4-05,Proactive reminders,BLOCKED,Scheduler not approved,BLOCKED
+M4 AI assistant,M4-06,Workload analysis (objective),EXTERNAL DEPENDENCY,assistant chat needs Gemini (503/daily quota): L-ASSIST-1,NOT LIVE VERIFIED
+M4 AI assistant,M4-07,Personalized study plan,EXTERNAL DEPENDENCY,Gemini,NOT LIVE VERIFIED
+M4 AI assistant,M4-08,Time-management recommendations,EXTERNAL DEPENDENCY,Gemini,NOT LIVE VERIFIED
+M4 AI assistant,M4-09,"Break and general stress suggestions (consent-gated, no diagnosis, student-set frequency)",EXTERNAL DEPENDENCY,Gemini,NOT LIVE VERIFIED
+M4 AI assistant,M4-10,Professional recommendations from real marketplace data,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M4 AI assistant,M4-11,Interactive collection of student preferences,PARTIAL,"browser: student dashboard shows reminder/suggestion frequency (default/never/daily/weekly/monthly), opt-out and erase; submit not exercised",NOT LIVE VERIFIED
+M4 AI assistant,M4-12,"Approved, voluntarily provided provider preferences (e.g. gender, languages)",NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M4 AI assistant,M4-13,Direct navigation to real booking flows,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED
+M4 AI assistant,M4-14,Recommendation feedback and opt-out,PARTIAL,browser: opt-out toggle and erase control visible; feedback flow not exercised,NOT LIVE VERIFIED
+M4 AI assistant,M4-15,No private data disclosed to providers; no invented data,NOT RE-VERIFIED 2026-12-02 (prior status kept),Admin/provider browser UI sweep not completed this session,NOT LIVE VERIFIED

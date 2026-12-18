@@ -1,0 +1,13 @@
+id,requirement,backend,frontend,live_verified,unresolved_details
+N-01,Commission default 5 %,done (local),n/a,no,fixed-fee stays available; VAT on commission unconfirmed
+N-02,USD/ILS + VAT 18 % + buyer-paid processing fee calculation,done (local; `/billing/quote`),done (checkout breakdown),local only,VAT inclusive/exclusive; FX source; processing fee schedule; paid plan prices
+N-03,University subject categories (10) + missing-subject requests,done (local; AR/HE seeded),done (admin + provider picker),local only,none (admin may edit translations)
+N-04,AI usage and cost tracking,done (local),n/a,no,official rates must be entered by admin; no cost is invented
+N-05,Admin Expenses dashboard,done (local),done (charts/filters/CSV/rates),local only,measured 30/60/120-min report needs Gemini quota + admin-entered official rates
+N-06,Provider-controlled sharing of summary/recording,done (local; manual source),done,local only,Zoom credentials/webhook/recording plan
+N-07,Two-way rating prompt + public aggregates + private complaints,done (prompt endpoint; rest pre-existing),done (prompt both dashboards),local only,5-star kept (client allowed); student-rating visibility stays restricted
+N-08,Provider "Request Additional Payment" offer,pre-existing payment offer reused,existing,no,currency not set on offers; gateway
+N-09,Free plan 3/week 120 min + community,seeded values match,existing,partially (prior live run),none
+N-10,Subscription cancellation (stops renewal; no refund),done (local),done (profile settings card),local only,entitlement after cancel unconfirmed (provisional until period end)
+N-11,Confirmed 5 % commission cannot be silently overridden by an older saved percentage,done (policy migration + API flag + UI warning),done,local only,existing fixed-fee settings are kept but flagged
+N-12,Provider-chosen offer currency (USD/ILS) persisted on payment offers,done (local),done,local only,gateway/payment terms still unconfirmed

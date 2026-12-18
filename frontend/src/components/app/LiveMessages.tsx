@@ -1,5 +1,7 @@
 import { dateLocale } from "@/lib/i18n-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CONVERSATIONS_UNREAD_KEY } from "@/lib/message-unread";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -7,8 +9,24 @@ import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { Search, Send, MessageSquare, ArrowLeft, Loader2 } from "lucide-react";
+import {
+  Search,
+  Send,
+  MessageSquare,
+  ArrowLeft,
+  Loader2,
+  WifiOff,
+  CalendarClock,
+  HandCoins,
+  Video,
+} from "lucide-react";
 import { useAppT, errorMessage } from "@/lib/i18n-app";
+import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { ChatOfferCard } from "@/components/app/ChatOfferCard";
+import { RequestBookingDialog, RequestPaymentDialog } from "@/components/app/ProviderOfferDialogs";
+import { ZoomMeetingCard } from "@/components/app/ZoomMeetingCard";
+import { ZoomMeetingDialog } from "@/components/app/ZoomMeetingDialog";
 import { subscribeToConversationMessages } from "@/lib/chat-socket";
 import {
   AVATAR_TINTS,
@@ -21,6 +39,34 @@ import {
 function clockOf(iso?: string) {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Splits a chat message into plain text and http(s) links so a shared meeting link is clickable. */
+function MessageText({ body, linkClass }: { body: string; linkClass?: string }) {
+  const parts = body.split(/(https?:\/\/[^\s<>"']+)/gi);
+  return (
+    <p dir="auto" className="whitespace-pre-wrap">
+      {parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        // Trailing punctuation belongs to the sentence, not to the link.
+        const tail = /[.,;:!?)\]]+$/.exec(part)?.[0] ?? "";
+        const url = tail ? part.slice(0, -tail.length) : part;
+        return (
+          <span key={index}>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn("break-all underline underline-offset-2", linkClass)}
+            >
+              {url}
+            </a>
+            {tail}
+          </span>
+        );
+      })}
+    </p>
+  );
 }
 
 function mergeMessages(current: MessageDto[], incoming: MessageDto[]) {
@@ -61,6 +107,12 @@ export function LiveMessages({
   initialConversationId?: number;
 }) {
   const { t } = useAppT();
+  const queryClient = useQueryClient();
+  const auth = useAuth();
+  const isProvider = auth.me?.user.role === "mentor";
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const { loadFailed, openFailed } = t.messages;
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -70,12 +122,17 @@ export function LiveMessages({
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [threadError, setThreadError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [socketReady, setSocketReady] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastIdRef = useRef(0);
   const activeIdRef = useRef<number | null>(null);
+  // Synchronous guard: two quick Enter presses must never post the same draft twice.
+  const sendingRef = useRef(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -124,6 +181,9 @@ export function LiveMessages({
     try {
       const { conversation, messages: list, me } = await messagesApi.thread(conversationId);
       if (activeIdRef.current !== conversationId) return;
+      // Opening a thread marks it read on the server: refresh the sidebar and dashboard counters.
+      void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_UNREAD_KEY });
+      setThreadError("");
       setMessages((prev) => (showSpinner ? list : mergeMessages(prev, list)));
       if (list.length)
         lastIdRef.current = Math.max(lastIdRef.current, ...list.map((message) => message.id));
@@ -157,7 +217,7 @@ export function LiveMessages({
     } finally {
       if (showSpinner && activeIdRef.current === conversationId) setThreadLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -184,13 +244,20 @@ export function LiveMessages({
     return () => {
       active = false;
     };
-  }, [initialConversationId, loadFailed]);
+  }, [initialConversationId, loadFailed, reloadKey]);
 
   // Load the thread when switching conversations.
   useEffect(() => {
     if (activeId === null) return;
     lastIdRef.current = 0;
-    loadThread(activeId, true).catch((cause) => toast.error(errorMessage(cause, openFailed)));
+    setMessages([]);
+    setThreadError("");
+    loadThread(activeId, true).catch((cause) => {
+      if (activeIdRef.current !== activeId) return;
+      const message = errorMessage(cause, openFailed);
+      setThreadError(message);
+      toast.error(message);
+    });
   }, [activeId, loadThread, openFailed]);
 
   useEffect(() => {
@@ -297,6 +364,17 @@ export function LiveMessages({
     lastIdRef.current = messages.length ? Math.max(...messages.map((m) => m.id)) : 0;
   }, [messages]);
 
+  // An open offer can be answered from the other side: refresh the thread while one is waiting.
+  const hasPendingOffer = messages.some((m) => m.offer?.status === "pending");
+  useEffect(() => {
+    if (activeId === null || !hasPendingOffer) return;
+    const timer = setInterval(
+      () => void loadThread(activeId, false).catch(() => undefined),
+      15_000,
+    );
+    return () => clearInterval(timer);
+  }, [activeId, hasPendingOffer, loadThread]);
+
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const filtered = conversations.filter(
     (c) =>
@@ -306,8 +384,10 @@ export function LiveMessages({
 
   async function send() {
     const text = draft.trim();
-    if (!text || activeId === null) return;
+    if (!text || activeId === null || sending || sendingRef.current) return;
+    sendingRef.current = true;
     setDraft("");
+    setSending(true);
     try {
       const created = await messagesApi.send(activeId, text);
       lastIdRef.current = Math.max(lastIdRef.current, created.id);
@@ -331,11 +411,34 @@ export function LiveMessages({
           ),
         ),
       );
+      // Long-poll / interval cover peers when broadcast is unavailable.
       void loadThread(activeId, false).catch(() => undefined);
     } catch (cause) {
       setDraft(text);
-      toast.error(errorMessage(cause, t.messages.notSent));
+      if (
+        cause instanceof ApiError &&
+        cause.status === 429 &&
+        cause.code === "MESSAGE_RATE_LIMITED"
+      ) {
+        toast.error(t.messages.rateLimited.replace("{seconds}", String(cause.retryAfter ?? 60)));
+      } else {
+        toast.error(errorMessage(cause, t.messages.notSent));
+      }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
+  }
+
+  function retryThread() {
+    if (activeId === null) return;
+    setThreadError("");
+    loadThread(activeId, true).catch((cause) => {
+      if (activeIdRef.current !== activeId) return;
+      const message = errorMessage(cause, openFailed);
+      setThreadError(message);
+      toast.error(message);
+    });
   }
 
   if (loading)
@@ -345,11 +448,31 @@ export function LiveMessages({
       </div>
     );
   if (error)
-    return <Card className="border-destructive/40 p-6 text-sm text-destructive">{error}</Card>;
+    return (
+      <Card className="grid gap-3 border-destructive/40 p-6 text-sm text-destructive" role="alert">
+        <p>{error}</p>
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setError("");
+              setLoading(true);
+              setReloadKey((n) => n + 1);
+            }}
+          >
+            {t.messages.retry}
+          </Button>
+        </div>
+      </Card>
+    );
 
+  // minmax(0, 1fr): a long name or unbroken word can never widen the column past the screen.
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-      <Card className={cn("border-border/70 p-0 shadow-soft", mobileOpen && "hidden lg:block")}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <Card
+        className={cn("min-w-0 border-border/70 p-0 shadow-soft", mobileOpen && "hidden lg:block")}
+      >
         <div className="border-b border-border/70 p-3">
           <div className="relative">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -382,10 +505,10 @@ export function LiveMessages({
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">
+                <p dir="auto" className="truncate text-sm font-semibold">
                   {c.counterpart.name ?? t.messages.conversation}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p dir="auto" className="truncate text-xs text-muted-foreground">
                   {c.last_message?.body ?? c.subject ?? t.messages.noMessagesYet}
                 </p>
               </div>
@@ -402,7 +525,7 @@ export function LiveMessages({
 
       <Card
         className={cn(
-          "flex min-h-[60vh] flex-col border-border/70 p-0 shadow-soft",
+          "flex min-h-[60vh] min-w-0 flex-col border-border/70 p-0 shadow-soft",
           !mobileOpen && "hidden lg:flex",
         )}
       >
@@ -418,12 +541,12 @@ export function LiveMessages({
               >
                 <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               </Button>
-              <Avatar className="h-10 w-10">
+              <Avatar className="h-10 w-10 shrink-0">
                 <AvatarFallback className="bg-chart-1 font-bold text-primary-foreground">
                   {initialsOf(active.counterpart.name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">
                   {active.counterpart.name ?? t.messages.conversation}
                 </p>
@@ -431,32 +554,97 @@ export function LiveMessages({
                   {active.subject ?? active.counterpart.role ?? ""}
                 </p>
               </div>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t.zoomMeetings.button}
+                title={t.zoomMeetings.button}
+                data-testid="chat-video-button"
+                onClick={() => setMeetingOpen(true)}
+              >
+                <Video className="h-4 w-4" />
+              </Button>
             </div>
+
+            {!socketReady && (
+              <div
+                className="flex items-center gap-2 border-b border-border/50 bg-secondary/40 px-4 py-2 text-xs text-muted-foreground"
+                role="status"
+              >
+                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{t.messages.pollingNote}</span>
+              </div>
+            )}
 
             <div
               ref={scrollRef}
-              className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto p-4"
+              className="h-[60vh] max-h-[60vh] flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
             >
               {threadLoading && (
                 <div className="grid place-items-center py-8 text-muted-foreground">
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
               )}
+              {!threadLoading && threadError && (
+                <div className="grid place-items-center gap-3 py-10 text-center">
+                  <p className="text-sm text-destructive">{threadError}</p>
+                  <Button variant="outline" size="sm" onClick={retryThread}>
+                    {t.messages.retry}
+                  </Button>
+                </div>
+              )}
               {!threadLoading &&
+                !threadError &&
                 messages.map((m) => {
                   const mine =
                     meId !== null ? m.sender_id === meId : m.sender_id !== active.counterpart.id;
+                  if (m.meeting) {
+                    const meeting = m.meeting;
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn("flex", mine ? "justify-end" : "justify-start")}
+                      >
+                        <ZoomMeetingCard
+                          meeting={meeting}
+                          meId={meId}
+                          onChange={(next) =>
+                            setMessages((prev) =>
+                              prev.map((x) => (x.meeting?.id === next.id ? { ...x, meeting: next } : x)),
+                            )
+                          }
+                        />
+                      </div>
+                    );
+                  }
+                  if (m.offer) {
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn("flex", mine ? "justify-end" : "justify-start")}
+                      >
+                        <ChatOfferCard
+                          offer={m.offer}
+                          onChange={(next) =>
+                            setMessages((prev) =>
+                              prev.map((x) => (x.id === m.id ? { ...x, offer: next } : x)),
+                            )
+                          }
+                        />
+                      </div>
+                    );
+                  }
                   return (
                     <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                       <div
                         className={cn(
-                          "max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-soft",
+                          "max-w-[75%] break-words rounded-2xl px-4 py-2 text-sm shadow-soft",
                           mine
                             ? "bg-primary text-primary-foreground"
                             : "bg-secondary text-foreground",
                         )}
                       >
-                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        <MessageText body={m.body} />
                         <p
                           className={cn(
                             "mt-1 text-[10px]",
@@ -469,13 +657,33 @@ export function LiveMessages({
                     </div>
                   );
                 })}
-              {!threadLoading && messages.length === 0 && (
+              {!threadLoading && !threadError && messages.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">
                   {t.messages.sayHello}
                 </p>
               )}
             </div>
 
+            {isProvider && activeId !== null && (
+              <div className="flex flex-wrap gap-2 border-t border-border/70 px-3 pt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setBookingOpen(true)}
+                  data-testid="request-booking"
+                >
+                  <CalendarClock className="me-1 h-4 w-4" /> {t.chatOffers.requestBooking}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPaymentOpen(true)}
+                  data-testid="request-payment"
+                >
+                  <HandCoins className="me-1 h-4 w-4" /> {t.chatOffers.requestPayment}
+                </Button>
+              </div>
+            )}
             <div className="flex items-center gap-2 border-t border-border/70 p-3">
               <Input
                 value={draft}
@@ -487,14 +695,21 @@ export function LiveMessages({
                   }
                 }}
                 placeholder={t.messages.writePlaceholder}
+                maxLength={5000}
+                disabled={sending || Boolean(threadError)}
               />
               <Button
                 variant="hero"
                 size="icon"
                 onClick={() => void send()}
                 aria-label={t.messages.send}
+                disabled={sending || !draft.trim() || Boolean(threadError)}
               >
-                <Send className="h-4 w-4" />
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
               </Button>
             </div>
           </>
@@ -507,6 +722,30 @@ export function LiveMessages({
           </div>
         )}
       </Card>
+      {activeId !== null && (
+        <ZoomMeetingDialog
+          conversationId={activeId}
+          open={meetingOpen}
+          onOpenChange={setMeetingOpen}
+          onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+        />
+      )}
+      {isProvider && activeId !== null && (
+        <>
+          <RequestBookingDialog
+            conversationId={activeId}
+            open={bookingOpen}
+            onOpenChange={setBookingOpen}
+            onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+          />
+          <RequestPaymentDialog
+            conversationId={activeId}
+            open={paymentOpen}
+            onOpenChange={setPaymentOpen}
+            onCreated={() => void loadThread(activeId, false).catch(() => undefined)}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SessionReview extends Model
 {
     protected $fillable = [
-        'mentor_session_id', 'mentor_profile_id', 'student_id', 'rating', 'recommend', 'comment', 'tags', 'status',
+        'mentor_session_id', 'zoom_meeting_id', 'mentor_profile_id', 'student_id', 'rating', 'recommend', 'comment', 'tags', 'status', 'admin_reviewed_at',
     ];
 
     protected function casts(): array
@@ -17,6 +17,7 @@ class SessionReview extends Model
             'tags' => 'array',
             'rating' => 'integer',
             'recommend' => 'boolean',
+            'admin_reviewed_at' => 'datetime',
         ];
     }
 

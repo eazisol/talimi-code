@@ -1,0 +1,18 @@
+# Audit of pushed commit 4c775a6 (staging, 2026-11-19)
+
+Origin: a concurrent session ran `reset` to `91a0b1e`, committed the **whole working tree** under the message of the CPA-tooling commit and pushed it (146 files: 102 modified, 39 added, 5 deleted; +7384/-2053). History is kept as pushed (no reset, no force push); this file maps the contents so nothing is lost and each part can be reviewed on its own. `4c775a6` was **not deployed**: the Staging Deploy run `44494864668` stopped at the *Migration approval gate*; `Deploy` was skipped (checked with `gh run view`; backend tests and frontend build of that run passed).
+
+| Group | Files | Content | Review status |
+|---|---|---|---|
+| Batch 7/8/9 backend | `backend/app/**` (51: assistant preferences, student assignments/goals/reminders + due-reminder jobs, data export, lecture-processing recovery, safe failure reasons, user-active middleware, email delivery exception), `backend/routes/**`, `backend/config/services.php`, `backend/bootstrap/app.php`, `backend/.env.example`, `backend/phpunit.xml`, 4 migrations (`2026_11_18_1000xx`), 19 test files | planner, assistant, export, reminders, hardening of AI/email failure handling | CI backend tests passed in run 44494864668; not reviewed for release; flags default OFF per progress doc |
+| Batch 7/8/9 frontend | `frontend/src/**` (44, incl. new `planner.tsx`, `assistant-g5.ts`, `auth.google.complete.tsx`; 5 deleted mock-data/obsolete routes: `calendar-data.ts`, `feedback-data.ts`, `mentor-data.ts`, `communities.$id.tsx`, `feedback.tsx`), `mobile/capacitor.config.ts`, 2 e2e specs | UI for the above, removal of fake data | typecheck + build passed in the same run; browser e2e not re-run for this commit |
+| CI/CD | `.github/workflows/staging-deploy.yml`, `staging-rollback.yml` (`statuses: read`), `deploy/scripts/security-regression.mjs`, `Install-BackgroundServices.ps1`, `Run-QueueWorker.ps1` | startup fix for the reusable workflow; background services | `statuses: read` made the run start; **automatic push trigger now removed (manual only)** |
+| Talimi IIS tooling | `Harden-TalimiPool.ps1`, `IisHardening.ps1`, `Test-IisHardening.ps1`, `Fix-PoolConfigAccess.ps1`, `Invoke-AdminValidation.ps1` | rollback fix (committed earlier in `91a0b1e`) **plus** an unvalidated prototype for the pool-config directory access and temp dependency (preflight 5d/5e) | offline tests only; never applied on the VPS |
+| CPA tooling (out of scope now) | `CpaIsolation.ps1`, `Isolate-CpaAcl.ps1`, `Test-CpaIsolation.ps1`, `docs/release/CPA-ISOLATION.md`, SECURITY-GATE 13-14 | CPA isolation design/tests | **Dormant: must not be run.** Kept in history; not deleted (no loss). |
+| Docs/audit | `docs/TALIMI_PROJECT_PROGRESS.md`, `docs/release/CONFIGURATION-AFTER-STAGING.md`, `SECURITY-GATE.md`, `audit/remediation/client-requested-items-2026-11-16.csv` | records | informational |
+
+## The migration gate stopped the deploy: finding to decide
+The four new migrations only **create** tables; `down()` contains `Schema::dropIfExists` for those same tables. `deploy/scripts/lint-migrations.sh` greps the whole file, so it reports `destructive=true` and the pipeline (correctly, by design) refuses an unapproved deploy. This is a **false positive for deploy-time data loss** (nothing in `up()` drops or deletes). Options, both need the owner: (a) after reviewing the migrations, run the manual workflow with `approve_destructive_migrations=true` (the designed path); (b) approve changing the lint to scan only `up()`. The gate was **not** modified.
+
+## Automatic deployment is disabled
+`staging-deploy.yml` now has only `workflow_dispatch`; `security-regression.mjs` enforces it. Re-enable only after release review and approval.

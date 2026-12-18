@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AppNotificationResource;
 use App\Models\AppNotification;
+use App\Services\ReminderDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,6 +14,7 @@ class NotificationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        app(ReminderDelivery::class)->deliverDueFor($user->id);
         $limit = max(1, min((int) $request->query('limit', 40), 100));
 
         $query = AppNotification::query()
@@ -32,6 +34,9 @@ class NotificationController extends Controller
 
     public function unreadCount(Request $request): JsonResponse
     {
+        // The bell polls this, so a due reminder shows up without waiting for the scheduler.
+        app(ReminderDelivery::class)->deliverDueFor($request->user()->id);
+
         return response()->json([
             'unread_count' => $this->countUnread($request->user()->id),
         ]);

@@ -1,3 +1,5 @@
+import { LanguageSelect } from "@/components/ui/language-select";
+import { SubjectPicker } from "@/components/subjects/SubjectPicker";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,9 +16,12 @@ import { Separator } from "@/components/ui/separator";
 import { Save, MessageSquare, Video, Loader2, Upload, FileCheck2 } from "lucide-react";
 import { toast } from "sonner";
 import { AvailabilityEditor } from "@/components/mentor/AvailabilityEditor";
+import { SensitivePreferenceCard } from "@/components/mentor/SensitivePreferenceCard";
 import { mentorApi, type MentorDto } from "@/lib/mentor-api";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ShowEmailSetting } from "@/components/app/ShowEmailSetting";
+import { UsernameSetting } from "@/components/app/UsernameSetting";
 import { useAppT } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/mentor/settings")({
@@ -268,13 +273,15 @@ function MentorSettings() {
                   value={form.degree}
                   onChange={(v) => set("degree", v)}
                 />
-                <Field
-                  id="languages"
-                  label={t.mentorSettings.languages}
-                  hint={tm.languagesHint}
-                  value={form.languages}
-                  onChange={(v) => set("languages", v)}
-                />
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor="languages">{t.mentorSettings.languages}</Label>
+                  <LanguageSelect
+                    id="languages"
+                    value={form.languages}
+                    onChange={(v) => set("languages", v)}
+                  />
+                  <p className="text-xs text-muted-foreground">{tm.languagesHint}</p>
+                </div>
                 <Field
                   id="tags"
                   label={tm.tags}
@@ -387,7 +394,12 @@ function MentorSettings() {
 
         <AvailabilityEditor />
 
+        <UsernameSetting />
+        <ShowEmailSetting />
+
         {/* Notifications */}
+        <SensitivePreferenceCard />
+
         <Card className="border-border/70 p-6 shadow-soft">
           <h3 className="mb-4 text-lg font-bold">{t.mentorSettings.notifications}</h3>
           <div className="space-y-4">
@@ -406,6 +418,8 @@ function MentorSettings() {
             />
           </div>
         </Card>
+
+        <SubjectPicker />
 
         <div className="flex justify-end">
           <Button

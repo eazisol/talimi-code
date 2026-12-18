@@ -1,8 +1,5 @@
 import { communityB4Sections } from "../../frontend/src/lib/i18n/community-b4";
-import { socialSections } from "../../frontend/src/lib/i18n/social";
-import { API_URL } from "../support/env";
 import {
-  authHeaders,
   expect,
   gotoApp,
   registerUser,
@@ -11,21 +8,16 @@ import {
   test,
 } from "../support/fixtures";
 import { horizontalOverflow, LANGS, setAccountLocale } from "../support/lang";
-import {
-  apiPost,
-  createThreadViaApi,
-  registerAdmin,
-  registerMentor,
-} from "../support/community-b4-helpers";
+import { apiPost, createThreadViaApi, registerMentor } from "../support/community-b4-helpers";
 
 /**
- * AR / HE (RTL) on a phone viewport: forum strings come from the dictionary (no English left),
- * the Mentor badge shows only for approved mentors in list, detail and replies, and a report on a
- * community group page is persisted and shows up in the admin queue after a reload.
+ * AR / HE (RTL) on a phone viewport: forum strings come from the dictionary (no English left) and
+ * the Mentor badge shows only for approved mentors in list, detail and replies.
+ * (The seeded /communities/<group> pages and their group-report tests were removed in batch 7:
+ * those pages were built on hardcoded sample data with no backend model.)
  */
 for (const { code: lang, dir } of LANGS.filter((l) => l.code !== "en")) {
   const tb = communityB4Sections[lang].communityB4;
-  const submitLabel = socialSections[lang].communityThread.submitReport;
 
   test.describe(`community ${lang} (phone)`, () => {
     test.use({
@@ -90,76 +82,5 @@ for (const { code: lang, dir } of LANGS.filter((l) => l.code !== "en")) {
       await expect(page.getByLabel(tb.reportReasons.spam)).toBeVisible();
       await expect(page.getByRole("button", { name: tb.reportSubmit })).toBeVisible();
     });
-
-    test("group page report persists and appears in the admin queue", async ({ page, request }) => {
-      test.setTimeout(180_000);
-      const student = await registerUser(request, `Group-${lang}`);
-      await setAccountLocale(request, student.token, lang);
-      const admin = await registerAdmin(request, `GroupAdmin-${lang}`);
-      await setAccountLocale(request, admin.token, lang);
-
-      await signInWithToken(page, student.token);
-      await gotoApp(page, "/communities/biology-tau");
-      await page.getByTestId("report-post-p1").click();
-      await page.getByLabel(tb.reportReasons.harassment).check();
-      await page.locator("#cr-note").fill(`group-report-${lang}`);
-      await page.getByRole("dialog").getByRole("button", { name: submitLabel }).click();
-
-      // Persisted server-side (not process memory).
-      await expect
-        .poll(async () => {
-          const res = await request.get(`${API_URL}/admin/forum/reports?type=post`, {
-            headers: authHeaders(admin.token),
-          });
-          const rows = ((await res.json()).data ?? []) as Array<{
-            note: string;
-            target_ref: string;
-          }>;
-          return rows.find((r) => r.note === `group-report-${lang}`)?.target_ref;
-        })
-        .toMatch(/^biology-tau:/);
-
-      // A fresh admin browser session sees it after a hard load.
-      const adminPage = await (
-        await page
-          .context()
-          .browser()!
-          .newContext({
-            viewport: { width: 390, height: 844 },
-            isMobile: true,
-            locale: lang === "ar" ? "ar" : "he-IL",
-          })
-      ).newPage();
-      await signInWithToken(adminPage, admin.token);
-      await gotoApp(adminPage, "/admin/community");
-      await expect(adminPage.getByText(`group-report-${lang}`).first()).toBeVisible();
-      await expect(adminPage.getByText(/biology-tau:/).first()).toBeVisible();
-      expect(await horizontalOverflow(adminPage)).toBeLessThanOrEqual(0);
-      await shot(adminPage, `community-${lang}-phone-admin-queue`);
-      await adminPage.reload();
-      await adminPage.waitForLoadState("networkidle");
-      await expect(adminPage.getByText(`group-report-${lang}`).first()).toBeVisible();
-    });
   });
 }
-
-test.describe("community group report (en)", () => {
-  const submitLabel = socialSections.en.communityThread.submitReport;
-  test("a group-level report is stored and filterable by type", async ({ page, request }) => {
-    const student = await registerUser(request, "GroupEn");
-    const admin = await registerAdmin(request, "GroupEnAdmin");
-    await signInWithToken(page, student.token);
-    await gotoApp(page, "/communities/cs-algorithms");
-    await page.getByTestId("report-group").click();
-    await page.locator("#cr-note").fill("whole group report");
-    await page.getByRole("dialog").getByRole("button", { name: submitLabel }).click();
-    await expect
-      .poll(async () => {
-        const res = await request.get(`${API_URL}/admin/forum/reports?type=group`, {
-          headers: authHeaders(admin.token),
-        });
-        return ((await res.json()).data ?? []).map((r: { target_ref: string }) => r.target_ref);
-      })
-      .toContain("cs-algorithms");
-  });
-});

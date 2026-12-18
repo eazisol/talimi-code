@@ -25,7 +25,7 @@ class LectureResource extends JsonResource
             'audio_mime' => $this->audio_mime,
             'duration_seconds' => $this->duration_seconds,
             'status' => $this->status->value,
-            'failure_reason' => $this->failure_reason,
+            'failure_reason' => $this->resource->safeFailureReason(),
             // Stable code for the UI to translate; failure_reason stays for logs/compat.
             'failure_code' => LectureFailure::code($this->failure_reason),
             'progress_hint' => $this->resource->getProgressHint(),

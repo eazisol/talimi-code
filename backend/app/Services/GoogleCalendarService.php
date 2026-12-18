@@ -248,6 +248,18 @@ class GoogleCalendarService
             return;
         }
 
+        // Interactive create and a concurrent sync can both see "no google_event_id"
+        // and each call create — leaving a duplicate on the user's calendar.
+        Cache::lock('gcal:push:'.$event->id.':'.$user->id, 30)
+            ->block(10, fn () => $this->pushEventLocked($user, $event));
+    }
+
+    private function pushEventLocked(User $user, CalendarEvent $event): void
+    {
+        // Re-read after the lock so a concurrent push that already created the
+        // Google event is visible before we decide to create again.
+        $event->refresh();
+
         $payload = $this->personalEventPayload($event);
 
         if ($event->google_event_id) {

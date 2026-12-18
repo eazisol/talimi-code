@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Logo } from "@/components/brand/Logo";
-import { Twitter, Linkedin, Instagram } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useHasBlogPosts } from "@/lib/use-has-blog";
 
 export function SiteFooter() {
   const { t } = useI18n();
   const f = t.footer;
+  const hasBlog = useHasBlogPosts();
 
   const columns = [
     {
@@ -22,9 +23,8 @@ export function SiteFooter() {
       title: f.company,
       links: [
         { label: f.about, to: "/about" },
-        { label: f.blog, to: "/blog" },
+        ...(hasBlog ? [{ label: f.blog, to: "/blog" }] : []),
         { label: f.contact, to: "/contact" },
-        { label: f.help, to: "/support" },
       ],
     },
     {
@@ -45,16 +45,6 @@ export function SiteFooter() {
           <div className="max-w-xs">
             <Logo showTagline />
             <p className="mt-4 text-sm text-muted-foreground">{f.tagline}</p>
-            <div className="mt-5 flex gap-2">
-              {[Twitter, Linkedin, Instagram].map((Icon, i) => (
-                <span
-                  key={i}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-background text-muted-foreground shadow-soft transition-colors hover:text-primary"
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-              ))}
-            </div>
           </div>
           {columns.map((col) => (
             <div key={col.title}>

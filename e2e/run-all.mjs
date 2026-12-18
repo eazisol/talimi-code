@@ -22,6 +22,7 @@
  * Spec files can be given with --only (comma separated substrings of the file name).
  */
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -65,6 +66,7 @@ const keep = flag("--keep");
 const listOnly = flag("--list");
 const cacheSuffix = opt("--cache-suffix", process.env.E2E_RUNALL_SUFFIX ?? "runall");
 const php = process.env.E2E_PHP ?? "php";
+const integrationsKey = crypto.randomBytes(32).toString("base64");
 
 // ------------------------------------------------------------------- phases
 /**
@@ -129,6 +131,12 @@ const PHASES = [
       GOOGLE_CLIENT_SECRET: "stub-secret",
       GOOGLE_REDIRECT_URI: `${api}/api/v1/auth/google/callback`,
       GOOGLE_API_BASE: `http://127.0.0.1:${ports.google}`,
+      // WhatsApp module on, with throwaway credentials: no Green API call is ever made (the specs post
+      // webhooks themselves and the queue worker never syncs against the real service).
+      WHATSAPP_INTEGRATION_ENABLED: "true",
+      GREEN_API_ID_INSTANCE: "1100000000",
+      GREEN_API_TOKEN: "e2e-not-a-real-token",
+      GREEN_API_WEBHOOK_SECRET: "e2e-webhook-token",
       GOOGLE_OAUTH_TOKEN_URL: `http://127.0.0.1:${ports.google}/token`,
       GOOGLE_OAUTH_REVOKE_URL: `http://127.0.0.1:${ports.google}/revoke`,
       GOOGLE_OAUTH_AUTH_URL: `http://127.0.0.1:${ports.google}/o/oauth2/v2/auth`,
@@ -354,6 +362,13 @@ const ports = {
   google: await freePort(stubBase + 3),
   googleB5: await freePort(stubBase + 4),
 };
+// Opt-in (E2E_REVERB=1): a REAL Laravel Reverb server for the WebSocket delivery test (dec1-reverb spec). Off by default:
+// the rest of the suite runs with BROADCAST_CONNECTION=log because a missing socket makes sends slow.
+const useReverb = process.env.E2E_REVERB === "1";
+const reverbPort = useReverb ? await freePort(8581) : 0;
+const reverb = useReverb
+  ? { id: "e2e" + crypto.randomBytes(3).toString("hex"), key: crypto.randomBytes(8).toString("hex"), secret: crypto.randomBytes(16).toString("hex") }
+  : null;
 const api = `http://127.0.0.1:${apiPort}`;
 const apiUrl = `${api}/api/v1`;
 const baseUrl = `http://localhost:${fePort}`;
@@ -378,6 +393,24 @@ function backendProcessEnv(phase) {
     APP_URL: api,
     FRONTEND_URL: baseUrl,
     MAIL_MAILER: "log",
+    // Dedicated key for the encrypted integration-credential store (Admin > Integrations). Random per run,
+    // never reused anywhere else: the disposable database it protects disappears with the run.
+    INTEGRATIONS_ENCRYPTION_KEYS: `v1:base64:${integrationsKey}`,
+    INTEGRATIONS_ENCRYPTION_CURRENT: "v1",
+    // Payments are out of scope (#64): the harness always runs them OFF (the production default), even when
+    // a developer's local .env enables the fake provider. This is what lets the "payments unavailable" (503)
+    // checkout specs run instead of skipping themselves.
+    PAYMENTS_FAKE: "false",
+    // The harness runs no Reverb server. With BROADCAST_CONNECTION=reverb (the local .env) every send
+    // waits ~6 s for the unreachable socket, which makes timing-based specs (message rate limit) flaky.
+    BROADCAST_CONNECTION: useReverb ? "reverb" : "log",
+    ...(useReverb
+      ? {
+          REVERB_APP_ID: reverb.id, REVERB_APP_KEY: reverb.key, REVERB_APP_SECRET: reverb.secret,
+          REVERB_HOST: "127.0.0.1", REVERB_PORT: String(reverbPort), REVERB_SCHEME: "http",
+          REVERB_SERVER_HOST: "127.0.0.1", REVERB_SERVER_PORT: String(reverbPort),
+        }
+      : {}),
     // `php artisan serve` is single-threaded on Windows: the 20 s message long-poll would block every
     // other request, so tests use a 1 s hold (production default stays 20).
     MESSAGING_POLL_TIMEOUT: process.env.MESSAGING_POLL_TIMEOUT ?? "1",
@@ -402,6 +435,19 @@ async function startApi(phase) {
   return env;
 }
 
+async function startReverb(phase) {
+  const proc = start("reverb", php, ["artisan", "reverb:start", "--host=127.0.0.1", `--port=${reverbPort}`], {
+    cwd: backendDir,
+    env: backendProcessEnv(phase),
+    logName: "reverb",
+  });
+  // the server answers its health route once it listens
+  await waitFor(`http://127.0.0.1:${reverbPort}/up`, "Reverb", "*/*", 30_000, proc).catch(async () => {
+    await new Promise((r) => setTimeout(r, 2500));
+  });
+  await aliveCheck(proc, "Reverb");
+}
+
 async function startVite() {
   const proc = start(
     "vite",
@@ -420,6 +466,9 @@ async function startVite() {
       env: {
         ...process.env,
         VITE_API_BASE_URL: apiUrl,
+        ...(useReverb
+          ? { VITE_REVERB_APP_KEY: reverb.key, VITE_REVERB_HOST: "127.0.0.1", VITE_REVERB_PORT: String(reverbPort), VITE_REVERB_SCHEME: "http" }
+          : {}),
         E2E_VITE_CACHE_DIR: path.join(os.tmpdir(), `talimi-e2e-vite-cache-${cacheSuffix}`),
       },
     },
@@ -486,6 +535,7 @@ const t0 = Date.now();
 let fatal = null;
 try {
   await startApi(plan.find((p) => p.specs.length) ?? plan[0]);
+  if (useReverb) await startReverb(plan.find((p) => p.specs.length) ?? plan[0]);
   await startVite();
   let first = true;
   for (const phase of plan) {

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Star, Archive, Flag, Loader2, MessageSquare } from "lucide-react";
+import { Star, Flag, Loader2, MessageSquare } from "lucide-react";
 import { errorMessage } from "@/lib/api";
 import {
   AVATAR_TINTS,
@@ -80,17 +80,11 @@ function ReviewsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function setStatus(review: ReviewDto, status: "published" | "archived" | "flagged") {
+  async function reportReview(review: ReviewDto) {
     try {
-      const updated = await reviewsApi.setStatus(review.id, status);
+      const updated = await reviewsApi.setStatus(review.id, "flagged");
       setReviews((prev) => prev.map((r) => (r.id === review.id ? { ...r, ...updated } : r)));
-      toast.success(
-        status === "archived"
-          ? t.mentorReviews.archived
-          : status === "flagged"
-            ? t.mentorReviews.flagged
-            : t.mentorReviews.published,
-      );
+      toast.success(t.mentorReviews.flagged);
     } catch (cause) {
       toast.error(errorMessage(cause, t.mentorReviews.updateError));
     }
@@ -165,7 +159,11 @@ function ReviewsPage() {
                       {formatSession(r.created_at).date}
                     </span>
                   </div>
-                  {r.comment && <p className="mt-2 text-sm text-muted-foreground">{r.comment}</p>}
+                  {r.comment && (
+                    <p dir="auto" className="mt-2 text-sm text-muted-foreground">
+                      {r.comment}
+                    </p>
+                  )}
                   {r.tags?.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {r.tags.map((tag) => (
@@ -177,27 +175,15 @@ function ReviewsPage() {
                   ) : null}
                 </div>
                 <div className="flex gap-2">
-                  {r.status !== "archived" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1"
-                      onClick={() => setStatus(r, "archived")}
-                    >
-                      <Archive className="h-4 w-4" /> {t.mentorReviews.archive}
-                    </Button>
+                  {r.status !== "flagged" && r.admin_reviewed && (
+                    <span className="text-xs text-muted-foreground">{t.mentorReviews.reviewedByTalimi}</span>
                   )}
-                  {r.status === "archived" && (
-                    <Button size="sm" variant="outline" onClick={() => setStatus(r, "published")}>
-                      {t.mentorReviews.restore}
-                    </Button>
-                  )}
-                  {r.status !== "flagged" && (
+                  {r.status !== "flagged" && !r.admin_reviewed && (
                     <Button
                       size="sm"
                       variant="ghost"
                       className="gap-1 text-destructive"
-                      onClick={() => setStatus(r, "flagged")}
+                      onClick={() => reportReview(r)}
                     >
                       <Flag className="h-4 w-4" /> {t.mentorReviews.report}
                     </Button>

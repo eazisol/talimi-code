@@ -1,3 +1,4 @@
+import { postRegister } from "./register-retry";
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -25,13 +26,14 @@ export async function registerUser(request: APIRequestContext, label: string): P
   const suffix = uniqueSuffix();
   const email = `e2e-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}@example.test`;
   const name = `E2E ${label} ${suffix}`;
-  const response = await request.post(`${API_URL}/auth/register`, {
+  const response = await postRegister(request, {
     headers: { Accept: "application/json" },
     data: {
       name,
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "student",
       locale: "en",
     },

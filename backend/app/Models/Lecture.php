@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LectureStatus;
+use App\Support\SafeFailureReason;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,9 +23,11 @@ class Lecture extends Model
 
     protected $fillable = [
         'user_id', 'course_id', 'book_id', 'title', 'lecture_no', 'language',
-        'use_course_context', 'audio_path', 'audio_mime', 'audio_size',
+        'use_course_context', 'audio_path', 'audio_mime', 'audio_size', 'audio_sha256', 'drive_file_id',
         'duration_seconds', 'status', 'failure_reason',
         'progress', 'progress_stage', 'processing_started_at', 'heartbeat_at',
+        // CM-B5: document-based summary sources
+        'source_type', 'document_path',
     ];
 
     protected function casts(): array
@@ -196,7 +199,13 @@ class Lecture extends Model
             LectureStatus::Transcribing => 'Transcribing audio...',
             LectureStatus::Summarizing => 'Generating summary...',
             LectureStatus::Ready => 'Ready',
-            LectureStatus::Failed => 'Failed: '.$this->failure_reason,
+            LectureStatus::Failed => 'Failed: '.$this->safeFailureReason(),
         };
+    }
+
+    /** The failure text a student may see; raw provider or system detail never leaves the server. */
+    public function safeFailureReason(): ?string
+    {
+        return SafeFailureReason::forDisplay($this->failure_reason);
     }
 }

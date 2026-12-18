@@ -11,6 +11,11 @@ class RegisterRequest extends FormRequest
         return true;
     }
 
+    public function messages(): array
+    {
+        return ['age_confirmed.accepted' => 'You must confirm that you are at least '.(int) config('platform.minimum_age', 18).' years old.'];
+    }
+
     public function rules(): array
     {
         return [
@@ -20,6 +25,8 @@ class RegisterRequest extends FormRequest
             'phone' => 'nullable|string|max:50',
             'role' => 'nullable|in:student,mentor',
             'locale' => 'nullable|in:en,he,ar',
+            // D-3: the minimum age is an administrator setting; the person confirms it explicitly (we do not store a date of birth).
+            'age_confirmed' => 'accepted',
         ];
     }
 }

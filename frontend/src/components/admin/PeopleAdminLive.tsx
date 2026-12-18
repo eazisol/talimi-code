@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -22,10 +23,12 @@ export function PeopleAdminLive({
   title,
   role,
   addLabel,
+  above,
 }: {
   title: string;
   role: Role;
   addLabel: string;
+  above?: ReactNode;
 }) {
   const qc = useQueryClient();
   const auth = useAuth();
@@ -61,6 +64,13 @@ export function PeopleAdminLive({
         email: values.email,
         phone: values.phone,
         status: values.status,
+        plan_code: values.plan_code,
+        ...(values.status === "suspended"
+          ? {
+              suspension_reason: values.suspension_reason?.trim() || null,
+              suspended_until: values.suspended_until ? `${values.suspended_until}T23:59:59` : null,
+            }
+          : {}),
       }),
     onSuccess: () => {
       toast.success(tp.saved);
@@ -103,6 +113,7 @@ export function PeopleAdminLive({
 
   return (
     <PeopleAdmin
+      above={above}
       title={title}
       data={data ?? []}
       variant={role}

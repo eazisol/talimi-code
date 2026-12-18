@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ProviderPayoutsCard } from "@/components/billing/ProviderPayoutsCard";
+import { ProviderPlanCard } from "@/components/billing/ProviderPlanCard";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,18 +13,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  DollarSign,
-  Wallet,
-  Clock,
-  TrendingUp,
-  Download,
-  Video,
-  MessageSquare,
-} from "lucide-react";
+import { Wallet, Clock, TrendingUp, Download, Video, MessageSquare } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { ErrorState } from "@/components/app/StateViews";
+import { errorMessage } from "@/lib/api";
 import { fetchMentorEarnings, fetchMentorEarningsSummary } from "@/lib/admin-api";
-import { useAppT } from "@/lib/i18n-app";
+import { monthLabel, useAppT } from "@/lib/i18n-app";
+import { formatDateOnly } from "@/lib/i18n-lang";
 
 export const Route = createFileRoute("/mentor/earnings")({
   head: () => ({
@@ -38,7 +35,7 @@ export const Route = createFileRoute("/mentor/earnings")({
 });
 
 function EarningsPage() {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const rowsQuery = useQuery({ queryKey: ["mentor", "earnings"], queryFn: fetchMentorEarnings });
   const summaryQuery = useQuery({
     queryKey: ["mentor", "earnings", "summary"],
@@ -51,18 +48,20 @@ function EarningsPage() {
   const max = Math.max(1, ...monthly.map((m) => m.value));
 
   const money = (n?: number) => `$${(n ?? 0).toFixed(2)}`;
+  // "Available balance" and "Lifetime" are hidden until real payment tracking exists: no session can
+  // become paid yet, so both would always read $0.00. This month and Pending come from the sessions.
   const kpis = [
     {
-      label: t.mentorEarnings.availableBalance,
-      value: money(summary?.available),
-      icon: Wallet,
-      tint: "bg-chart-4",
-    },
-    {
-      label: t.mentorEarnings.pending,
+      label: summary?.labels?.pending?.[lang] || t.mentorEarnings.pending,
       value: money(summary?.pending),
       icon: Clock,
       tint: "bg-chart-1",
+    },
+    {
+      label: summary?.labels?.expected?.[lang] || t.mentorEarnings.expected,
+      value: money(summary?.expected),
+      icon: Clock,
+      tint: "bg-chart-2",
     },
     {
       label: t.mentorEarnings.thisMonth,
@@ -70,13 +69,22 @@ function EarningsPage() {
       icon: TrendingUp,
       tint: "bg-success",
     },
-    {
-      label: t.mentorEarnings.lifetime,
-      value: money(summary?.lifetime),
-      icon: DollarSign,
-      tint: "bg-chart-3",
-    },
   ];
+
+  const failed = (rowsQuery.isError && !rowsQuery.data) || (summaryQuery.isError && !summary);
+  if (failed) {
+    return (
+      <AppShell title={t.mentorEarnings.pageTitle} role="mentor" activeLabel="Earnings">
+        <ErrorState
+          message={errorMessage(rowsQuery.error ?? summaryQuery.error, t.states.errorMessage)}
+          onRetry={() => {
+            void rowsQuery.refetch();
+            void summaryQuery.refetch();
+          }}
+        />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -84,13 +92,13 @@ function EarningsPage() {
       role="mentor"
       activeLabel="Earnings"
       action={
-        <Button variant="hero" size="sm" className="gap-1.5">
+        <Button variant="hero" size="sm" className="gap-1.5" disabled>
           <Wallet className="h-4 w-4" />{" "}
           <span className="hidden sm:inline">{t.mentorEarnings.withdraw}</span>
         </Button>
       }
     >
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
             <div
@@ -111,12 +119,16 @@ function EarningsPage() {
         </div>
         <div className="flex h-52 items-end gap-3">
           {monthly.map((m) => (
-            <div key={m.month} className="flex flex-1 flex-col items-center gap-2">
-              <div
-                className="w-full rounded-t-lg bg-gradient-brand transition-all"
-                style={{ height: `${(m.value / max) * 100}%` }}
-              />
-              <span className="text-xs text-muted-foreground">{m.month}</span>
+            <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+              <span className="text-xs font-medium tabular-nums">${m.value.toFixed(2)}</span>
+              {/* E-1: the bar needs a definite-height box, otherwise a % height collapses to zero. */}
+              <div className="flex min-h-0 w-full flex-1 items-end">
+                <div
+                  className="w-full rounded-t-lg bg-gradient-brand transition-all"
+                  style={{ height: `${Math.max(m.value > 0 ? 4 : 0, (m.value / max) * 100)}%` }}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">{monthLabel(m.month, lang)}</span>
             </div>
           ))}
         </div>
@@ -125,7 +137,7 @@ function EarningsPage() {
       <Card className="border-border/70 shadow-soft">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
           <h3 className="font-bold">{t.mentorEarnings.transactions}</h3>
-          <Button variant="outline" size="sm" className="gap-1.5">
+          <Button variant="outline" size="sm" className="gap-1.5" disabled>
             <Download className="h-4 w-4" /> {t.mentorEarnings.export}
           </Button>
         </div>
@@ -161,11 +173,11 @@ function EarningsPage() {
                     ) : (
                       <MessageSquare className="h-4 w-4" />
                     )}
-                    {e.service}
+                    {`${e.type === "zoom" ? t.mentorEarnings.serviceVideo : t.mentorEarnings.serviceChat} · ${e.topic || t.mentorEarnings.defaultTopic}`}
                   </span>
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                  {e.date}
+                  {formatDateOnly(e.date)}
                 </TableCell>
                 <TableCell className="text-end">${e.amount.toFixed(2)}</TableCell>
                 <TableCell className="hidden text-end text-muted-foreground sm:table-cell">
@@ -177,14 +189,20 @@ function EarningsPage() {
                     className={
                       e.status === "Paid"
                         ? "bg-success text-primary-foreground"
-                        : "bg-chart-4 text-primary-foreground"
+                        : e.status === "Scheduled"
+                          ? "bg-secondary text-foreground"
+                          : "bg-amber-500 text-white"
                     }
                   >
                     {e.status === "Paid"
                       ? t.mentorEarnings.statusPaid
                       : e.status === "Pending"
                         ? t.mentorEarnings.statusPending
-                        : e.status}
+                        : e.status === "Scheduled"
+                          ? t.mentorEarnings.statusScheduled
+                          : e.status === "Awaiting completion"
+                            ? t.mentorSessions.statusAwaiting
+                            : e.status}
                   </Badge>
                 </TableCell>
               </TableRow>
@@ -192,6 +210,8 @@ function EarningsPage() {
           </TableBody>
         </Table>
       </Card>
+      <ProviderPlanCard />
+      <ProviderPayoutsCard />
     </AppShell>
   );
 }

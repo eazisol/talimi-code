@@ -90,6 +90,28 @@ class GoogleCalendarController extends Controller
                 ];
             });
 
+        // Chat video meetings that are not part of a booking (a booking's meeting already appears as its session).
+        $meetings = \App\Models\ZoomMeeting::query()
+            ->where(fn ($query) => $query->where('provider_id', $user->id)->orWhere('student_id', $user->id))
+            ->whereNull('mentor_session_id')->whereIn('status', ['scheduled', 'ready', 'in_progress', 'completed'])
+            ->whereBetween('scheduled_at', [$start, $end])->with(['provider', 'student'])->get()
+            ->map(function ($meeting) use ($user) {
+                $startsAt = CarbonImmutable::parse($meeting->scheduled_at);
+                $counterpart = $meeting->provider_id === $user->id ? $meeting->student : $meeting->provider;
+
+                return [
+                    'id' => 'zoom-'.$meeting->public_id,
+                    'source' => 'session',
+                    'title' => $meeting->topic ?: 'Zoom video meeting',
+                    'starts_at' => $startsAt->utc()->toIso8601String(),
+                    'ends_at' => $startsAt->addMinutes(max(5, (int) $meeting->duration_minutes))->utc()->toIso8601String(),
+                    'is_all_day' => false,
+                    'status' => $meeting->status === 'completed' ? 'completed' : 'upcoming',
+                    'session_type' => 'zoom',
+                    'counterpart_name' => $counterpart?->name,
+                ];
+            });
+
         $busyBlocks = CalendarBusyBlock::query()
             ->where('user_id', $user->id)
             ->where('starts_at', '<=', $end)
@@ -129,7 +151,7 @@ class GoogleCalendarController extends Controller
             ]);
 
         return response()->json([
-            'data' => $sessions->concat($busyBlocks)->concat($events)->sortBy('starts_at')->values(),
+            'data' => $sessions->concat($meetings)->concat($busyBlocks)->concat($events)->sortBy('starts_at')->values(),
         ]);
     }
 

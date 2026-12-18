@@ -114,7 +114,13 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
     if (response.status === 401) setAuthToken(null);
     const retryAfter = Number(response.headers.get("retry-after")) || undefined;
     let message = detail?.message || response.statusText || "Request failed";
-    if (response.status === 429) {
+    if (response.status === 429 && detail?.code === "AI_QUOTA_EXHAUSTED") {
+      // Daily quota: a wait-N-seconds hint would be wrong, keep the API's safe message.
+      message = detail.message || "AI daily quota reached. Please try again later.";
+    } else if (response.status === 429 && detail?.code === "MESSAGE_RATE_LIMITED") {
+      // Chat send throttle: callers map the stable code to their own translated text.
+      message = detail.message || message;
+    } else if (response.status === 429) {
       message = `The question generator is cooling down. Try again in ${retryAfter ?? 30} seconds.`;
     } else if (response.status === 403 && !detail?.message) {
       message = "You do not have permission to perform this action.";
@@ -138,12 +144,26 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
   return extractData<T>(payload);
 }
 
-export async function apiDownload(path: string, filename: string) {
+export async function apiDownload(
+  path: string,
+  filename: string,
+  accept: string = "application/pdf",
+) {
   const token = getAuthToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}`, Accept: "application/pdf" } : undefined,
+  const response = await fetch(`${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
+    headers: {
+      Accept: accept,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
-  if (!response.ok) throw new ApiError("Download failed", response.status);
+  if (!response.ok) {
+    const retryAfter = Number(response.headers.get("retry-after")) || undefined;
+    let message = "Download failed";
+    if (response.status === 429) {
+      message = `Too many requests. Try again in ${retryAfter ?? 60} seconds.`;
+    }
+    throw new ApiError(message, response.status, undefined, undefined, retryAfter);
+  }
   const url = URL.createObjectURL(await response.blob());
   const anchor = document.createElement("a");
   anchor.href = url;

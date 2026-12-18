@@ -13,7 +13,7 @@ class CollegeController extends Controller
 {
     public function index(): JsonResponse
     {
-        $colleges = College::with('majors')->orderBy('name')->get();
+        $colleges = College::active()->with('majors')->orderBy('sort_order')->orderBy('name')->get();
 
         return response()->json([
             'data' => CollegeResource::collection($colleges),
@@ -22,7 +22,7 @@ class CollegeController extends Controller
 
     public function majors(int $id): JsonResponse
     {
-        $college = College::findOrFail($id);
+        $college = College::active()->findOrFail($id);
         $majors = $college->majors()->orderBy('name')->get();
 
         return response()->json([

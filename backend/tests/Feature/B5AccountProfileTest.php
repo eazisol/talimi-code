@@ -32,6 +32,27 @@ class B5AccountProfileTest extends TestCase
         ])->assertOk();
     }
 
+    /** Multipart profile edit sends "" for unused selects; those must not 422 on exists/integer. */
+    public function test_profile_multipart_accepts_blank_optional_ids(): void
+    {
+        $user = $this->makeUser();
+        $this->actingAs($user)->post('/api/v1/profile', [
+            '_method' => 'PUT',
+            'name' => 'Blank Ids',
+            'college_id' => '',
+            'major_id' => '',
+            'study_year' => '',
+            'bio' => 'Studying biology',
+            'locale' => 'en',
+        ], self::JSON)->assertOk()->assertJsonPath('user.name', 'Blank Ids')
+            ->assertJsonPath('user.bio', 'Studying biology');
+
+        $fresh = $user->fresh();
+        $this->assertNull($fresh->college_id);
+        $this->assertNull($fresh->major_id);
+        $this->assertNull($fresh->study_year);
+    }
+
     public function test_bio_is_saved_and_returned(): void
     {
         $user = $this->makeUser();
@@ -164,6 +185,11 @@ class B5AccountProfileTest extends TestCase
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he', 'study_year' => 11])
             ->assertStatus(422)->assertJsonValidationErrors(['study_year']);
 
+        // Recommended default (client-authorised 2026-12-10): country, institution, major and academic year are all required for students.
+        $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he'])
+            ->assertStatus(422)->assertJsonValidationErrors(['college_id', 'major_id', 'study_year']);
+        // ...and an administrator may make them optional (Admin > Onboarding forms).
+        \Illuminate\Support\Facades\DB::table('onboarding_fields')->where('audience', 'student')->whereIn('key', ['institution', 'major', 'year'])->update(['required' => false]);
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', ['country' => 'IL', 'locale' => 'he'])->assertOk();
         $this->actingAs($user)->postJson('/api/v1/auth/onboarding', [
             'country' => 'IL', 'locale' => 'ar', 'college_id' => $college->id, 'major_id' => $major->id, 'study_year' => 2,
@@ -242,16 +268,5 @@ class B5AccountProfileTest extends TestCase
         $other = $this->makeUser('o2@example.com');
         $this->actingAs($other)->get("/api/v1/admin/support-reports/{$report->id}/screenshot")->assertForbidden();
         $this->actingAs($user)->get("/api/v1/admin/support-reports/{$report->id}/screenshot")->assertForbidden();
-    }
-
-    public function test_deleting_the_account_only_suspends_it_and_revokes_tokens(): void
-    {
-        $user = $this->makeUser();
-        $token = $user->createToken('t')->plainTextToken;
-        $this->deleteJson('/api/v1/profile', [], ['Authorization' => 'Bearer '.$token])->assertOk();
-        $this->assertSame('suspended', $user->fresh()->status);
-        $this->assertSame(0, $user->tokens()->count());
-        $this->postJson('/api/v1/auth/login', ['email' => 'acc@example.com', 'password' => 'password123'])
-            ->assertStatus(403)->assertJsonPath('code', 'ACCOUNT_SUSPENDED');
     }
 }

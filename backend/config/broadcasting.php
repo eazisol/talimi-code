@@ -18,8 +18,12 @@ return [
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 'path' => env('REVERB_SERVER_PATH', ''),
             ],
+            // The publish is synchronous (ShouldBroadcastNow), so a dead or unreachable
+            // Reverb must fail fast instead of holding the chat request for the full
+            // default timeout. Failure is reported and the message is still saved.
             'client_options' => [
-                //
+                'timeout' => (float) env('REVERB_PUBLISH_TIMEOUT', 3),
+                'connect_timeout' => (float) env('REVERB_PUBLISH_CONNECT_TIMEOUT', 2),
             ],
         ],
 

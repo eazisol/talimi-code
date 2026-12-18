@@ -1,3 +1,5 @@
+import { useUploadAllowance } from "@/lib/upload-allowance";
+import { PendingRatingsCard } from "@/components/sessions/PendingRatingsCard";
 import { dateLocale } from "@/lib/i18n-lang";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -20,8 +22,10 @@ import {
 } from "@/components/ui/dialog";
 import { UpcomingSessionsCalendar } from "@/components/app/SessionCalendar";
 import { useAuth } from "@/lib/auth";
+import { isFirstVisit } from "@/lib/first-visit";
 import { studentApi, type DashboardDto, type WeeklyGoalDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
+import { AssistantInsightsCard } from "@/components/app/AssistantInsightsCard";
 import { fill, useAppT, weekdayLabel, type AppDict, errorMessage, tx } from "@/lib/i18n-app";
 import {
   Upload,
@@ -77,6 +81,7 @@ function Dashboard() {
     : 0;
   const days = data?.week_days ?? [];
   const usage = auth.me?.usage;
+  const allowance = useUploadAllowance(usage);
   const usagePercent = usage?.uploads_limit
     ? Math.min(100, (usage.uploads_used / usage.uploads_limit) * 100)
     : 0;
@@ -118,11 +123,15 @@ function Dashboard() {
         </Card>
       ) : (
         <>
+          <PendingRatingsCard />
           <div className="mb-6 overflow-hidden rounded-3xl bg-gradient-cta p-5 text-primary-foreground shadow-glow sm:p-8">
             <h1 className="font-display text-xl font-extrabold sm:text-3xl">
-              {fill(t.student.welcome, {
-                name: data?.greeting_name ?? auth.user?.name ?? t.student.studentFallback,
-              })}
+              {fill(
+                isFirstVisit(auth.user?.created_at) ? t.student.welcomeFirst : t.student.welcome,
+                {
+                  name: data?.greeting_name ?? auth.user?.name ?? t.student.studentFallback,
+                },
+              )}
             </h1>
             <p className="mt-2 max-w-xl text-sm text-primary-foreground/85 sm:text-base">
               {t.student.heroBody}
@@ -142,8 +151,11 @@ function Dashboard() {
               </Link>
             ))}
           </div>
+          <div className="mb-8">
+            <AssistantInsightsCard />
+          </div>
           <div className="mb-8 grid gap-4 lg:grid-cols-2">
-            <Card className="border-border/70 p-5 shadow-soft">
+            <Card className="min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold">
                   <Flame className="h-5 w-5 text-primary" /> {t.student.streak}
@@ -181,7 +193,7 @@ function Dashboard() {
                 )}
               </div>
             </Card>
-            <Card className="border-border/70 p-5 shadow-soft">
+            <Card className="min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-bold">
                   <Target className="h-5 w-5 text-primary" /> {t.student.weeklyGoal}
@@ -240,7 +252,7 @@ function Dashboard() {
             <UpcomingSessionsCalendar />
           </div>
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
+            <div className="min-w-0 lg:col-span-2">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-lg font-bold">{t.student.recentSummaries}</h2>
                 <Link to="/summaries" className="text-sm font-medium text-primary hover:underline">
@@ -278,7 +290,12 @@ function Dashboard() {
               <h2 className="mb-3 mt-8 text-lg font-bold">{t.student.myCourses}</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 {(data?.courses ?? []).map((course) => (
-                  <Link key={course.id} to="/summaries" search={{ course: String(course.id) }}>
+                  <Link
+                    key={course.id}
+                    to="/summaries"
+                    search={{ course: String(course.id) }}
+                    className="min-w-0"
+                  >
                     <Card className="flex h-full items-center gap-3 border-border/70 p-4 shadow-soft transition-all active:scale-[0.99] hover:-translate-y-0.5 hover:shadow-card">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
                         <FolderOpen className="h-5 w-5" />
@@ -297,21 +314,36 @@ function Dashboard() {
                 )}
               </div>
             </div>
-            <Card className="h-fit border-border/70 p-5 shadow-soft">
+            <Card className="h-fit min-w-0 border-border/70 p-5 shadow-soft">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold">{t.student.subscription}</h2>
                 <Badge>{auth.me?.plan?.name ? tx(auth.me.plan.name) : t.student.free}</Badge>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{t.student.uploadsThisMonth}</p>
-              <Progress value={usagePercent} className="mt-2" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                {usage
-                  ? fill(t.student.usage, {
-                      used: usage.uploads_used,
-                      limit: usage.uploads_limit ?? t.student.unlimited,
-                    })
-                  : t.student.usageUnavailable}
+              <p
+                className="mt-3 text-sm text-muted-foreground"
+                data-testid="dashboard-allowance-heading"
+              >
+                {allowance.available ? allowance.heading : t.student.uploadsThisMonth}
               </p>
+              <Progress
+                value={allowance.available ? allowance.percent : usagePercent}
+                className="mt-2"
+              />
+              <p
+                className="mt-2 text-xs text-muted-foreground"
+                data-testid="dashboard-allowance-text"
+              >
+                {allowance.text}
+              </p>
+              {allowance.available && allowance.remainingText && (
+                <p className="mt-1 text-xs font-medium" data-testid="dashboard-allowance-remaining">
+                  {allowance.remainingText}
+                  {allowance.renewsText ? ` · ${allowance.renewsText}` : ""}
+                </p>
+              )}
+              {allowance.available && allowance.maxLengthText && (
+                <p className="mt-1 text-xs text-muted-foreground">{allowance.maxLengthText}</p>
+              )}
               <Button asChild variant="outline" size="sm" className="mt-4 w-full">
                 <Link to="/pricing">
                   {t.student.managePlan} <ArrowRight className="h-4 w-4 rtl:rotate-180" />

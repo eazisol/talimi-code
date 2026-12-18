@@ -22,7 +22,7 @@ class AdminEducationController extends Controller
         $this->authorizeAdmin($request);
 
         return response()->json([
-            'data' => CollegeResource::collection(College::with('majors')->orderBy('name')->get()),
+            'data' => CollegeResource::collection(College::with('majors')->orderBy('sort_order')->orderBy('name')->get()),
         ]);
     }
 
@@ -31,10 +31,7 @@ class AdminEducationController extends Controller
         $this->authorizeAdmin($request);
         $data = $this->validateCollege($request);
 
-        $college = College::create([
-            'name' => $data['name'],
-            'country' => $data['country'] ?? '',
-        ]);
+        $college = College::create(['name' => $data['name'], 'country' => $data['country'] ?? ''] + collect($data)->only(['name_ar', 'name_he', 'type', 'is_active', 'sort_order'])->all());
         $college->majors()->sync($data['major_ids'] ?? []);
 
         return response()->json(['data' => new CollegeResource($college->load('majors'))], 201);
@@ -46,10 +43,11 @@ class AdminEducationController extends Controller
         $college = College::findOrFail($id);
         $data = $this->validateCollege($request, $id);
 
-        $college->fill([
-            'name' => $data['name'],
-            'country' => $data['country'] ?? '',
-        ])->save();
+        $college->fill(['name' => $data['name'], 'country' => $data['country'] ?? ''] + collect($data)->only(['name_ar', 'name_he', 'type', 'is_active', 'sort_order'])->all());
+        if ($college->isDirty(['name_ar', 'name_he'])) {
+            $college->names_reviewed = false; // a changed translation needs a native review again
+        }
+        $college->save();
 
         if (array_key_exists('major_ids', $data)) {
             $college->majors()->sync($data['major_ids'] ?? []);
@@ -123,6 +121,11 @@ class AdminEducationController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:160', 'unique:colleges,name'.($ignoreId ? ','.$ignoreId : '')],
             'country' => ['nullable', 'string', 'max:120'],
+            'name_ar' => ['nullable', 'string', 'max:160'],
+            'name_he' => ['nullable', 'string', 'max:160'],
+            'type' => ['sometimes', 'in:university,college,other'],
+            'is_active' => ['sometimes', 'boolean'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:100000'],
             'major_ids' => ['sometimes', 'array'],
             'major_ids.*' => ['integer', 'exists:majors,id'],
         ]);

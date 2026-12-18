@@ -386,4 +386,24 @@ class LectureRetryTest extends TestCase
                 ->assertForbidden();
         }
     }
+
+    public function test_failed_document_lecture_without_audio_can_be_retried(): void
+    {
+        $user = $this->makeUser();
+        $lecture = $this->makeLecture($user, LectureStatus::Failed, [
+            'audio_path' => null,
+            'source_type' => 'pdf',
+            'document_path' => 'documents/notes.pdf',
+        ]);
+
+        $this->assertNull(app(LectureRetry::class)->blockReason($lecture));
+    }
+
+    public function test_failed_lecture_with_no_source_at_all_is_still_refused(): void
+    {
+        $user = $this->makeUser();
+        $lecture = $this->makeLecture($user, LectureStatus::Failed, ['audio_path' => null, 'document_path' => null]);
+
+        $this->assertSame('The original recording is no longer available.', app(LectureRetry::class)->blockReason($lecture));
+    }
 }

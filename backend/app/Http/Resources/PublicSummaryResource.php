@@ -11,7 +11,8 @@ class PublicSummaryResource extends JsonResource
     {
         return [
             'title' => $this->title,
-            'content_html' => $this->content_html,
+            // short-lived signed image links: a share link shows the images, a leaked image path alone does not
+            'content_html' => \App\Support\SummaryImageUrls::sign($this->content_html, (int) $this->id, \App\Support\SummaryImageUrls::SHARE_TTL_MINUTES),
             'content_markdown' => $this->content_markdown,
             'language' => $this->language,
             'created_at' => $this->created_at,

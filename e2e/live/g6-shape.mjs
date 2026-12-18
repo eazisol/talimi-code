@@ -1,0 +1,13 @@
+import { accounts, get, post } from "./lib.mjs";
+const a = accounts.g6;
+const t = (await post("/auth/login", { email: a.email, password: a.password })).json.token;
+const s = (await get(`/summaries/29`, { token: t })).json; const sum = s?.summary ?? s?.data ?? s;
+const tr = String(sum.transcript);
+const nums = [...tr.matchAll(/section\s+(\d+)/gi)].map((m) => +m[1]);
+const uniq = new Set(nums);
+let resets = 0; for (let i = 1; i < nums.length; i++) if (nums[i] <= nums[i-1]) resets++;
+console.log("mentions", nums.length, "distinct", uniq.size, "non-increasing steps", resets, "first30", nums.slice(0,30).join(","));
+const at = (n) => { const i = tr.search(new RegExp(`section ${n}\b`, "i")); return i; };
+console.log("chars", tr.length, "pos of s100", at(100), "s157", at(157), "s157-ctx:", JSON.stringify(tr.slice(Math.max(0,at(157)-200), at(157)+200)));
+const chunks = tr.split(/\n{2,}/); console.log("paragraphs", chunks.length, "distinct paragraphs", new Set(chunks).size);
+console.log("tail:", JSON.stringify(tr.slice(-300)));

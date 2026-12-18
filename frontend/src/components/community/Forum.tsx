@@ -57,6 +57,7 @@ import {
   type ForumThreadDto,
   type ReactionType,
 } from "@/lib/forum-api";
+import { authSections } from "@/lib/i18n/auth";
 import { fill, useAppT } from "@/lib/i18n-app";
 
 const categories = [
@@ -67,8 +68,13 @@ const categories = [
   { id: "off-topic", label: "Off Topic", accent: "bg-chart-4" },
 ] as const;
 
+const SAVED_LABEL = { en: "Saved", ar: "المحفوظة", he: "שמורים" } as const;
+
 export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   const { t: dict, lang } = useAppT();
+  // PROVIDER-C-1: the year of study is rendered from the viewer's language, not from a server-built English string.
+  const authorLevel = (a: { level?: string | null; study_year?: number | null }) =>
+    a.study_year ? (authSections[lang].signupPage.yearLabels[a.study_year - 1] ?? a.level) : a.level;
   const tc = dict.community;
   const tb = dict.communityB4;
   const categoryLabel = (id: string) =>
@@ -89,6 +95,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
   const [openThread, setOpenThread] = useState<ForumThreadDto | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
 
+  const [savedOnly, setSavedOnly] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newBody, setNewBody] = useState("");
@@ -119,7 +126,13 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     setLoading(true);
     setError(null);
     try {
-      const result = await forumApi.threads({ category: activeCategory, q: query, sort, page: 1 });
+      const result = await forumApi.threads({
+        category: activeCategory,
+        q: query,
+        sort,
+        saved: savedOnly,
+        page: 1,
+      });
       setThreads(result.data);
       setPage(result.current_page);
       setLastPage(result.last_page);
@@ -129,7 +142,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [activeCategory, query, sort, tb.loadError]);
+  }, [activeCategory, query, sort, savedOnly, tb.loadError]);
 
   const loadMore = async () => {
     if (loadingMore || page >= lastPage) return;
@@ -139,6 +152,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
         category: activeCategory,
         q: query,
         sort,
+        saved: savedOnly,
         page: page + 1,
       });
       setThreads((ts) => {
@@ -208,6 +222,8 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
     try {
       const res = await forumApi.react(id, type);
       applyReaction(id, type, res.active, res.count);
+      // In the "Saved" view an unsaved post leaves the list straight away.
+      if (type === "save" && !res.active && savedOnly) setThreads((ts) => ts.filter((x) => x.id !== id));
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : tb.reactError);
     }
@@ -511,7 +527,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                   </Badge>
                 )}
               </div>
-              <h2 className="font-display text-2xl font-bold">{openThread.title}</h2>
+              <h2 dir="auto" className="font-display text-2xl font-bold">{openThread.title}</h2>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Avatar className="h-7 w-7">
                   <AvatarFallback
@@ -524,7 +540,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                 <MentorBadge author={openThread.author} label={tb.mentorBadge} />
                 {openThread.author?.level && (
                   <Badge variant="secondary" className="gap-1">
-                    <GraduationCap className="h-3 w-3" /> {openThread.author.level}
+                    <GraduationCap className="h-3 w-3" /> {authorLevel(openThread.author)}
                   </Badge>
                 )}
                 <span className="flex items-center gap-1">
@@ -532,7 +548,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                 </span>
               </div>
               {openThread.body && (
-                <p className="mt-4 whitespace-pre-wrap leading-relaxed text-foreground/90">
+                <p dir="auto" className="mt-4 whitespace-pre-wrap leading-relaxed text-foreground/90">
                   {openThread.body}
                 </p>
               )}
@@ -647,7 +663,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                     </Button>
                   )}
                 </div>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                <p dir="auto" className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
                   {r.body}
                 </p>
               </Card>
@@ -790,6 +806,20 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          aria-pressed={savedOnly}
+          onClick={() => setSavedOnly((v) => !v)}
+          className={cn(
+            "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+            savedOnly
+              ? "border-primary bg-primary text-primary-foreground shadow-soft"
+              : "border-border text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Bookmark className={cn("h-3.5 w-3.5", savedOnly && "fill-current")} />
+          {SAVED_LABEL[lang as keyof typeof SAVED_LABEL] ?? SAVED_LABEL.en}
+        </button>
         <div className="flex items-center gap-2" role="group" aria-label={tc.sortLabel}>
           <span className="text-xs text-muted-foreground">{tc.sortLabel}</span>
           <div className="flex rounded-lg border border-border p-0.5">
@@ -876,9 +906,9 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                         </Badge>
                       )}
                     </div>
-                    <h3 className="truncate font-semibold">{t.title}</h3>
+                    <h3 dir="auto" className="truncate font-semibold">{t.title}</h3>
                     {t.body && (
-                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{t.body}</p>
+                      <p dir="auto" className="mt-1 line-clamp-2 text-sm text-muted-foreground">{t.body}</p>
                     )}
                     <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1.5">
@@ -894,7 +924,7 @@ export function Forum({ initialThreadId }: { initialThreadId?: number } = {}) {
                       <MentorBadge author={t.author} label={tb.mentorBadge} />
                       {t.author?.level && (
                         <span className="flex items-center gap-1">
-                          <GraduationCap className="h-3 w-3" /> {t.author.level}
+                          <GraduationCap className="h-3 w-3" /> {authorLevel(t.author)}
                         </span>
                       )}
                       <span className="flex items-center gap-1">

@@ -186,6 +186,53 @@ class SummaryRichTextTest extends TestCase
             ->assertJsonPath('summary.content_html', '<p>One<br>Two</p>');
     }
 
+    public function test_markdown_tables_and_chemistry_notation_survive_sanitising(): void
+    {
+        $user = $this->makeUser('table@example.com');
+        $summary = $this->makeSummary($user);
+
+        $html = '<table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Water</td><td>H<sub>2</sub>O and x<sup>2</sup></td></tr></tbody></table>';
+
+        $this->actingAs($user)
+            ->putJson("/api/v1/summaries/{$summary->id}", ['content_html' => $html])
+            ->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+        $this->assertStringContainsString('<table>', $stored);
+        $this->assertStringContainsString('<th>Term</th>', $stored);
+        $this->assertStringContainsString('<sub>2</sub>', $stored);
+        $this->assertStringContainsString('<sup>2</sup>', $stored);
+    }
+
+    public function test_a_generated_markdown_table_keeps_its_table_markup(): void
+    {
+        $markdown = "| Organelle | Role |
+| --- | --- |
+| Nucleus | DNA storage |
+";
+        $stored = Purify::config('summary')->clean(MarkdownService::toHtml($markdown));
+
+        $this->assertStringContainsString('<table>', $stored);
+        $this->assertStringContainsString('<td>Nucleus</td>', $stored);
+    }
+
+    public function test_tables_do_not_weaken_the_script_and_handler_stripping(): void
+    {
+        $user = $this->makeUser('tablexss@example.com');
+        $summary = $this->makeSummary($user);
+
+        $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
+            'content_html' => '<table onclick="x()"><tr><td style="background:url(javascript:1)" onmouseover="y()">Cell<script>alert(1)</script></td></tr></table>',
+        ])->assertStatus(200);
+
+        $stored = $summary->fresh()->content_html;
+        $this->assertStringContainsString('<td>Cell</td>', str_replace(['<table>', '</table>', '<tbody>', '</tbody>', '<tr>', '</tr>'], '', $stored));
+        $this->assertStringNotContainsString('onclick', $stored);
+        $this->assertStringNotContainsString('onmouseover', $stored);
+        $this->assertStringNotContainsString('script', $stored);
+        $this->assertStringNotContainsString('javascript', $stored);
+    }
+
     public function test_it_strips_script_tags_and_their_contents(): void
     {
         $user = $this->makeUser('owner@example.com');
@@ -303,32 +350,37 @@ class SummaryRichTextTest extends TestCase
 
         $this->actingAs($user)->putJson("/api/v1/summaries/{$summary->id}", [
             'content_html' => '<p style="color:red;background-image:url(https://evil.test/x.png)">Red</p>'
-                .'<img src="https://example.com/a.png" />'
+                .'<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" />'
                 .'<iframe src="https://evil.test"></iframe>'
                 .'<object data="https://evil.test/x.swf"></object>'
-                .'<table><tr><td>Cell</td></tr></table>'
+                .'<form action="https://evil.test"><input name="x">Cell</form>'
                 .'<font color="red">Font</font>'
                 .'<div><span>Nested</span></div>',
         ])->assertStatus(200);
 
         $stored = $summary->fresh()->content_html;
 
-        $this->assertStringNotContainsString('style=', $stored);
-        $this->assertStringNotContainsString('color', $stored);
-        $this->assertStringNotContainsString('url(', $stored);
-        $this->assertStringNotContainsString('<img', $stored);
-        $this->assertStringNotContainsString('<iframe', $stored);
-        $this->assertStringNotContainsString('<object', $stored);
-        $this->assertStringNotContainsString('<table', $stored);
-        $this->assertStringNotContainsString('<td', $stored);
-        $this->assertStringNotContainsString('<font', $stored);
-        $this->assertStringNotContainsString('evil.test', $stored);
-        $this->assertStringContainsString('Red', $stored);
-        $this->assertStringContainsString('Cell', $stored);
-        $this->assertStringContainsString('Font', $stored);
+        // CM-B4: img is now ALLOWED (src/alt/width/height/style); only dangerous
+        // attributes and elements are stripped.
+        // Disallowed inline styles (color, background-image) are stripped.
+        $this->assertStringNotContainsString('color:red', (string) $stored);
+        $this->assertStringNotContainsString('url(', (string) $stored);
+        // Dangerous elements that the allowlist never includes.
+        $this->assertStringNotContainsString('<iframe', (string) $stored);
+        $this->assertStringNotContainsString('<object', (string) $stored);
+        $this->assertStringNotContainsString('<form', (string) $stored);
+        $this->assertStringNotContainsString('<td', (string) $stored);
+        $this->assertStringNotContainsString('<font', (string) $stored);
+        $this->assertStringNotContainsString('evil.test', (string) $stored);
+        // A small inline raster <img> is preserved; external image addresses are removed (SummaryImagePrivacyTest).
+        $this->assertStringContainsString('<img', (string) $stored);
+        $this->assertStringContainsString('data:image/png', (string) $stored);
+        $this->assertStringContainsString('Red', (string) $stored);
+        $this->assertStringContainsString('Cell', (string) $stored);
+        $this->assertStringContainsString('Font', (string) $stored);
         // Bare div/span are part of the editor contract (see SPEC.md) and
         // survive without any attributes.
-        $this->assertStringContainsString('<div><span>Nested</span></div>', $stored);
+        $this->assertStringContainsString('<div><span>Nested</span></div>', (string) $stored);
     }
 
     public function test_it_keeps_editor_div_blocks_so_lines_do_not_merge(): void
@@ -547,6 +599,18 @@ class SummaryRichTextTest extends TestCase
         $rendered = $this->renderPdfView($summary);
 
         $this->assertStringContainsString('# Notes', $rendered);
+    }
+
+    public function test_the_pdf_footer_points_at_the_public_site_not_the_api_host(): void
+    {
+        config()->set('app.url', 'https://api-staging.example.test');
+        config()->set('app.frontend_url', 'https://staging.example.test/');
+        $summary = $this->makeSummary($this->makeUser('pdf@example.com'));
+
+        $rendered = $this->renderPdfView($summary);
+
+        $this->assertStringContainsString('Generated by Talimi | https://staging.example.test', $rendered);
+        $this->assertStringNotContainsString('api-staging.example.test', $rendered);
     }
 
     private function renderPdfView(Summary $summary): string

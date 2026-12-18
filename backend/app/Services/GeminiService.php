@@ -4,20 +4,28 @@ namespace App\Services;
 
 use App\Exceptions\AiEmptyTranscriptionException;
 use App\Exceptions\AiInputRejectedException;
+use App\Exceptions\AiInputTooLargeException;
 use App\Exceptions\AiModelUnavailableException;
+use App\Exceptions\AiNotConfiguredException;
+use App\Exceptions\AiProviderUnavailableException;
+use App\Exceptions\AiQuotaExhaustedException;
 use App\Exceptions\AiRateLimitedException;
 use App\Exceptions\AiRequestFailedException;
 use App\Models\AiRequest;
 use App\Models\Lecture;
 use App\Services\Contracts\AiSummaryProvider;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 
 class GeminiService implements AiSummaryProvider
 {
+    use Concerns\ChunkedTranscription;
+
     /**
      * Uploaded audio is transcoded asynchronously and is unusable until it
      * reports ACTIVE, so uploads are polled up to this many times.
@@ -51,9 +59,34 @@ class GeminiService implements AiSummaryProvider
         $this->summaryModel = (string) config('services.gemini.summary_model');
     }
 
+    /**
+     * Fails before any HTTP call when GEMINI_API_KEY is missing, so students get
+     * a clear "not configured" outcome instead of a raw provider 400/403.
+     *
+     * @throws AiNotConfiguredException
+     */
+    private function ensureApiKeyConfigured(): void
+    {
+        if (trim($this->apiKey) === '') {
+            Log::error('Gemini provider is not configured: API key missing');
+
+            throw AiNotConfiguredException::make();
+        }
+    }
+
     private function baseUrl(): string
     {
         return rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com'), '/');
+    }
+
+    /**
+     * Seconds an INTERACTIVE call (Ask AI, rewrite, graph, quiz, glossary) may wait for the provider. It must stay below the web
+     * server's own request limit (IIS/FastCGI answers an HTML 500 after roughly 70-100 s): a slow provider then ends as the usual
+     * JSON "AI is unavailable" answer instead of a server error. Background work (lectures) keeps the long generate timeout.
+     */
+    private function interactiveTimeout(): int
+    {
+        return max(10, min($this->generateTimeout(), (int) config('services.gemini.interactive_timeout', 50)));
     }
 
     private function generateTimeout(): int
@@ -61,24 +94,275 @@ class GeminiService implements AiSummaryProvider
         return max(1, (int) config('services.gemini.generate_timeout', 300));
     }
 
-    public function transcribe(Lecture $lecture): string
+    // -------------------------------------------------------------------------
+    // CM-B5: Document extraction (PDF / plain-text sources)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Extract readable text from a non-audio source attached to a lecture.
+     *
+     * For PDFs the file is uploaded to the Gemini Files API (which natively
+     * understands PDF documents) and the model extracts the full text.
+     * For plain-text / markdown files the content is read directly from storage.
+     *
+     * @throws AiRequestFailedException
+     */
+    public function extractFromDocument(Lecture $lecture): string
     {
+        $sourceType = (string) ($lecture->source_type ?? 'audio');
+        $documentPath = (string) ($lecture->document_path ?? '');
+
+        if ($documentPath === '' || ! Storage::disk('private')->exists($documentPath)) {
+            throw new AiRequestFailedException('Document path is missing or the file no longer exists.');
+        }
+
+        if ($sourceType === 'text' || $sourceType === 'manual') {
+            $content = Storage::disk('private')->get($documentPath);
+            $text = trim(is_string($content) ? $content : '');
+
+            if ($text === '') {
+                throw new AiRequestFailedException('The uploaded text file is empty.');
+            }
+
+            return $text;
+        }
+
+        if ($sourceType === 'pdf') {
+            return $this->extractTextFromPdf($lecture, $documentPath);
+        }
+
+        throw new AiRequestFailedException("Unsupported source_type '{$sourceType}' for document extraction.");
+    }
+
+    /**
+     * Upload a PDF to the Gemini Files API and ask the model to extract its text.
+     *
+     * Gemini natively understands PDF files via the Files API — no server-side
+     * PDF parser is required.
+     *
+     * @throws AiRequestFailedException
+     */
+    private function extractTextFromPdf(Lecture $lecture, string $documentPath): string
+    {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
-        $file = $this->uploadAudio($lecture);
+        $file = $this->uploadDocument($lecture, $documentPath, 'application/pdf');
 
         try {
-            [$transcript, $result, $model] = $this->transcribeFileWithFallback($lecture, $file);
+            [$result, $model] = $this->generateContentWithFallback(
+                $this->summaryModels(),
+                [
+                    'systemInstruction' => [
+                        'parts' => [[
+                            'text' => 'You extract the full readable text from educational PDF documents. '
+                                .'Return only the extracted text, preserving paragraph structure. '
+                                .'Do not add commentary, headings not present in the original, or formatting.',
+                        ]],
+                    ],
+                    'contents' => [[
+                        'parts' => [
+                            ['text' => 'Extract the complete text of this document. Preserve the original paragraph and section structure.'],
+                            ['file_data' => [
+                                'mime_type' => 'application/pdf',
+                                'file_uri'  => $file['uri'],
+                            ]],
+                        ],
+                    ]],
+                ],
+                timeout: $this->generateTimeout(),
+                context: 'PDF text extraction',
+                lecture: $lecture,
+            );
         } finally {
             $this->deleteFile($file['name']);
         }
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
+
+        $text = trim($this->stripCodeFence($this->extractText($result)));
+
+        if ($text === '') {
+            throw new AiRequestFailedException('Gemini returned empty text for the PDF.');
+        }
+
+        return $text;
+    }
+
+    /**
+     * Upload a non-audio document (PDF, etc.) to the Gemini Files API.
+     *
+     * @return array{name: string, uri: string, mimeType: string}
+     */
+    private function uploadDocument(Lecture $lecture, string $storagePath, string $mimeType): array
+    {
+        $path = Storage::disk('private')->path($storagePath);
+        $size = Storage::disk('private')->size($storagePath);
+        $displayName = basename($storagePath);
+
+        $start = Http::timeout(60)
+            ->withHeaders([
+                'x-goog-api-key'                        => $this->apiKey,
+                'X-Goog-Upload-Protocol'                => 'resumable',
+                'X-Goog-Upload-Command'                 => 'start',
+                'X-Goog-Upload-Header-Content-Length'   => (string) $size,
+                'X-Goog-Upload-Header-Content-Type'     => $mimeType,
+            ])
+            ->post($this->baseUrl().'/upload/v1beta/files', [
+                'file' => ['display_name' => $displayName],
+            ]);
+
+        if ($start->failed()) {
+            $this->fail('document upload could not be started', $lecture, $start->body(), $start->status());
+        }
+
+        $uploadUrl = $start->header('X-Goog-Upload-URL');
+
+        if (blank($uploadUrl)) {
+            $this->fail('document upload URL was missing from the response', $lecture, $start->body());
+        }
+
+        $handle = fopen($path, 'rb');
+
+        if ($handle === false) {
+            $this->fail('document file could not be opened', $lecture, $path);
+        }
+
+        try {
+            $upload = Http::timeout(600)
+                ->withHeaders([
+                    'Content-Length'            => (string) $size,
+                    'X-Goog-Upload-Offset'      => '0',
+                    'X-Goog-Upload-Command'     => 'upload, finalize',
+                ])
+                ->withBody($handle, $mimeType)
+                ->post($uploadUrl);
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+        }
+
+        if ($upload->failed()) {
+            $this->fail('document upload failed', $lecture, $upload->body(), $upload->status());
+        }
+
+        $file = $upload->json('file', []);
+
+        if (blank($file['name'] ?? null) || blank($file['uri'] ?? null)) {
+            $this->fail('document upload returned no file handle', $lecture, $upload->body());
+        }
+
+        try {
+            $this->awaitActiveFile($file, $lecture);
+        } catch (AiRequestFailedException $e) {
+            $this->deleteFile($file['name']);
+            throw $e;
+        }
+
+        return [
+            'name'     => $file['name'],
+            'uri'      => $file['uri'],
+            'mimeType' => $file['mimeType'] ?? $mimeType,
+        ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Audio transcription
+    // -------------------------------------------------------------------------
+
+    public function transcribe(Lecture $lecture): string
+    {
+        $this->ensureApiKeyConfigured();
+
+        // Recordings longer than the model accepts in one request (1 hour; verified exact only up to about 31 minutes) go through
+        // persistent chunks. Shorter ones keep the single-request path.
+        if ($this->shouldTranscribeInChunks($lecture)) {
+            return $this->transcribeInChunks($lecture);
+        }
+
+        $startTime = microtime(true);
+        $file = $this->reusableUpload($lecture) ?? $this->uploadAudio($lecture);
+
+        try {
+            [$transcript, $result, $model] = $this->transcribeFileWithFallback($lecture, $file);
+        } catch (AiRateLimitedException|AiQuotaExhaustedException|ConnectionException $e) {
+            // Transient or quota failures are retried later (or by hand). Keep the
+            // uploaded file so the retry reuses it instead of sending the audio again.
+            $this->rememberUpload($lecture, $file);
+
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->forgetUpload($lecture);
+            $this->deleteFile($file['name']);
+
+            throw $e;
+        }
+
+        $this->forgetUpload($lecture);
+        $this->deleteFile($file['name']);
+
+        $this->recordTranscriptionUsage($lecture, $model, $result, $this->elapsedMs($startTime), $lecture->duration_seconds);
 
         return $transcript;
     }
 
+    private function uploadCacheKey(Lecture $lecture): string
+    {
+        return 'gemini-upload:'.$lecture->id;
+    }
+
+    /** @param  array{name: string, uri: string, mimeType: string}  $file */
+    private function rememberUpload(Lecture $lecture, array $file): void
+    {
+        // Files API uploads expire after 48 hours on their own; stay well inside that.
+        Cache::put($this->uploadCacheKey($lecture), $file, now()->addHours(40));
+    }
+
+    private function forgetUpload(Lecture $lecture): void
+    {
+        Cache::forget($this->uploadCacheKey($lecture));
+    }
+
+    /**
+     * A previously uploaded file for this lecture, only when Google still reports it ACTIVE.
+     * Anything else (expired, other key/project, network trouble) means: upload afresh.
+     *
+     * @return array{name: string, uri: string, mimeType: string}|null
+     */
+    private function reusableUpload(Lecture $lecture): ?array
+    {
+        $file = Cache::get($this->uploadCacheKey($lecture));
+
+        if (! is_array($file) || blank($file['name'] ?? null) || blank($file['uri'] ?? null)) {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout(30)
+                ->withHeaders(['x-goog-api-key' => $this->apiKey])
+                ->get($this->baseUrl().'/v1beta/'.$file['name']);
+
+            if ($response->successful() && $response->json('state') === 'ACTIVE') {
+                return [
+                    'name' => (string) $file['name'],
+                    'uri' => (string) $file['uri'],
+                    'mimeType' => (string) ($file['mimeType'] ?? $this->transcriptionMimeType($lecture)),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // Fall through to a fresh upload.
+        }
+
+        $this->forgetUpload($lecture);
+
+        return null;
+    }
+
     public function summarize(Lecture $lecture, string $transcript): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $courseContext = '';
@@ -124,7 +408,7 @@ Format in clean Markdown.";
         );
 
         $tokensUsed = $this->tokensUsed($result);
-        $this->logRequest($lecture, $model, $tokensUsed, $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $tokensUsed, $this->elapsedMs($startTime), $result);
 
         $content = $this->stripCodeFence($this->extractText($result));
 
@@ -145,6 +429,8 @@ Format in clean Markdown.";
      */
     public function generateFlashcards(Lecture $lecture, string $transcript): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Generate 8-15 flashcards based on this lecture transcript. Each flashcard should test understanding of key concepts.
@@ -200,7 +486,7 @@ Rules:
             return [];
         }
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $cards = json_decode($this->extractText($result), true);
 
@@ -226,8 +512,10 @@ Rules:
      *
      * @throws AiRequestFailedException
      */
-    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null): array
+    public function generateQuizQuestions(string $content, int $count = 8, ?Lecture $lecture = null, ?string $language = null): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Write exactly {$count} multiple-choice questions that test understanding of the study material below.
@@ -242,7 +530,7 @@ Rules:
 - Vary which position holds the correct option
 - The explanation says why the correct option is right, in one or two sentences
 - Questions must be answerable from the material alone
-- Difficulty appropriate for university level";
+- Difficulty appropriate for university level".(($r = \App\Support\AiLanguage::rule($language)) !== '' ? "\n- {$r}" : '');
 
         [$result, $model] = $this->generateContentWithFallback(
             $this->summaryModels(),
@@ -270,12 +558,12 @@ Rules:
                     ],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'quiz generation',
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode($this->extractText($result), true);
 
@@ -297,6 +585,8 @@ Rules:
 
     public function generateGlossary(string $content, int $count = 12, ?Lecture $lecture = null): array
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $prompt = "Extract up to {$count} key glossary terms from the study material below.
@@ -334,12 +624,12 @@ Rules:
                     ],
                 ],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'glossary generation',
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $decoded = json_decode($this->extractText($result), true);
 
@@ -358,6 +648,8 @@ Rules:
 
     public function answerQuestion(string $content, string $question, ?string $selection = null, ?Lecture $lecture = null): string
     {
+        $this->ensureApiKeyConfigured();
+
         $startTime = microtime(true);
 
         $passage = blank($selection)
@@ -376,12 +668,12 @@ Rules:
                     'parts' => [['text' => $prompt]],
                 ]],
             ],
-            timeout: $this->generateTimeout(),
+            timeout: $this->interactiveTimeout(),
             context: 'ask ai',
             lecture: $lecture,
         );
 
-        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime));
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
 
         $answer = trim($this->stripCodeFence($this->extractText($result)));
 
@@ -390,6 +682,173 @@ Rules:
         }
 
         return $answer;
+    }
+
+    /**
+     * Answer a follow-up question using prior conversation turns as multi-turn context.
+     *
+     * @param  array<int, array{role: string, text: string}>  $priorTurns
+     */
+    public function answerQuestionWithContext(string $content, string $question, array $priorTurns, ?string $selection = null, ?Lecture $lecture = null): string
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $passage = blank($selection) ? '' : "\n\nThe student highlighted this passage:\n\"{$selection}\"";
+        $contextPrefix = "Study material:\n{$content}{$passage}\n\n";
+
+        // Build multi-turn contents array.
+        $contents = [];
+
+        // The first user turn carries the full study material as context.
+        // Subsequent turns are plain conversation exchanges.
+        foreach ($priorTurns as $i => $turn) {
+            $geminiRole = $turn['role'] === 'assistant' ? 'model' : 'user';
+            $text = $i === 0 ? $contextPrefix . $turn['text'] : $turn['text'];
+            $contents[] = ['role' => $geminiRole, 'parts' => [['text' => $text]]];
+        }
+
+        // Append the new question. If there were no prior turns, prepend context.
+        $newText = empty($priorTurns) ? $contextPrefix . $question : $question;
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $newText]]];
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a patient study tutor. Answer using the study material provided. Be concise (at most three short paragraphs), use plain language, and say clearly when the material does not contain the answer. Reply in the same language as the question.']],
+                ],
+                'contents' => $contents,
+            ],
+            timeout: $this->interactiveTimeout(),
+            context: 'ask ai with context',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
+
+        $answer = trim($this->stripCodeFence($this->extractText($result)));
+
+        if ($answer === '') {
+            throw new AiRequestFailedException('Gemini returned an empty answer');
+        }
+
+        return $answer;
+    }
+
+    /**
+     * Rewrite a passage according to a student instruction.
+     *
+     * @return array{original: string, proposed: string}
+     *
+     * @throws AiRequestFailedException
+     */
+    public function rewritePassage(string $passage, string $instruction, ?Lecture $lecture = null): array
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $prompt = "Passage:\n{$passage}\n\nInstruction:\n{$instruction}";
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a writing assistant helping a student improve their notes. When given a passage and an instruction, return ONLY a JSON object (no markdown, no code fences): {"original": "<exact original>", "proposed": "<improved version>"}. Preserve the original meaning and language. Do not add extra keys.']],
+                ],
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]],
+                ],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => [
+                        'type' => 'OBJECT',
+                        'properties' => [
+                            'original' => ['type' => 'STRING'],
+                            'proposed' => ['type' => 'STRING'],
+                        ],
+                        'required' => ['original', 'proposed'],
+                    ],
+                ],
+            ],
+            timeout: $this->interactiveTimeout(),
+            context: 'rewrite passage',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
+
+        $raw = trim($this->stripCodeFence($this->extractText($result)));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || blank($decoded['original'] ?? null) || blank($decoded['proposed'] ?? null)) {
+            throw new AiRequestFailedException('Gemini returned an unexpected rewrite response');
+        }
+
+        return [
+            'original' => (string) $decoded['original'],
+            'proposed' => (string) $decoded['proposed'],
+        ];
+    }
+
+    /**
+     * Suggest a chart from study material.
+     * Returns null when no suitable quantitative data is found.
+     *
+     * @return array{type: string, title: string, labels: array<int, string>, data: array<int, float|int>}|null
+     *
+     * @throws AiRequestFailedException
+     */
+    public function suggestGraph(string $content, ?string $selection = null, ?Lecture $lecture = null): ?array
+    {
+        $this->ensureApiKeyConfigured();
+
+        $startTime = microtime(true);
+
+        $source = blank($selection) ? $content : $selection;
+        $prompt = "Study material:\n{$source}\n\nIf this content contains numeric data suitable for a chart, extract it. Return ONLY a JSON object: {\"type\":\"bar\",\"title\":\"...\",\"labels\":[...],\"data\":[...]}. If no suitable data exists, return {\"type\":null}.";
+
+        [$result, $model] = $this->generateContentWithFallback(
+            $this->summaryModels(),
+            [
+                'systemInstruction' => [
+                    'parts' => [['text' => 'You are a data visualization assistant for student notes. Extract quantitative data for a simple chart (bar, line, or pie). Keep labels short. Return null type if no numeric data exists.']],
+                ],
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]],
+                ],
+            ],
+            timeout: $this->interactiveTimeout(),
+            context: 'suggest graph',
+            lecture: $lecture,
+        );
+
+        $this->logRequest($lecture, $model, $this->tokensUsed($result), $this->elapsedMs($startTime), $result);
+
+        $raw = trim($this->stripCodeFence($this->extractText($result)));
+        $decoded = json_decode($raw, true);
+
+        if (! is_array($decoded) || ($decoded['type'] ?? null) === null) {
+            return null;
+        }
+
+        $type = in_array($decoded['type'], ['bar', 'line', 'pie'], true) ? $decoded['type'] : 'bar';
+        $labels = array_values(array_filter(array_map('strval', (array) ($decoded['labels'] ?? []))));
+        $rawData = (array) ($decoded['data'] ?? []);
+        $data = array_values(array_map(fn ($v) => is_numeric($v) ? (float) $v : 0.0, $rawData));
+
+        if (empty($labels) || empty($data)) {
+            return null;
+        }
+
+        return [
+            'type'   => $type,
+            'title'  => (string) ($decoded['title'] ?? 'Chart'),
+            'labels' => $labels,
+            'data'   => $data,
+        ];
     }
 
     /**
@@ -479,7 +938,7 @@ Rules:
                 [$transcript, $result] = $this->transcribeFileWithModel($model, $lecture, $file);
 
                 return [$transcript, $result, $model];
-            } catch (AiRateLimitedException|AiEmptyTranscriptionException|AiModelUnavailableException|AiInputRejectedException $e) {
+            } catch (AiRateLimitedException|AiQuotaExhaustedException|AiEmptyTranscriptionException|AiModelUnavailableException|AiInputRejectedException $e) {
                 $lastException = $e;
 
                 if (! isset($models[$index + 1])) {
@@ -503,7 +962,7 @@ Rules:
         }
 
         if ($lastException instanceof AiEmptyTranscriptionException) {
-            throw new AiRequestFailedException('Gemini could not transcribe this audio after trying all configured transcription models. The recording may be silent, muted, or unsupported.');
+            throw new AiRequestFailedException('Gemini could not transcribe this audio after trying all configured transcription models. The recording may be silent, muted, or unsupported.', 0, $lastException);
         }
 
         throw $lastException ?? new AiRequestFailedException('Gemini transcription failed before a model could run.');
@@ -523,7 +982,9 @@ Rules:
                     'systemInstruction' => [
                         'parts' => [[
                             'text' => 'You transcribe university lecture recordings verbatim. '
-                                .'Return only the transcript text, with no commentary, headings, timestamps or speaker labels.',
+                                .(config('media.transcription.timestamps')
+                                    ? 'Return only the transcript text. Start every paragraph with a time marker [mm:ss] (or [h:mm:ss] after one hour) giving when it begins, counted from the start of the audio you are given. No other commentary, headings or speaker labels.'
+                                    : 'Return only the transcript text, with no commentary, headings, timestamps or speaker labels.'),
                         ]],
                     ],
                     'contents' => [[
@@ -596,6 +1057,10 @@ Rules:
             if ($response->status() === 400) {
                 Log::error('Gemini transcribe model rejected the input', ['lecture_id' => $lecture->id, 'response' => $response->body()] + $inputs);
 
+                if ($this->isInputTokenLimitResponse($response->body())) {
+                    throw new AiInputTooLargeException('Gemini transcription input is too large (HTTP 400)');
+                }
+
                 throw new AiInputRejectedException('Gemini transcription failed (HTTP 400)'.$this->providerReason($response->body()));
             }
 
@@ -622,7 +1087,7 @@ Rules:
                     $this->generateContent($model, $payload, $timeout, $context, $lecture),
                     $model,
                 ];
-            } catch (AiRateLimitedException|AiModelUnavailableException $e) {
+            } catch (AiRateLimitedException|AiQuotaExhaustedException|AiModelUnavailableException $e) {
                 $lastException = $e;
 
                 if (! isset($models[$index + 1])) {
@@ -658,9 +1123,17 @@ Rules:
      */
     private function uploadAudio(Lecture $lecture): array
     {
-        $path = Storage::disk('private')->path($lecture->audio_path);
-        $size = Storage::disk('private')->size($lecture->audio_path);
-        $mimeType = $this->transcriptionMimeType($lecture);
+        return $this->uploadAudioFile(
+            $lecture,
+            Storage::disk('private')->path($lecture->audio_path),
+            $this->transcriptionMimeType($lecture),
+        );
+    }
+
+    /** @return array{name: string, uri: string, mimeType: string} */
+    private function uploadAudioFile(Lecture $lecture, string $path, string $mimeType): array
+    {
+        $size = filesize($path);
 
         $start = Http::timeout(60)
             ->withHeaders([
@@ -778,6 +1251,8 @@ Rules:
      */
     private function generateContent(string $model, array $payload, int $timeout, string $context, ?Lecture $lecture): array
     {
+        $this->ensureApiKeyConfigured();
+
         $response = Http::timeout($timeout)
             ->withHeaders(['x-goog-api-key' => $this->apiKey])
             ->post($this->baseUrl()."/v1beta/models/{$model}:generateContent", $payload);
@@ -822,11 +1297,13 @@ Rules:
         $text = '';
 
         foreach ($parts as $part) {
-            if (($part['thought'] ?? false) === true) {
+            // A malformed part (not an object, or a non-string text) is skipped
+            // rather than raising an array-to-string ErrorException.
+            if (! is_array($part) || ($part['thought'] ?? false) === true) {
                 continue;
             }
 
-            $text .= $part['text'] ?? '';
+            $text .= is_string($part['text'] ?? null) ? $part['text'] : '';
         }
 
         return $text;
@@ -866,10 +1343,22 @@ Rules:
      */
     private function transcribeModels(): array
     {
-        return $this->modelList(
+        $models = $this->modelList(
             $this->transcribeModel,
             config('services.gemini.transcribe_fallback_models', '')
         );
+
+        if ((bool) config('services.gemini.transcribe_allow_general_fallback', false)) {
+            return $models;
+        }
+
+        // Falling back from a transcription model to a general chat model changes the
+        // price per audio minute, so it is opt-in. The configured primary is always kept.
+        return array_values(array_filter(
+            $models,
+            fn ($model, $index) => $index === 0 || $this->isTranscribeInteractionModel($model),
+            ARRAY_FILTER_USE_BOTH,
+        ));
     }
 
     /**
@@ -952,11 +1441,15 @@ Rules:
     {
         $name = $this->languageName($lecture);
 
+        $stamps = config('media.transcription.timestamps')
+            ? ' Begin each paragraph (roughly every 30 to 60 seconds) with a [mm:ss] marker relative to the start of this audio.'
+            : '';
+
         if ($name === null) {
-            return 'Transcribe this lecture recording in its original spoken language.';
+            return 'Transcribe this lecture recording in its original spoken language.'.$stamps;
         }
 
-        return 'Transcribe this lecture recording. The audio is in '.$name.'.';
+        return 'Transcribe this lecture recording. The audio is in '.$name.'.'.$stamps;
     }
 
     /** Display name for a known code, the typed name for anything else, null for auto. */
@@ -1015,6 +1508,10 @@ Rules:
 
     private function fail(string $message, ?Lecture $lecture, string $body, ?int $status = null, array $context = []): never
     {
+        app(AiUsageRecorder::class)->record('gemini', 'unknown', (string) (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 3)[2]['function'] ?? 'unknown'), $lecture, 0, [
+            'status' => match (true) { $status === 429 => 'rate_limited', in_array($status, [500, 502, 503, 504], true) => 'unavailable', default => 'failed' },
+        ]);
+
         Log::error('Gemini '.$message, [
             'lecture_id' => $lecture?->id,
             'status' => $status,
@@ -1025,15 +1522,49 @@ Rules:
         // lecture's user-visible failure_reason, so it must not carry raw provider JSON.
         $message = 'Gemini '.$message.($status ? " (HTTP {$status})" : '').$this->providerReason($body);
 
+        // A 429 whose body names a per-day quota will not clear in minutes: no automatic retry.
+        if ($status === 429 && $this->isDailyQuotaResponse($body)) {
+            throw AiQuotaExhaustedException::make();
+        }
+
         // 429/503 are capacity failures. Some 404s are retired model ids, which
         // are also worth trying against the next configured Gemini model.
         throw match ($status) {
             404 => $this->isModelUnavailableResponse($body)
                 ? new AiModelUnavailableException($message)
                 : new AiRequestFailedException($message),
-            429, 503 => new AiRateLimitedException($message),
+            // 500/502/504 are transient upstream failures and take the same retryable path as 503.
+            429 => new AiRateLimitedException($message),
+            500, 502, 503, 504 => new AiProviderUnavailableException($message),
             default => new AiRequestFailedException($message),
         };
+    }
+
+    /**
+     * Daily quota exhaustion, read only from Google's documented error structure:
+     * error.status RESOURCE_EXHAUSTED plus a QuotaFailure violation whose quotaId names a
+     * per-day limit (e.g. "...PerDay..."). Anything else (per-minute limits, bare 429s,
+     * unparseable bodies) stays a temporary, bounded rate limit.
+     */
+    private function isDailyQuotaResponse(string $body): bool
+    {
+        $error = data_get(json_decode($body, true), 'error');
+
+        if (! is_array($error) || ($error['status'] ?? null) !== 'RESOURCE_EXHAUSTED') {
+            return false;
+        }
+
+        foreach ((array) ($error['details'] ?? []) as $detail) {
+            foreach ((array) data_get($detail, 'violations', []) as $violation) {
+                $quotaId = data_get($violation, 'quotaId');
+
+                if (is_string($quotaId) && stripos($quotaId, 'PerDay') !== false) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function isModelUnavailableResponse(string $body): bool
@@ -1048,14 +1579,43 @@ Rules:
             );
     }
 
-    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs): void
+    /** @param array<string, mixed>|null $result raw provider response (for the token breakdown) */
+    public function generateStageText(string $stage, string $systemPrompt, string $prompt, ?Lecture $lecture = null, bool $json = false): array
     {
-        AiRequest::create([
-            'lecture_id' => $lecture?->id,
-            'model' => $model,
-            'tokens_used' => $tokensUsed,
-            'duration_ms' => $durationMs,
-            'created_at' => now(),
+        $this->ensureApiKeyConfigured();
+        $start = microtime(true);
+        $payload = [
+            'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+            'contents' => [['parts' => [['text' => $prompt]]]],
+        ];
+        if ($json) {
+            $payload['generationConfig'] = ['responseMimeType' => 'application/json'];
+        }
+        [$result, $model] = $this->generateContentWithFallback($this->summaryModels(), $payload, timeout: $this->generateTimeout(), context: 'pipeline.'.$stage, lecture: $lecture);
+        $tokens = $this->tokensUsed($result);
+        $thought = data_get($result, 'usageMetadata.thoughtsTokenCount');
+        $input = data_get($result, 'usageMetadata.promptTokenCount');
+        $output = data_get($result, 'usageMetadata.candidatesTokenCount');
+        app(AiUsageRecorder::class)->record('gemini', $model, 'pipeline.'.$stage, $lecture, $this->elapsedMs($start), [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output,
+            'thought' => $thought === null ? null : (int) $thought, 'total' => $tokens,
+        ]);
+        $text = $this->extractText($result);
+        $text = $json ? trim($text) : $this->stripCodeFence($text);
+        if ($text === '') {
+            throw new AiRequestFailedException('Gemini returned an empty answer for stage '.$stage);
+        }
+
+        return ['text' => $text, 'tokens_used' => $tokens, 'model' => $model];
+    }
+
+    private function logRequest(?Lecture $lecture, string $model, int $tokensUsed, int $durationMs, ?array $result = null): void
+    {
+        $feature = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['function'] ?? 'unknown';
+        $input = data_get($result, 'usageMetadata.promptTokenCount'); $output = data_get($result, 'usageMetadata.candidatesTokenCount');
+        app(AiUsageRecorder::class)->record('gemini', $model, (string) $feature, $lecture, $durationMs, [
+            'input' => $input === null ? null : (int) $input, 'output' => $output === null ? null : (int) $output, 'total' => $tokensUsed,
+            'audio_seconds' => str_contains(strtolower((string) $feature), 'transcri') ? $lecture?->duration_seconds : null,
         ]);
     }
 }

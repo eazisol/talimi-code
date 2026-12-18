@@ -1,0 +1,107 @@
+ID,Title,Tracker status,Release bucket,Deployment ready (local),Note
+STUDENT-L-1,Tabs and select boxes display left-to-right in Hebrew and Arabic,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+STUDENT-L-2,Switch knob sits outside the switch,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+STUDENT-L-3,Progress bars fill from the wrong side,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+STUDENT-L-4,"""View profile & book"" button text is cut off",LOCAL_QA_PASS,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-L-5,Language menu text is left-aligned,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+STUDENT-L-6,"""Up to 150MB"" text is out of order",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-L-7,Untranslated interface text,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+STUDENT-L-8,Downloaded files in Hebrew or Arabic come out scrambled,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-L-9,Generated questions follow the summary's language,OPEN (backend part done),PARTIAL,NO,Backend language selection done; UI switch/translation not built
+STUDENT-AI-1,Keep the AI actions visible while scrolling,LOCAL_QA_PASS,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-AI-2,Chat shows raw formatting symbols,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-AI-3,"Rename ""Ask AI"" to ""Ask Talimi""",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-AI-4,"Chat says a change was made, but nothing changes",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-AI-5,"Select text to ask, edit or create a visual",IMPLEMENTED_LOCAL,PARTIAL,NO,Actions live in the bottom selection toolbar (edit mode); no floating menu or touch test
+STUDENT-AI-6,Choose the answer source: my material or general AI,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-ST-1,Generate questions in the background and notify when ready,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-2,Practice inside a summary uses the interactive quiz,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-3,Review answers after a quiz,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-4,Merge Flashcards and Review,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-5,"Multiple-choice and open questions, with stored answers",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-6,Name and rename quizzes,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-ST-7,Explain the glossary and how to create one,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-F-1,Upload several files at once,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-F-2,Merge Courses with Study,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-F-3,Delete any file or study item,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-F-4,"""Move to folder"" does not work properly",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-F-5,Glossary instead of folders,BLOCKED_DECISION,BLOCKED_DECISION,NO,Client decision pending (Q1 glossary vs Move)
+STUDENT-P-1,Explain the Preferences tab,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-C-1,Remove the Students tab,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-C-2,Show saved posts,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-C-3,Like and reply to comments and replies,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-C-4,Anonymous posts and comments,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-C-5,"Share summaries in the Community, for subscribers only",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-SP-1,Show the top 100 highest-rated providers,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-SP-2,"Full filter lists and a ""No providers found"" message",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-SP-3,Availability does not match the provider's settings,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+STUDENT-M-1,Messaging a provider opens the wrong chat,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-M-2,Display name and unique username,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-M-3,Find users by username,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-M-4,Student-to-student messages by request,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-M-5,Share study material with another user by username,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+STUDENT-I-1,Google Calendar and Google Drive connections do not work,BLOCKED_EXTERNAL,BLOCKED_EXTERNAL,NO,External dependency
+STUDENT-D-1,"Import Israeli institutions, degrees and courses",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-G-1,Tabs display left-to-right in Hebrew and Arabic,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-G-2,Switch knob sits outside the switch in RTL,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-G-3,Language menu is left-aligned in Hebrew and Arabic,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-G-4,User-written text needs its own direction,IMPLEMENTED_LOCAL (partial),PARTIAL,NO,Partial: no browser/visual QA of every user-written field
+PROVIDER-G-5,Use the agreed terms and brand name,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-G-6,One date format per language,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-G-7,Header search text doesn't fit providers,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-G-8,Count words must follow plural rules,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-A-1,Show-password button on login,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-A-2,Switch between provider and student account,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-D-1,Grammar of the welcome line and counters,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-D-2,Rating banner: it rates the student,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-D-3,Translation fixes,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-D-4,"""Unread messages"" card doesn't update by itself",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-D-5,"Who counts as an ""Active student""",LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-S-1,Action buttons squeeze the student's name,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-S-2,Hebrew wording,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-S-3,"""Private feedback"" goes to Talimi admins only",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-S-4,"Paid chat sessions listed here, with filters and sorting",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-S-5,Rate the student in a pop-up after a session,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-ST-1,"Move ""My Students"" into Community",OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-ST-2,"""Last"" shows future dates",LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-ST-3,Let students and providers choose to show their email,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-M-1,Untranslated labels,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-M-2,Unread-message count in the sidebar,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-M-3,Booking: choosing the time after an offer is approved,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-M-4,Paid chat runs in its own conversation,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-C-1,"""3rd Year"" is not translated",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-C-2,Arabic count of discussions,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-C-3,Saved posts don't appear anywhere,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-C-4,Reported posts and comments must reach the admin,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-N-1,Google notification is only in English,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-N-2,"Remove the ""Live"" button",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-N-3,Push notifications don't arrive,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-R-1,No second report after the admin re-publishes a review,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-E-1,Monthly earnings chart is empty,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-E-2,Ledger contradicts the totals,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-E-3,Service column not translated,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-E-4,Hebrew wording,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-P-1,Review count grammar,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-P-2,"""View in marketplace"" doesn't work for the provider",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-P-3,Profile photo and cover photo,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-SE-1,"Time zone shown as ""Asia/Jerusalem""",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-SE-2,"""Can't find your subject?"" requests don't reach the admin",LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-SE-3,Days off: a range or several days at once,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-SE-4,Several certificate files,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-SE-5,The provider can open their own uploaded files,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-SE-6,Admin keeps every uploaded file,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-SE-7,Approval per field of work,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-AS-1,Greet the user by name,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-AS-2,Report form in Hebrew and Arabic,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-X-1,A past session still shows as upcoming,LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-X-2,"""This month"" earnings include sessions that haven't happened",LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-X-3,"Gross on one page, net on another",LOCAL_QA_PASS (backend),FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-X-4,Notification points to a page providers don't have,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-X-5,The same service has a different name on every page,REPORTED_LOCAL_CHANGE_UNVERIFIED,PARTIAL,NO,Claimed in an earlier pass; not re-verified in the working tree or browser
+PROVIDER-X-6,Availability missing from the public profile,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-MB-1,Names cut to 3–4 letters in session cards,OPEN,NOT_STARTED,NO,Not started; deferred until after the staging deployment
+PROVIDER-MB-2,Floating assistant button covers content,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-MB-3,Bottom bar,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-MB-4,"""View public profile"" becomes a lone eye icon",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-MB-5,Tablet header is too crowded,IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check
+PROVIDER-MB-6,"Mobile menu close button read as ""Close"" in English",IMPLEMENTED_LOCAL,FULL,YES,Implemented in the working tree with local tests; awaiting deployment and staging check

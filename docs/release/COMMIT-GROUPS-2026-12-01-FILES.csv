@@ -1,0 +1,251 @@
+file,group,note
+.gitignore,8/13/20,documentation
+AGENTS.md,8/13/20,documentation
+audit/remediation/meeting-114-live-2026-11-30.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/messaging-offers-live-2026-11-30.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/regression-2026-12-01/SUMMARY.txt,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/regression-2026-12-01/hold-33-new-scope.txt,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/RECONCILIATION-2026-12-01.md,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/client-qa-tracker-2026-12-01.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/four-modules-reconciled.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/four-modules-tracker.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/integration-tracker-2026-12-01.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/meeting-114-scope-classification.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/original-70-reconciled.csv,8/13/20,sanitized tracker/summary (audit policy)
+audit/remediation/scope-lock-2026-11-30/out-of-scope-tracker.csv,8/13/20,sanitized tracker/summary (audit policy)
+backend/.env.example,16,.env.example (names only)
+backend/app/Console/Commands/SyncFreePlanHighlights.php,1,
+backend/app/Events/IntegrationReverbTest.php,18,
+backend/app/Http/Controllers/Api/V1/AdminCommissionController.php,5,
+backend/app/Http/Controllers/Api/V1/AdminController.php,11/15,
+backend/app/Http/Controllers/Api/V1/AdminIntegrationController.php,18,
+backend/app/Http/Controllers/Api/V1/AdminMentorController.php,11/15,
+backend/app/Http/Controllers/Api/V1/AssistantInsightsController.php,6/10,
+backend/app/Http/Controllers/Api/V1/AssistantRecommendationPreferenceController.php,6/10,
+backend/app/Http/Controllers/Api/V1/AuthController.php,14,QA batch
+backend/app/Http/Controllers/Api/V1/ChatOfferController.php,9,
+backend/app/Http/Controllers/Api/V1/ContactMessageController.php,9,
+backend/app/Http/Controllers/Api/V1/GoogleAuthController.php,18,
+backend/app/Http/Controllers/Api/V1/ImpersonationController.php,11/15,
+backend/app/Http/Controllers/Api/V1/IntegrationBrowserTestController.php,18,
+backend/app/Http/Controllers/Api/V1/MentorEarningsController.php,5,
+backend/app/Http/Controllers/Api/V1/MentorProfileController.php,14,QA batch
+backend/app/Http/Controllers/Api/V1/MessageController.php,9,
+backend/app/Http/Controllers/Api/V1/PlatformFeedbackController.php,4/12,
+backend/app/Http/Controllers/Api/V1/SecurityLogController.php,4/12,
+backend/app/Http/Controllers/Api/V1/StudentRatingController.php,4/12,
+backend/app/Http/Middleware/EnsureUserIsActive.php,11/15,
+backend/app/Http/Resources/ChatOfferResource.php,9,
+backend/app/Http/Resources/PlanResource.php,14,QA batch
+backend/app/Integrations/Guide/GuideBuilder.php,17,
+backend/app/Integrations/Guide/MessageCatalog.php,17,
+backend/app/Integrations/Guide/ProviderGuides.php,17,
+backend/app/Integrations/Guide/UrlContext.php,17,
+backend/app/Integrations/Providers/AbstractProvider.php,18,
+backend/app/Integrations/Providers/AiSettingsProvider.php,18,
+backend/app/Integrations/Providers/AwsStorageProvider.php,18,
+backend/app/Integrations/Providers/GeminiProvider.php,18,
+backend/app/Integrations/Providers/GoogleCalendarProvider.php,18,
+backend/app/Integrations/Providers/GoogleDriveProvider.php,18,
+backend/app/Integrations/Providers/GoogleOAuthProvider.php,18,
+backend/app/Integrations/Providers/GreenApiProvider.php,18,
+backend/app/Integrations/Providers/OpenAiProvider.php,18,
+backend/app/Integrations/Providers/PaymentsProvider.php,18,
+backend/app/Integrations/Providers/ReverbProvider.php,18,
+backend/app/Integrations/Providers/SmtpProvider.php,18,
+backend/app/Integrations/Providers/WebXceedProvider.php,18,
+backend/app/Integrations/Services/FunctionalTestRunner.php,18,
+backend/app/Integrations/Services/IntegrationManager.php,18,
+backend/app/Integrations/Services/IntegrationStatusResolver.php,17,
+backend/app/Models/AdminAuditLog.php,11/15,
+backend/app/Models/AssistantRecommendationPreference.php,6/10,
+backend/app/Models/ChatMessagePackage.php,9,
+backend/app/Models/ChatOffer.php,9,
+backend/app/Models/CommissionSetting.php,5,
+backend/app/Models/ContactMessage.php,16,
+backend/app/Models/MentorProfile.php,14,QA batch
+backend/app/Models/PlatformFeedback.php,4/12,
+backend/app/Models/StudentRating.php,4/12,
+backend/app/Models/User.php,11/15,
+backend/app/Models/WeeklyGoal.php,14,QA batch
+backend/app/Providers/AppServiceProvider.php,14,QA batch
+backend/app/Services/AssistantInsights.php,6/10,
+backend/app/Services/ChatOfferService.php,9,
+backend/app/Services/ChatPackageService.php,9,
+backend/app/Services/CommissionCalculator.php,5,
+backend/app/Services/GeminiService.php,2,
+backend/app/Services/NotificationService.php,14,QA batch
+backend/app/Services/StudyActivityService.php,14,QA batch
+backend/app/Services/WhatsAppSummaryService.php,18,
+backend/config/assistant_matching.php,6/10,
+backend/config/chat_packages.php,9,
+backend/config/commission.php,14,QA batch
+backend/config/cors.php,18,
+backend/config/services.php,14,QA batch
+backend/database/migrations/2026_11_30_100000_create_student_ratings_table.php,4,migration
+backend/database/migrations/2026_11_30_100100_create_platform_feedback_table.php,4,migration
+backend/database/migrations/2026_11_30_100200_create_assistant_suggestion_feedback_table.php,6,migration
+backend/database/migrations/2026_11_30_100300_create_commission_settings_table.php,5,migration
+backend/database/migrations/2026_11_30_100400_create_assistant_recommendation_preferences.php,6,migration
+backend/database/migrations/2026_12_01_100000_create_chat_message_packages.php,9,migration
+backend/database/migrations/2026_12_01_100100_add_frequency_to_assistant_recommendation_preferences.php,10,migration
+backend/database/migrations/2026_12_01_100200_create_admin_audit_logs_table.php,11,migration
+backend/database/migrations/2026_12_01_100300_add_suspension_details_to_users.php,15,migration
+backend/database/migrations/2026_12_01_100400_create_contact_messages_table.php,16,migration
+backend/routes/api.php,14,QA batch
+backend/routes/channels.php,18,
+backend/routes/console.php,18,
+backend/tests/Feature/AdminCommissionTest.php,5,
+backend/tests/Feature/AdminModerationTest.php,11/15,
+backend/tests/Feature/AdminPlanChangeTest.php,11/15,
+backend/tests/Feature/AssistantInsightsTest.php,6/10,
+backend/tests/Feature/AssistantRecommendationPreferencesTest.php,6/10,
+backend/tests/Feature/B11DashboardTimezoneTest.php,14,QA batch
+backend/tests/Feature/ChatMessagePackageTest.php,9,
+backend/tests/Feature/ContactMessageTest.php,16,
+backend/tests/Feature/DashboardProgressTest.php,14,QA batch
+backend/tests/Feature/GeminiInteractiveTimeoutTest.php,2,
+backend/tests/Feature/Integrations/IntegrationBrowserFunctionalTest.php,18,
+backend/tests/Feature/Integrations/IntegrationFunctionalTest.php,18,
+backend/tests/Feature/Integrations/IntegrationGuideTest.php,17,
+backend/tests/Feature/Integrations/IntegrationTranslationTest.php,17,
+backend/tests/Feature/PlanHighlightsSyncTest.php,14,QA batch
+backend/tests/Feature/PlatformFeedbackTest.php,4/12,
+backend/tests/Feature/ProviderSignupPricesTest.php,14,QA batch
+backend/tests/Feature/SessionB4Test.php,14,QA batch
+backend/tests/Feature/StudentRatingTest.php,4/12,
+backend/tests/Feature/SyncFreePlanHighlightsTest.php,1,
+backend/tests/Unit/CommissionCalculatorTest.php,5,
+deploy/scripts/mysql-upgrade-five.sh,7,
+docs/PROJECT_MEMORY.md,8/13/20,documentation
+docs/TALIMI_PROJECT_PROGRESS.md,8/13/20,documentation
+docs/Talimi_Project_Status.xlsx,8/13/20,documentation
+docs/integrations/ADD_NEW_INTEGRATION.md,8/13/20,documentation
+docs/integrations/CONFIGURATION_GUIDE_STATUS.md,8/13/20,documentation
+docs/release/APPLICATION-CONTROL-RESOLUTION-2026-11-30.md,8/13/20,documentation
+docs/release/CLIENT-VISION-QUESTIONS-2026-11-30.md,8/13/20,documentation
+docs/release/COMMIT-GROUPS-2026-11-30.md,8/13/20,documentation
+docs/release/COMMIT-GROUPS-2026-12-01-FILES.csv,8/13/20,documentation
+docs/release/DEPLOYMENT-PACKAGE-2026-11-30.md,8/13/20,documentation
+docs/release/FINAL-70-FEATURE-REPORT-2026-11-27.md,8/13/20,documentation
+docs/release/FINAL-RELEASE-READINESS-2026-11-27.md,8/13/20,documentation
+docs/release/FINAL-RELEASE-READINESS-2026-11-30.md,8/13/20,documentation
+docs/release/FINAL-RELEASE-READINESS-2026-12-01.md,8/13/20,documentation
+docs/release/STAGING-DEPLOYMENT-PREPARATION-2026-12-01.md,8/13/20,documentation
+docs/release/WEEKLY-CLIENT-REPORT-2026-11-23-to-27.md,8/13/20,documentation
+docs/requirements/ADMIN_INTEGRATION_MANAGEMENT.md,8/13/20,documentation
+e2e/live/.gitignore,7,
+e2e/live/build-matrix.py,7,
+e2e/live/lib.mjs,7,
+e2e/live/make-docs.mjs,7,
+e2e/live/make-video.mjs,7,
+e2e/live/s01-infra-auth.mjs,7,
+e2e/live/s02-lectures.mjs,7,
+e2e/live/s03-study.mjs,7,
+e2e/live/s04-social.mjs,7,
+e2e/live/s05-realtime.mjs,7,
+e2e/live/s06-features.mjs,7,
+e2e/live/s07-admin.mjs,7,
+e2e/live/s08-misc.mjs,7,
+e2e/live/s09-video-ui.mjs,7,
+e2e/live/s10-ui.mjs,7,
+e2e/live/s11-ui-flows.mjs,7,
+e2e/live/s12-closeouts.mjs,7,
+e2e/live/s13-notested.mjs,7,
+e2e/run-all.mjs,18,
+e2e/specs/b11-planner-reminders.spec.ts,20,
+e2e/specs/b5-flow-guest.spec.ts,14,
+e2e/specs/b5-flow-student-day.spec.ts,7/20,
+e2e/specs/b5-mentor-sessions.spec.ts,14,
+e2e/specs/b5-mentor-social.spec.ts,20,
+e2e/specs/b5-mentor-wizard.spec.ts,14,
+e2e/specs/dec1-functional.spec.ts,18,
+e2e/specs/dec1-new-ui.spec.ts,18,
+e2e/specs/dec1-reverb.spec.ts,18,
+e2e/specs/i18n-all-pages.spec.ts,7/20,
+e2e/specs/i18n-parity.spec.ts,20,
+e2e/specs/lang-matrix.spec.ts,20,
+e2e/specs/mentors-marketplace.spec.ts,14,
+e2e/specs/unit-frontend-lib.spec.ts,7/20,
+frontend/src/components/admin/CommissionSettingsCard.tsx,5,
+frontend/src/components/admin/ContactMessagesPanel.tsx,16,
+frontend/src/components/admin/MentorVerificationQueue.tsx,11/15,
+frontend/src/components/admin/PeopleAdmin.tsx,11/15,
+frontend/src/components/admin/PeopleAdminLive.tsx,11/15,
+frontend/src/components/admin/PlatformFeedbackPanel.tsx,4/12,
+frontend/src/components/admin/integrations/FunctionalTests.tsx,18,
+frontend/src/components/admin/integrations/GuidePanel.tsx,17,
+frontend/src/components/admin/integrations/IntegrationPanel.tsx,14,QA batch
+frontend/src/components/app/AppShell.tsx,14,QA batch
+frontend/src/components/app/AskAiPanel.tsx,14,QA batch
+frontend/src/components/app/AssistantBot.tsx,6/10,
+frontend/src/components/app/AssistantInsightsCard.tsx,6/10,
+frontend/src/components/app/ChatOfferCard.tsx,9,
+frontend/src/components/app/GlobalSearch.tsx,14,QA batch
+frontend/src/components/app/LiveMessages.tsx,9,
+frontend/src/components/app/PrivateFeedbackDialog.tsx,4/12,
+frontend/src/components/app/ProviderOfferDialogs.tsx,9,
+frontend/src/components/marketing/SiteFooter.tsx,14,QA batch
+frontend/src/components/marketing/SiteHeader.tsx,14,QA batch
+frontend/src/components/ui/language-select.tsx,14,QA batch
+frontend/src/lib/admin-api.ts,14,QA batch
+frontend/src/lib/api-raw.ts,18,
+frontend/src/lib/auth.tsx,14,QA batch
+frontend/src/lib/countries.ts,14,QA batch
+frontend/src/lib/education-names.ts,14,QA batch
+frontend/src/lib/first-visit.ts,14,QA batch
+frontend/src/lib/i18n-app.ts,14,QA batch
+frontend/src/lib/i18n.tsx,14,QA batch
+frontend/src/lib/i18n/account-b5.ts,14,QA batch
+frontend/src/lib/i18n/account.ts,14,QA batch
+frontend/src/lib/i18n/admin-content.ts,14,QA batch
+frontend/src/lib/i18n/admin-people.ts,14,QA batch
+frontend/src/lib/i18n/app-extra.ts,14,QA batch
+frontend/src/lib/i18n/assistant-g5.ts,6/10,
+frontend/src/lib/i18n/auth.ts,14,QA batch
+frontend/src/lib/i18n/chat-offers.ts,9,
+frontend/src/lib/i18n/document-summary.ts,14,QA batch
+frontend/src/lib/i18n/google-b5.ts,14,QA batch
+frontend/src/lib/i18n/integrations.ts,17,
+frontend/src/lib/i18n/marketing-content.ts,14,QA batch
+frontend/src/lib/i18n/marketing-core.ts,14,QA batch
+frontend/src/lib/i18n/mentor-b5.ts,14,QA batch
+frontend/src/lib/i18n/mentor-pages.ts,14,QA batch
+frontend/src/lib/i18n/multilingual-b8.ts,14,QA batch
+frontend/src/lib/i18n/planner-g5.ts,14,QA batch
+frontend/src/lib/i18n/record.ts,14,QA batch
+frontend/src/lib/i18n/server-messages.ts,14,QA batch
+frontend/src/lib/i18n/social.ts,14,QA batch
+frontend/src/lib/i18n/study.ts,14,QA batch
+frontend/src/lib/i18n/whatsapp-module.ts,14,QA batch
+frontend/src/lib/integrations-api.ts,18,
+frontend/src/lib/language-names.ts,14,QA batch
+frontend/src/lib/mentor-api.ts,14,QA batch
+frontend/src/lib/offers-api.ts,9,
+frontend/src/lib/realtime.ts,3,
+frontend/src/lib/sessions-api.ts,14,QA batch
+frontend/src/lib/use-has-blog.ts,14,QA batch
+frontend/src/routes/__root.tsx,14,QA batch
+frontend/src/routes/about.tsx,14,QA batch
+frontend/src/routes/admin.feedbacks.tsx,4/12,
+frontend/src/routes/admin.index.tsx,14,QA batch
+frontend/src/routes/admin.integrations.tsx,18,
+frontend/src/routes/admin.orders.tsx,5,
+frontend/src/routes/contact.tsx,16,
+frontend/src/routes/dashboard.tsx,6/10,
+frontend/src/routes/index.tsx,14,QA batch
+frontend/src/routes/login.tsx,14,QA batch
+frontend/src/routes/mentor.earnings.tsx,5,
+frontend/src/routes/mentor.index.tsx,14,QA batch
+frontend/src/routes/mentor.profile.tsx,14,QA batch
+frontend/src/routes/mentor.sessions.tsx,4/12,
+frontend/src/routes/mentor.settings.tsx,14,QA batch
+frontend/src/routes/mentors.$id.tsx,14,QA batch
+frontend/src/routes/profile.edit.tsx,14,QA batch
+frontend/src/routes/profile.index.tsx,14,QA batch
+frontend/src/routes/profile.settings.tsx,11/15,
+frontend/src/routes/profile.subscription.tsx,14,QA batch
+frontend/src/routes/sessions.tsx,14,QA batch
+frontend/src/routes/signup.tsx,14,QA batch
+frontend/src/styles.css,14,QA batch
+frontend/vercel.json,19,

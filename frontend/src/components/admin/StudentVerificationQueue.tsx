@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +43,7 @@ async function downloadProof(id: number, name: string) {
 export function StudentVerificationQueue() {
   const { t } = useAppT();
   const tv = t.studentVerification;
+  const queryClient = useQueryClient();
   const [pending, setPending] = useState<VerificationDto[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
@@ -68,10 +70,12 @@ export function StudentVerificationQueue() {
         `/admin/student-verifications/${verification.id}/${approve ? "approve" : "reject"}`,
         {
           method: "POST",
-          body: approve ? undefined : { reason: "Proof could not be verified." },
+          body: approve ? undefined : { reason: tv.defaultRejectReason },
         },
       );
       setPending((prev) => (prev ?? []).filter((v) => v.id !== verification.id));
+      // The users list below shows the verified state too: refetch it.
+      void queryClient.invalidateQueries({ queryKey: ["admin", "people"] });
       toast.success(
         approve
           ? tv.approvedToast.replace("{name}", verification.user?.name ?? "")

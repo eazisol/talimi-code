@@ -16,6 +16,13 @@ function GoogleCallback() {
     const code = params.get("code");
     const connected = params.get("connected");
     const signup = params.get("signup");
+    // Drive/Calendar grants arrive as a one-time link code (mobile deep-link path).
+    const link = params.get("link");
+
+    if (link && !error) {
+      window.location.replace(`/auth/google/complete?code=${encodeURIComponent(link)}`);
+      return;
+    }
 
     const payload = error
       ? { type: "talimi:google-oauth", error }

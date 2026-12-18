@@ -190,6 +190,8 @@ class AdminForumController extends Controller
                 if ($action === 'ban') {
                     abort_if($author && $author->role === 'admin', 422, 'Administrators cannot be banned from a report.');
                     $author?->update(['status' => 'suspended']);
+                    // Take effect immediately: no already-issued token may outlive the ban.
+                    $author?->tokens()->delete();
                 }
 
                 if ($target instanceof ForumThread) {

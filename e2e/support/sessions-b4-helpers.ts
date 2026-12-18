@@ -1,3 +1,4 @@
+import { postRegister } from "./register-retry";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,13 +25,14 @@ export async function createEligibleMentor(
   const suffix = uniqueSuffix();
   const email = `e2e-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}@example.test`;
   const name = `E2E ${label} ${suffix}`;
-  const res = await request.post(`${API_URL}/auth/register`, {
+  const res = await postRegister(request, {
     headers: { Accept: "application/json" },
     data: {
       name,
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "mentor",
       locale: "en",
     },
@@ -72,3 +74,21 @@ export async function firstSlot(request: APIRequestContext, slug: string, skip =
   expect(all.length).toBeGreaterThan(skip);
   return all[skip];
 }
+
+/**
+ * Moves a booked session one hour into the past in the DISPOSABLE database. A session can only be
+ * completed once it has started, and the e2e server cannot travel in time.
+ */
+export function startSessionNow(sessionId: number) {
+  const run = spawnSync(
+    "php",
+    [
+      "artisan",
+      "tinker",
+      `--execute=\\App\\Models\\MentorSession::whereKey(${sessionId})->update(['scheduled_at' => now()->subHour()]); echo 'ok';`,
+    ],
+    { cwd: BACKEND_DIR, encoding: "utf8" },
+  );
+  expect(run.stdout + run.stderr, "tinker: start session").toContain("ok");
+}
+

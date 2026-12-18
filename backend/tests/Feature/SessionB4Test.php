@@ -251,9 +251,9 @@ class SessionB4Test extends TestCase
                 return $this->real->zoneFor($profile);
             }
 
-            public function isBookable(MentorProfile $profile, CarbonImmutable $moment): bool
+            public function isBookable(MentorProfile $profile, CarbonImmutable $moment, int $durationMinutes = 30): bool
             {
-                $ok = $this->real->isBookable($profile, $moment);
+                $ok = $this->real->isBookable($profile, $moment, $durationMinutes);
                 MentorSession::create([
                     'mentor_profile_id' => $profile->id, 'mentor_id' => $profile->user_id, 'student_id' => $this->winner->id,
                     'type' => 'zoom', 'status' => 'pending', 'scheduled_at' => $moment->utc(), 'price_cents' => 0,
@@ -308,6 +308,12 @@ class SessionB4Test extends TestCase
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'accept'])->assertUnprocessable();
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'decline'])->assertUnprocessable();
 
+        // Not before the session has started: the booking is still in the future.
+        $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'complete'])->assertUnprocessable()
+            ->assertJsonValidationErrors('action');
+        $this->assertSame('upcoming', MentorSession::find($id)->status);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-13 09:00:00', 'UTC')->addHours(2));
         $this->actingAs($mentor)->postJson("/api/v1/sessions/{$id}", ['action' => 'complete'])->assertOk()->assertJsonPath('data.status', 'completed');
         $this->assertDatabaseHas('notifications', ['user_id' => $student->id, 'type' => 'session.completed']);
 
@@ -431,22 +437,9 @@ class SessionB4Test extends TestCase
 
     // ---- messaging --------------------------------------------------------
 
-    /** CLIENT DECISION (AUD-P2-012): by default anyone may start a conversation with any user, as before. */
-    public function test_new_conversations_are_open_by_default(): void
+    /** Client decision 2026-11-27 (#34): students write to any publicly available provider without a booking. */
+    public function test_student_may_message_a_bookable_mentor_but_not_arbitrary_users(): void
     {
-        $this->assertFalse(config('services.messaging.restrict_new_conversations'));
-        $a = $this->user();
-        $b = $this->user();
-        $hidden = $this->mentor(plan: false);
-
-        $this->actingAs($a)->postJson('/api/v1/conversations', ['user_id' => $b->id, 'body' => 'hi'])->assertCreated();
-        $this->actingAs($a)->postJson('/api/v1/conversations', ['user_id' => $hidden->user_id])->assertCreated();
-        $this->actingAs($this->user('mentor'))->postJson('/api/v1/conversations', ['user_id' => $b->id])->assertCreated();
-    }
-
-    public function test_student_may_message_a_bookable_mentor_but_not_arbitrary_users_when_restricted(): void
-    {
-        config(['services.messaging.restrict_new_conversations' => true]);
         $p = $this->mentor();
         $student = $this->user();
         $stranger = $this->user();
@@ -455,14 +448,13 @@ class SessionB4Test extends TestCase
         $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $p->slug, 'body' => 'hi'])->assertCreated();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $stranger->id, 'body' => 'spam'])->assertForbidden();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $hidden->user_id])->assertForbidden();
-        $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $hidden->slug])->assertForbidden();
+        $this->actingAs($student)->postJson('/api/v1/conversations', ['mentor' => $hidden->slug])->assertNotFound();
         $this->actingAs($student)->postJson('/api/v1/conversations', ['user_id' => $student->id])->assertUnprocessable();
         $this->assertSame(1, Conversation::count());
     }
 
-    public function test_mentor_cannot_cold_message_students_but_can_message_booked_students_when_restricted(): void
+    public function test_mentor_cannot_cold_message_students_but_can_message_booked_students(): void
     {
-        config(['services.messaging.restrict_new_conversations' => true]);
         $p = $this->mentor();
         $mentor = User::find($p->user_id);
         $booked = $this->user();
@@ -532,6 +524,8 @@ class SessionB4Test extends TestCase
     public function test_earnings_arithmetic_counts_only_completed_and_upcoming_and_rounds_per_session(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00', 'UTC'));
+        // The arithmetic below is written for a 15 % fee; the platform default is now 5 %, so pin the rate explicitly.
+        \App\Models\CommissionSetting::create(['model' => 'percentage', 'percentage_rate' => 0.15, 'fixed_fee_cents' => 0, 'currency' => 'ILS']);
         $p = $this->mentor();
         $mentor = User::find($p->user_id);
         $st = $this->user();
@@ -551,8 +545,12 @@ class SessionB4Test extends TestCase
         $d = $this->actingAs($mentor)->getJson('/api/v1/mentor/earnings/summary')->assertOk()->json('data');
         $this->assertEquals(16.99, $d['available']);
         $this->assertEquals(16.99, $d['lifetime']);
-        $this->assertEquals(51.00, $d['pending']);
-        $this->assertEquals(33.99, $d['this_month']);
+        // B-30: pending = delivered but unpaid (the October session); the future accepted session is reported as expected.
+        $this->assertEquals(34.00, $d['pending']);
+        $this->assertEquals(17.00, $d['expected']);
+        // Client feedback X-2: month-to-date counts COMPLETED sessions only; the accepted future session is "expected this month".
+        $this->assertEquals(16.99, $d['this_month']);
+        $this->assertEquals(17.00, $d['expected_this_month']);
         $this->assertEquals(0.15, $d['fee_rate']);
         $this->assertEquals(33.99, $d['monthly'][5]['value']); // November
         $this->assertEquals(34.00, $d['monthly'][4]['value']); // October
@@ -560,7 +558,7 @@ class SessionB4Test extends TestCase
         $rows = $this->actingAs($mentor)->getJson('/api/v1/mentor/earnings')->assertOk()->json('data');
         $this->assertCount(4, $rows);
         $this->assertEqualsWithDelta(
-            $d['available'] + $d['pending'],
+            $d['available'] + $d['pending'] + $d['expected'],
             array_sum(array_column($rows, 'net')),
             0.001,
             'listed rows must add up to the summary'

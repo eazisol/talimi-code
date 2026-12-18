@@ -1,3 +1,4 @@
+import { startSessionNow } from "../support/sessions-b4-helpers";
 import { API_URL, BASE_URL } from "../support/env";
 import { expect, gotoApp, signInWithToken, test, uniqueSuffix } from "../support/fixtures";
 import { apiAs, expectJson, futureSlot, unwrap, type Json } from "../support/flow-helpers";
@@ -39,6 +40,7 @@ async function completedReviewedSession(
     ),
   );
   await expectJson(await m.post(`/sessions/${booked.id}`, { action: "accept" }), 200);
+  startSessionNow(booked.id);
   await expectJson(await m.post(`/sessions/${booked.id}`, { action: "complete" }), 200);
   const review = unwrap<Json>(
     await expectJson(

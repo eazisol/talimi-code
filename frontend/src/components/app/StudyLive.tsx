@@ -201,7 +201,7 @@ export function StudyLive({
   );
 }
 
-function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto) => void }) {
+export function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto) => void }) {
   const { t } = useAppT();
   return (
     <div>
@@ -236,7 +236,7 @@ function DeckList({ decks, onOpen }: { decks: DeckDto[]; onOpen: (deck: DeckDto)
   );
 }
 
-function DeckStudy({
+export function DeckStudy({
   deck,
   onBack,
   onChange,
@@ -267,8 +267,10 @@ function DeckStudy({
     setBack(card.back);
     setEditorOpen(true);
   }
+  const [savingCard, setSavingCard] = useState(false);
   async function save() {
-    if (!front.trim() || !back.trim()) return;
+    if (!front.trim() || !back.trim() || savingCard) return;
+    setSavingCard(true);
     try {
       if (editingId !== null) {
         const updated = await studentApi.updateCard(editingId, {
@@ -291,6 +293,8 @@ function DeckStudy({
       setEditorOpen(false);
     } catch (cause) {
       toast.error(errorMessage(cause, t.studyTools.cardSaveFailed));
+    } finally {
+      setSavingCard(false);
     }
   }
   async function remove() {
@@ -399,7 +403,7 @@ function DeckStudy({
             <Button variant="outline" onClick={() => setEditorOpen(false)}>
               {t.studyTools.cancel}
             </Button>
-            <Button variant="brand" onClick={() => void save()}>
+            <Button variant="brand" disabled={savingCard} onClick={() => void save()}>
               {t.studyTools.saveCard}
             </Button>
           </DialogFooter>
@@ -409,7 +413,7 @@ function DeckStudy({
   );
 }
 
-function QuizList({
+export function QuizList({
   quizzes,
   summaries,
   folders,
@@ -433,8 +437,10 @@ function QuizList({
         : folders.map((item) => ({ id: String(item.id), label: item.name })),
     [kind, summaries, folders],
   );
+  const [creating, setCreating] = useState(false);
   async function create() {
-    if (!source) return;
+    if (!source || creating) return;
+    setCreating(true);
     try {
       const quiz = await studentApi.createQuiz(
         kind === "summary" ? { summary_id: source } : { folder_id: source },
@@ -445,6 +451,8 @@ function QuizList({
       toast.success(t.studyTools.quizCreated);
     } catch (cause) {
       toast.error(errorMessage(cause, t.studyTools.quizCreateFailed));
+    } finally {
+      setCreating(false);
     }
   }
   return (
@@ -467,7 +475,9 @@ function QuizList({
             <div className="min-w-0 flex-1">
               <h3 className="truncate font-semibold">{quiz.title}</h3>
               <p className="text-xs text-muted-foreground">
-                {fill(t.studyTools.questionsCount, { count: quiz.questions?.length ?? 0 })}
+                {fill(t.studyTools.questionsCount, {
+                  count: quiz.questions?.length ?? quiz.questions_count ?? 0,
+                })}
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => onOpen(quiz)}>
@@ -518,7 +528,7 @@ function QuizList({
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t.studyTools.cancel}
             </Button>
-            <Button variant="brand" disabled={!source} onClick={() => void create()}>
+            <Button variant="brand" disabled={!source || creating} onClick={() => void create()}>
               {t.studyTools.generate}
             </Button>
           </DialogFooter>
@@ -528,7 +538,7 @@ function QuizList({
   );
 }
 
-function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
+export function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
   const { t } = useAppT();
   const questions = quiz.questions ?? [];
   const [index, setIndex] = useState(0);
@@ -611,7 +621,7 @@ function QuizRunner({ quiz, onBack }: { quiz: QuizDto; onBack: () => void }) {
     </div>
   );
 }
-function GlossaryPanel({ summaries }: { summaries: SummaryDto[] }) {
+export function GlossaryPanel({ summaries }: { summaries: SummaryDto[] }) {
   const { t } = useAppT();
   const [terms, setTerms] = useState<GlossaryTermDto[]>([]);
   const [loading, setLoading] = useState(true);

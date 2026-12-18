@@ -22,10 +22,13 @@ class SessionReviewController extends Controller
             $profile = MentorProfile::where('user_id', $request->user()?->id)->firstOrFail();
             $query->where('mentor_profile_id', $profile->id);
         } elseif ($slug = $request->query('mentor')) {
-            $profile = MentorProfile::where('slug', $slug)->firstOrFail();
+            // Same visibility rule as the public profile: unlisted/unapproved providers expose no reviews.
+            $profile = MentorProfile::where('slug', $slug)->publiclyVisible()->firstOrFail();
             $query->where('mentor_profile_id', $profile->id)->where('status', 'published');
         } else {
-            $query->where('status', 'published');
+            // No slug: only published reviews of publicly visible providers.
+            $query->where('status', 'published')
+                ->whereHas('mentorProfile', fn ($p) => $p->publiclyVisible());
         }
 
         return response()->json(['data' => SessionReviewResource::collection($query->limit(100)->get())]);
@@ -84,19 +87,78 @@ class SessionReviewController extends Controller
         return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], $created ? 201 : 200);
     }
 
-    /** Mentor or admin archives / republishes a review. */
+    /** Mentor reports a review; only admin publishes / archives / clears flags. */
     public function update(Request $request, int $id): JsonResponse
     {
         $data = $request->validate(['status' => ['required', 'in:published,archived,flagged']]);
 
         $review = SessionReview::with('mentorProfile')->findOrFail($id);
         $user = $request->user();
-        abort_unless($user->role === 'admin' || $review->mentorProfile?->user_id === $user->id, 403);
+        $isAdmin = $user->role === 'admin';
+        $isReviewedMentor = $review->mentorProfile?->user_id === $user->id;
+        abort_unless($isAdmin || $isReviewedMentor, 403);
 
-        $review->update(['status' => $data['status']]);
+        // Reviewed mentors may only flag (report). Publishing, archiving, or clearing a
+        // flag would undo moderation and is admin-only.
+        if (! $isAdmin && $data['status'] !== 'flagged') {
+            throw ValidationException::withMessages([
+                'status' => 'You can only report a review. An admin must publish or archive it.',
+            ]);
+        }
+
+        // A provider may not report a review again after an administrator has ruled on it.
+        if (! $isAdmin && $review->admin_reviewed_at !== null) {
+            throw ValidationException::withMessages([
+                'status' => 'This review was already reviewed by Talimi and cannot be reported again.',
+            ]);
+        }
+
+        $update = ['status' => $data['status']];
+        // An admin moving a reported review back to published (or archiving it) is the ruling.
+        if ($isAdmin && $review->status === 'flagged' && $data['status'] !== 'flagged') {
+            $update['admin_reviewed_at'] = now();
+        }
+        $review->update($update);
         $this->recalculate($review->mentor_profile_id);
 
         return response()->json(['data' => new SessionReviewResource($review->fresh()->load(['student', 'mentorProfile']))]);
+    }
+
+    /**
+     * C-2: rate a Zoom meeting that was started from chat WITHOUT a booking. Off unless an administrator enables it. Server-verified:
+     * only the student of the meeting, only when the meeting is completed (set by Zoom's own webhook, never by the browser), only once.
+     */
+    public function storeForMeeting(Request $request, string $meeting): JsonResponse
+    {
+        abort_unless(config('platform.rate_chat_meetings'), 403, 'Ratings for chat meetings are not enabled.');
+        $m = \App\Models\ZoomMeeting::where('public_id', $meeting)->firstOrFail();
+        abort_unless($m->includes($request->user()->id), 404);
+        abort_unless($m->student_id === $request->user()->id, 403);
+        if ($m->mentor_session_id !== null) {
+            throw ValidationException::withMessages(['meeting' => 'This meeting belongs to a booked session: rate the session instead.']);
+        }
+        if ($m->status !== 'completed') {
+            throw ValidationException::withMessages(['meeting' => 'You can only rate a completed meeting.']);
+        }
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'recommend' => ['nullable', 'boolean'],
+            'comment' => ['nullable', 'string', 'max:2000'],
+            'tags' => ['nullable', 'array', 'max:8'],
+            'tags.*' => ['string', 'max:40'],
+        ]);
+        $profile = MentorProfile::where('user_id', $m->provider_id)->firstOrFail();
+        $existing = SessionReview::where('zoom_meeting_id', $m->id)->first();
+        if ($existing) {
+            throw ValidationException::withMessages(['meeting' => 'This meeting has already been rated.']); // duplicate protection
+        }
+        $review = SessionReview::create([
+            'zoom_meeting_id' => $m->id, 'mentor_profile_id' => $profile->id, 'student_id' => $m->student_id, 'rating' => $data['rating'],
+            'recommend' => $data['recommend'] ?? ($data['rating'] >= 4), 'comment' => $data['comment'] ?? null, 'tags' => $data['tags'] ?? [], 'status' => 'published',
+        ]);
+        $this->recalculate($profile->id);
+
+        return response()->json(['data' => new SessionReviewResource($review->load(['student', 'mentorProfile']))], 201);
     }
 
     private function recalculate(int $profileId): void

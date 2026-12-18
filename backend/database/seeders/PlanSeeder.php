@@ -15,12 +15,13 @@ class PlanSeeder extends Seeder
                 'name' => 'Free',
                 'description' => 'Best for exploring.',
                 'sort_order' => 1,
-                'highlights' => ['3 recordings / month', 'Basic AI summaries', 'Community access'],
+                'highlights' => ['3 lectures / week', 'Up to 120 minutes per lecture', 'Basic AI summaries', 'Community access'],
                 'price_cents' => 0,
                 'interval' => 'monthly',
                 'features' => [
-                    'uploads_per_month' => 3,
+                    'uploads_per_week' => 3,
                     'max_lecture_minutes' => 120,
+                    'document_ai_per_month' => 30, // fair use for PDF/text summaries; editable in Admin > Plans
                     'storage_mb' => 100,
                     'summaries_limit' => 10,
                     'flashcards_perDeck' => 20,
@@ -46,6 +47,7 @@ class PlanSeeder extends Seeder
             ],
             [
                 'code' => 'provider',
+                'audience' => 'provider',
                 'name' => 'Service provider',
                 'description' => 'For mentors and tutors.',
                 'sort_order' => 3,

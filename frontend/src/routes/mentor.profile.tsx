@@ -1,4 +1,7 @@
+import { AvailabilitySummaryCard } from "@/components/mentor/AvailabilitySummaryCard";
+import { zoneLabel } from "@/lib/timezone";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { languageName } from "@/lib/language-names";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -42,7 +45,7 @@ export const Route = createFileRoute("/mentor/profile")({
 });
 
 function MentorPublicProfile() {
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const {
     data: profile,
     isLoading,
@@ -68,7 +71,7 @@ function MentorPublicProfile() {
         <Button asChild variant="outline" size="sm" className="gap-1.5">
           <Link to="/mentor/settings">
             <Pencil className="h-4 w-4" />{" "}
-            <span className="hidden sm:inline">{t.mentorProfile.edit}</span>
+            <span>{t.mentorProfile.edit}</span>
           </Link>
         </Button>
       }
@@ -129,7 +132,8 @@ function MentorPublicProfile() {
                   )}
                   {!!profile.languages?.length && (
                     <span className="flex items-center gap-1.5">
-                      <Globe className="h-4 w-4" /> {profile.languages.join(", ")}
+                      <Globe className="h-4 w-4" />{" "}
+                      {profile.languages.map((l) => languageName(l, lang)).join(", ")}
                     </span>
                   )}
                 </div>
@@ -225,9 +229,12 @@ function MentorPublicProfile() {
                 </div>
               </div>
               <Button asChild variant="hero" className="mt-4 w-full">
-                <Link to="/mentors">{t.mentorProfile.viewInMarketplace}</Link>
+                <Link to="/mentors/$id" params={{ id: String(profile.id) }}>
+                  {t.mentorProfile.viewInMarketplace}
+                </Link>
               </Button>
             </Card>
+            <AvailabilitySummaryCard timezone={profile.timezone ? zoneLabel(profile.timezone, lang as "en" | "ar" | "he") : null} />
           </div>
         </div>
       )}

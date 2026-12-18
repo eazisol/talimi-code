@@ -1,3 +1,4 @@
+import { startSessionNow } from "../support/sessions-b4-helpers";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { API_URL } from "../support/env";
 import { authHeaders, expect, gotoApp, shot, test, waitForHydration } from "../support/fixtures";
@@ -39,6 +40,7 @@ async function completedSession(
   expect(res.status(), await res.text()).toBe(201);
   const id = (await res.json()).data.id as number;
   expect((await sessionAction(request, mentor.token, id, "accept")).status()).toBe(200);
+  startSessionNow(id);
   expect((await sessionAction(request, mentor.token, id, "complete")).status()).toBe(200);
   return id;
 }
@@ -50,7 +52,8 @@ async function visit(page: Page, route: string) {
   await page.waitForTimeout(1500);
 }
 
-const lastName = (full: string) => full.split(/\s+/).slice(-1)[0];
+/** B-19: ask-first uses the provider's first name (matches mentors.$id). */
+const firstName = (full: string) => full.split(/\s+/)[0] || full;
 
 /** Conversation list entries (left column) as visible text. */
 function convList(page: Page) {
@@ -112,30 +115,15 @@ test.describe("review submission and moderation", () => {
     const mpg = await openAs(browser, mentor);
     await gotoApp(mpg, "/mentor/reviews");
     await expect(mpg.getByText(comment)).toBeVisible();
-    await mpg.getByRole("button", { name: mp.mentorReviews.archive }).click();
-    await expect(mpg.getByText(mp.mentorReviews.archived)).toBeVisible();
+    // a mentor cannot hide a review; they report it and an admin decides (admin side: b5-flow-admin-moderation)
+    await mpg.getByRole("button", { name: mp.mentorReviews.report, exact: true }).click();
+    await expect(mpg.getByText(mp.mentorReviews.flagged)).toBeVisible();
     const after = await request.get(`${API_URL}/reviews?mentor=${mentor.slug}`, {
       headers: authHeaders(student.token),
     });
     expect((await after.json()).data).toHaveLength(0);
     await gotoApp(sp, `/mentors/${mentor.slug}`);
     await expect(sp.getByText(comment)).toHaveCount(0);
-
-    // restoring republishes
-    await gotoApp(mpg, "/mentor/reviews");
-    await mpg.getByRole("button", { name: mp.mentorReviews.restore }).click();
-    await expect(mpg.getByText(mp.mentorReviews.published).first()).toBeVisible();
-    expect(
-      (
-        (
-          await (
-            await request.get(`${API_URL}/reviews?mentor=${mentor.slug}`, {
-              headers: authHeaders(student.token),
-            })
-          ).json()
-        ).data as unknown[]
-      ).length,
-    ).toBe(1);
 
     // an outsider cannot see the review page's session nor post a review (404 like a missing id)
     const op = await openAs(browser, outsider);
@@ -167,7 +155,7 @@ test.describe("messaging between student and mentor", () => {
     await gotoApp(sp, `/mentors/${mentorA.slug}`);
     await sp
       .getByRole("button", {
-        name: so.providerProfile.askFirst.replace("{name}", lastName(mentorA.name)),
+        name: so.providerProfile.askFirst.replace("{name}", firstName(mentorA.name)),
       })
       .click();
     await expect(sp).toHaveURL(/\/messages\?c=\d+/);
@@ -266,10 +254,10 @@ test.describe("earnings screen", () => {
     const row = mpg.getByRole("row").filter({ hasText: student.name });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("$30.00");
-    await expect(row).toContainText("-$4.50");
-    await expect(row).toContainText("$25.50");
+    await expect(row).toContainText("-$1.50");
+    await expect(row).toContainText("$28.50");
     await expect(row).toContainText(mp.mentorEarnings.statusPending);
-    await expect(mpg.getByText("$25.50").first()).toBeVisible();
+    await expect(mpg.getByText("$28.50").first()).toBeVisible();
     await shot(mpg, "b5-earnings-desktop");
 
     const op = await openAs(browser, other);

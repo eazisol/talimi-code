@@ -20,10 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Search, DollarSign, Receipt, RotateCcw, Clock } from "lucide-react";
-import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
+import { ErrorState } from "@/components/app/StateViews";
+import { errorMessage } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { fetchOrders } from "@/lib/admin-api";
 import { fill, useAppT, type AppDict } from "@/lib/i18n-app";
+import { CommissionSettingsCard } from "@/components/admin/CommissionSettingsCard";
+import { StripeTransactions } from "@/components/admin/StripeTransactions";
 
 export const Route = createFileRoute("/admin/orders")({
   head: () => ({
@@ -71,7 +74,10 @@ function OrdersAdmin() {
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("all");
 
-  const { data, isLoading } = useQuery({ queryKey: ["admin", "orders"], queryFn: fetchOrders });
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["admin", "orders"],
+    queryFn: fetchOrders,
+  });
 
   const rows = useMemo(() => {
     const orders = data ?? [];
@@ -103,8 +109,20 @@ function OrdersAdmin() {
     { label: to.pending, value: String(pending), icon: Clock, tint: "bg-chart-2" },
   ];
 
+  if (isError && !data) {
+    return (
+      <AppShell title={to.pageTitle} role="admin" activeLabel="Orders">
+        <ErrorState
+          message={errorMessage(error, t.states.errorMessage)}
+          onRetry={() => refetch()}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell title={to.pageTitle} role="admin" activeLabel="Orders">
+      <CommissionSettingsCard />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <Card key={k.label} className="border-border/70 p-5 shadow-soft">
@@ -170,7 +188,6 @@ function OrdersAdmin() {
               <TableHead className="hidden sm:table-cell">{to.colDate}</TableHead>
               <TableHead className="text-end">{to.colAmount}</TableHead>
               <TableHead>{to.colStatus}</TableHead>
-              <TableHead className="text-end">{to.colActions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -189,14 +206,11 @@ function OrdersAdmin() {
                 <TableCell>
                   <Badge className={statusColor[o.status]}>{statusLabel(t, o.status)}</Badge>
                 </TableCell>
-                <TableCell className="text-end">
-                  <AdminActionsMenu />
-                </TableCell>
               </TableRow>
             ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   {isLoading ? to.loading : to.noOrders}
                 </TableCell>
               </TableRow>
@@ -204,6 +218,7 @@ function OrdersAdmin() {
           </TableBody>
         </Table>
       </Card>
+      <StripeTransactions />
     </AppShell>
   );
 }

@@ -25,6 +25,7 @@ class NotificationService
         ?string $actionUrl = null,
         array $data = [],
         User|int|null $actor = null,
+        bool $sendEmail = true,
     ): ?AppNotification {
         $userId = $user instanceof User ? $user->id : $user;
         $actorId = $actor instanceof User ? $actor->id : $actor;
@@ -52,16 +53,18 @@ class NotificationService
                 ]);
             }
 
-            // Every notification is also emailed, isolated so a mail problem can
-            // never fail the interaction that produced it.
-            try {
-                $this->deliverEmail($notification);
-            } catch (\Throwable $e) {
-                Log::warning('Could not send notification email', [
-                    'notification_id' => $notification->id,
-                    'error' => $e->getMessage(),
-                ]);
-                report($e);
+            // Email is optional (e.g. planner reminders are in-app only for Batch 9).
+            // Isolated so a mail problem can never fail the interaction that produced it.
+            if ($sendEmail) {
+                try {
+                    $this->deliverEmail($notification);
+                } catch (\Throwable $e) {
+                    Log::warning('Could not send notification email', [
+                        'notification_id' => $notification->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    report($e);
+                }
             }
 
             return $notification;
@@ -147,6 +150,41 @@ class NotificationService
                 'sender_id' => $message->sender_id,
             ],
             $message->sender,
+        );
+    }
+
+    /** A provider sent the student a booking offer or a payment request inside the conversation. */
+    public function chatOfferReceived(\App\Models\ChatOffer $offer): void
+    {
+        $booking = $offer->kind === \App\Models\ChatOffer::KIND_BOOKING;
+        $this->create(
+            $offer->recipient_id,
+            $booking ? 'offer.booking' : 'offer.payment',
+            $booking ? 'New booking offer' : 'New payment request',
+            ($offer->creator?->name ?? 'A provider').($booking ? ' sent you a booking offer.' : ' sent you a payment request.'),
+            '/messages?c='.$offer->conversation_id,
+            ['offer_id' => $offer->id, 'conversation_id' => $offer->conversation_id, 'kind' => $offer->kind],
+            $offer->creator,
+        );
+    }
+
+    /** The student answered an offer (to the provider), or the provider withdrew it (to the student). */
+    public function chatOfferResponded(\App\Models\ChatOffer $offer, string $action): void
+    {
+        $toStudent = $action === 'cancelled';
+        $recipientId = $toStudent ? $offer->recipient_id : $offer->created_by;
+        $actor = $toStudent ? $offer->creator : $offer->recipient;
+        $kind = $offer->kind === \App\Models\ChatOffer::KIND_BOOKING ? 'booking offer' : 'payment request';
+        $url = $toStudent ? '/messages?c='.$offer->conversation_id : '/mentor/messages?c='.$offer->conversation_id;
+
+        $this->create(
+            $recipientId,
+            'offer.'.$action,
+            'Offer '.$action,
+            ($actor?->name ?? 'Someone').' '.$action.' your '.$kind.'.',
+            $url,
+            ['offer_id' => $offer->id, 'conversation_id' => $offer->conversation_id, 'action' => $action],
+            $actor,
         );
     }
 
@@ -251,7 +289,7 @@ class NotificationService
             $lecture->user_id,
             'lecture.failed',
             'Recording failed',
-            $lecture->failure_reason ?: 'Talimi could not process this recording.',
+            $lecture->safeFailureReason() ?: 'Talimi could not process this recording.',
             '/record',
             ['lecture_id' => $lecture->id],
         );
@@ -402,6 +440,21 @@ class NotificationService
                 'title' => $title,
                 'reason' => $reason,
             ],
+        );
+    }
+
+    /** QA B-38: the person is told when an administrator signs in as them (support access), so it never happens silently. */
+    public function supportAccessStarted(User $user, ?string $reason = null): void
+    {
+        $this->create(
+            $user,
+            'account.support_access',
+            'Talimi support accessed your account',
+            $reason ? 'Reason given: '.$reason : 'A Talimi administrator signed in to your account to help with a request. You can see these events in your security log.',
+            '/profile/settings',
+            [],
+            null,
+            false,
         );
     }
 

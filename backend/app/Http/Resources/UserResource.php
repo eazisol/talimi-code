@@ -13,6 +13,7 @@ class UserResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'username' => $this->username,
             'email' => $this->email,
             'phone' => $this->phone,
             'role' => $this->role,
@@ -22,6 +23,8 @@ class UserResource extends JsonResource
             'major_id' => $this->major_id,
             'study_year' => $this->study_year,
             'bio' => $this->bio,
+            'show_email' => (bool) $this->show_email,
+            'accept_message_requests' => (bool) $this->accept_message_requests,
             'avatar_path' => $this->avatar_path,
             'avatar_url' => $this->avatar_path ? route('profile.avatar', absolute: true) : null,
             'level' => $this->level,

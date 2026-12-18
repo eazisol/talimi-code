@@ -18,6 +18,7 @@ export function iconFor(type: string) {
   if (type === "forum.replied") return MessagesSquare;
   if (type.startsWith("forum.")) return ThumbsUp;
   if (type.startsWith("mentor.")) return BadgeCheck;
+  if (type.startsWith("reminder.")) return CalendarClock;
   return Inbox;
 }
 
@@ -28,5 +29,6 @@ export function categoryFor(type: string) {
   if (type.startsWith("lecture.")) return "Recording";
   if (type.startsWith("forum.")) return "Community";
   if (type.startsWith("mentor.")) return "Verification";
+  if (type.startsWith("reminder.")) return "Reminder";
   return "Notification";
 }

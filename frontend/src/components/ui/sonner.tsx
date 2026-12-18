@@ -1,10 +1,14 @@
 import { Toaster as Sonner } from "sonner";
+import { useAppT } from "@/lib/i18n-app";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { t } = useAppT();
+
   return (
     <Sonner
+      containerAriaLabel={t.notifications.title}
       className="toaster group"
       toastOptions={{
         classNames: {

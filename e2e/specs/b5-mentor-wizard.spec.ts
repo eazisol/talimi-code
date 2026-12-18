@@ -19,6 +19,17 @@ const CERT = {
   buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
 };
 
+
+/** Country is a searchable list (QA B-08): open it and choose the entry whose label matches in any of the three languages. */
+async function pickCountry(page: Page, which: "Israel" | "Jordan") {
+  const names = which === "Israel" ? /Israel|إسرائيل|ישראל/ : /Jordan|الأردن|ירדן/;
+  await page.locator("#country").click();
+  const option = page.getByRole("option").filter({ hasText: names }).first();
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
 async function runWizard(page: Page, lang: LangCode, email: string) {
   const w = authSections[lang].signupPage;
   await setGuestLang(page, lang);
@@ -36,32 +47,42 @@ async function runWizard(page: Page, lang: LangCode, email: string) {
   // 2 role: continue stays disabled until a role is chosen
   await expect(next).toBeDisabled();
   await page.getByRole("button", { name: w.roleProvider }).click();
+  await expect(next).toBeDisabled(); // D-3: the age confirmation is also required
+  await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
   await expect(next).toBeEnabled();
   await next.click();
 
   // 3 details (country required)
   await expect(
-    page.getByText(w.stepCounter.replace("{step}", "3").replace("{total}", "6")),
+    page.getByText(w.stepCounter.replace("{step}", "3").replace("{total}", "5")),
   ).toBeVisible();
-  await page.locator("#country").fill("Israel");
+  await pickCountry(page, "Israel");
   await page.locator("#year").fill("MSc");
+  // the phone number is a plain optional field: no fake verification / OTP
+  await expect(page.locator("#phone")).toBeVisible();
+  await expect(page.locator("#otp")).toHaveCount(0);
   await next.click();
 
-  // 4 expertise and pricing
+  // 4 expertise, pricing and the degree certificate (the only document the application takes)
   await page.locator("#expertise").fill("Physics, Mechanics");
+  await page.locator("#profession").selectOption("Tutor");
+  await page.getByTestId("language-en").click();
   await page.locator("#chat-price").fill("7");
   await page.locator("#zoom-price").fill("25");
+  await expect(page.locator("#transcript")).toHaveCount(0);
+  await expect(page.locator("#cv")).toHaveCount(0);
+  // the certificate is required: continuing without it shows an error and stays on the step
   await next.click();
-
-  // 5 documents
+  await expect(page.getByText(w.certificateRequired)).toBeVisible();
   await page.locator("#certificate").setInputFiles(CERT);
+  await expect(page.getByText(w.certificateRequired)).toHaveCount(0);
   await next.click();
 
-  // 6 submit
-  await shot(page, `b5-wizard-step6-${lang}`);
+  // 5 submit
+  await shot(page, `b5-wizard-step5-${lang}`);
   await next.click();
 
-  // 7 pending review screen
+  // 6 pending review screen
   await expect(page.getByRole("heading", { name: w.reviewTitle })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
   await shot(page, `b5-wizard-done-${lang}`);
@@ -77,7 +98,7 @@ async function apiLogin(request: APIRequestContext, email: string) {
 }
 
 test.describe("mentor sign-up wizard (UI)", () => {
-  test("EN desktop: six steps create a pending unlisted applicant with certificate; admin approval + plan make it public", async ({
+  test("EN desktop: five steps create a pending unlisted applicant with certificate; admin approval + plan make it public", async ({
     page,
     request,
   }) => {
@@ -91,6 +112,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
     expect(dto.verification_status ?? dto.verification).toBe("pending");
     expect(dto.is_listed ?? dto.listed).toBeFalsy();
     expect(JSON.stringify(dto)).toContain("Mechanics");
+    expect(dto.has_certificate).toBe(true); // the certificate reached the server
     // not public while pending
     expect((await request.get(`${API_URL}/mentors/${dto.id}`)).status()).toBe(404);
 
@@ -128,10 +150,11 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.getByRole("button", { name: w.continueToRole }).click();
     await expect(next).toBeDisabled();
     await page.getByRole("button", { name: w.roleProvider }).click();
+    await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
     await next.click();
     await next.click(); // country empty
     await expect(page.locator("#country")).toBeVisible();
-    await page.locator("#country").fill("Jordan");
+    await pickCountry(page, "Jordan");
     await next.click();
     await next.click(); // expertise empty
     await expect(page.locator("#expertise")).toBeVisible();
@@ -149,6 +172,7 @@ test.describe("mentor sign-up wizard (UI)", () => {
         email,
         password: PASSWORD,
         password_confirmation: PASSWORD,
+        age_confirmed: true,
         role: "student",
         locale: "en",
       },
@@ -163,11 +187,14 @@ test.describe("mentor sign-up wizard (UI)", () => {
     await page.locator("#password").fill(PASSWORD);
     await page.getByRole("button", { name: w.continueToRole }).click();
     await page.getByRole("button", { name: w.roleProvider }).click();
+    await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
     await next.click();
-    await page.locator("#country").fill("Jordan");
+    await pickCountry(page, "Jordan");
     await next.click();
     await page.locator("#expertise").fill("Math");
-    await next.click();
+    await page.locator("#profession").selectOption("Tutor");
+    await page.getByTestId("language-en").click();
+    await page.locator("#certificate").setInputFiles(CERT);
     await next.click();
     await next.click();
     await expect(page.getByRole("alert")).toBeVisible();

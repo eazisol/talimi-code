@@ -1,0 +1,29 @@
+Humanities
+History, Philosophy, Linguistics, English Literature, Comparative Literature, Hebrew Literature, Jewish History, Jewish Philosophy, Bible Studies, Talmud, Archaeology, Art History, Classics, Middle Eastern & Islamic Studies, Arabic, East Asian Studies, Musicology, Theatre Studies, Film Studies
+
+Social Sciences
+Psychology, Economics, Sociology, Anthropology, Political Science, International Relations, Communication & Journalism, Criminology, Geography, Social Work, Public Policy, Cognitive Science, Gender Studies
+
+Exact Sciences
+Mathematics, Applied Mathematics, Physics, Chemistry, Computer Science, Statistics, Data Science, Earth Sciences, Atmospheric Sciences
+
+Life Sciences
+Biology, Biochemistry, Biotechnology, Microbiology, Neuroscience, Genetics, Ecology, Environmental Sciences, Marine Sciences
+
+Engineering
+Electrical Engineering, Mechanical Engineering, Software Engineering, Computer Engineering, Industrial Engineering & Management, Civil Engineering, Chemical Engineering, Biomedical Engineering, Aerospace Engineering, Materials Engineering, Environmental Engineering, Data & Information Engineering
+
+Medicine & Health Professions
+Medicine, Dental Medicine, Nursing, Pharmacy, Physiotherapy, Occupational Therapy, Communication Disorders, Nutrition, Public Health, Emergency Medicine (Paramedics), Medical Laboratory Sciences, Optometry
+
+Law & Business
+Law, Business Administration, Accounting, Finance, Information Systems, Marketing, Logistics
+
+Agriculture & Veterinary
+Agricultural Sciences, Plant Sciences, Animal Sciences, Food Science & Nutrition, Veterinary Medicine
+
+Education
+Education, Teaching (by subject), Special Education, Early Childhood Education, Learning Disabilities
+
+Arts & Design
+Architecture, Landscape Architecture, Industrial Design, Visual Communication, Fine Arts, Fashion Design, Music, Dance, Film & Television, Photography, Interior Design

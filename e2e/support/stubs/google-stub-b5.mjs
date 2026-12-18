@@ -41,6 +41,7 @@ const state = {
   driveCalls: 0,
   seq: 0,
   driveCount: 0,
+  custom: new Map(), // id -> { id, name, mimeType, bytes: Buffer }
   folders: false,
   mode: fresh(),
   requests: [],
@@ -77,7 +78,21 @@ const calendarOf = (email) => {
   if (!state.events.has(email)) state.events.set(email, new Map());
   return state.events.get(email);
 };
-const driveFiles = () =>
+const customFiles = () =>
+  [...state.custom.values()].map((f) => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    size: String(f.bytes.length),
+    modifiedTime: "2026-11-02T10:00:00Z",
+    webViewLink: `https://drive.google.test/${f.id}`,
+    owners: [{ displayName: "Stub Owner", me: true }],
+  }));
+const driveFiles = () => [
+  ...customFiles(),
+  ...generatedFiles(),
+];
+const generatedFiles = () =>
   Array.from({ length: state.driveCount }, (_, i) => {
     const n = String(i + 1).padStart(3, "0");
     const folder = state.folders && i < 2;
@@ -104,6 +119,7 @@ const server = http.createServer(async (req, res) => {
       revoked: state.revoked,
       tokenCalls: state.tokenCalls,
       driveCalls: state.driveCalls,
+      downloads: state.downloads ?? 0,
       mode: state.mode,
       requests: state.requests,
     });
@@ -119,6 +135,7 @@ const server = http.createServer(async (req, res) => {
       state.tokenCalls = 0;
       state.driveCalls = 0;
       state.driveCount = 0;
+      state.custom.clear();
       state.folders = false;
       state.account = DEFAULT_ACCOUNT;
       state.requests = [];
@@ -135,6 +152,12 @@ const server = http.createServer(async (req, res) => {
     state.driveCount = Number(url.searchParams.get("count") ?? 0);
     state.folders = url.searchParams.get("folders") === "1";
     return send(res, 200, { count: state.driveCount });
+  }
+  // POST /__drivefile {id,name,mimeType,content_b64|content}: a file with real bytes that can be listed and downloaded
+  if (path === "/__drivefile" && req.method === "POST") {
+    const bytes = body.content_b64 ? Buffer.from(String(body.content_b64), "base64") : Buffer.from(String(body.content ?? ""), "utf8");
+    state.custom.set(String(body.id), { id: String(body.id), name: String(body.name), mimeType: String(body.mimeType), bytes });
+    return send(res, 201, { id: body.id, size: bytes.length });
   }
   if (path === "/__event" && req.method === "POST") {
     const id = `gstub${++state.seq}`;
@@ -164,6 +187,8 @@ const server = http.createServer(async (req, res) => {
       if (state.mode.withhold === "cal") granted = granted.filter((s) => s !== CAL);
       if (state.mode.withhold === "drive") granted = granted.filter((s) => s !== DRIVE);
       target.searchParams.set("scope", granted.join(" "));
+      // The app reads the granted scopes from the TOKEN response (never the redirect query), as Google does.
+      (state.grants ??= {})[target.searchParams.get("code")] = granted;
     }
     res.writeHead(302, { Location: target.toString() });
     return res.end();
@@ -183,7 +208,9 @@ const server = http.createServer(async (req, res) => {
     const raw = String(body.code ?? "").replace(/^code-/, "");
     const unverified = raw.endsWith(".u");
     const email = unb64(unverified ? raw.slice(0, -2) : raw);
+    const grantedScopes = (state.grants ?? {})[String(body.code ?? "")] ?? [];
     return send(res, 200, {
+      scope: ["openid", "email", "profile", ...grantedScopes].join(" "),
       access_token: `acc-${b64(email)}${unverified ? ".u" : ""}.${state.tokenCalls}`,
       expires_in: 3600,
       token_type: "Bearer",
@@ -231,6 +258,31 @@ const server = http.createServer(async (req, res) => {
       files: page,
       ...(offset + size < files.length ? { nextPageToken: String(offset + size) } : {}),
     });
+  }
+
+  // One file: metadata, or its bytes with ?alt=media
+  const one = path.match(/^\/drive\/v3\/files\/([^/]+)$/);
+  if (one && req.method === "GET") {
+    const email = emailOf(req);
+    if (!email || state.mode.drive_401)
+      return send(res, 401, { error: { errors: [{ reason: "authError" }] } });
+    state.driveCalls += 1;
+    if (state.mode.drive_rate)
+      return send(res, 429, { error: { errors: [{ reason: "rateLimitExceeded" }] } }, { "Retry-After": "30" });
+    if (state.mode.drive_down) return send(res, 503, { error: { code: 503 } });
+    const id = decodeURIComponent(one[1]);
+    const file = driveFiles().find((f) => f.id === id);
+    if (!file) return send(res, 404, { error: { code: 404, message: "File not found" } });
+    if (url.searchParams.get("alt") === "media") {
+      const bytes = state.custom.get(id)?.bytes ?? Buffer.from(`%PDF-1.4
+${id}
+%%EOF
+`);
+      state.downloads = (state.downloads ?? 0) + 1;
+      res.writeHead(200, { "Content-Type": file.mimeType, "Content-Length": bytes.length });
+      return res.end(bytes);
+    }
+    return send(res, 200, { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size });
   }
 
   // --- Calendar v3 --------------------------------------------------------------

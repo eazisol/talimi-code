@@ -23,6 +23,7 @@ class MentorSessionResource extends JsonResource
             'meeting_url' => $this->meeting_url,
             'price' => round($this->price_cents / 100, 2),
             'price_cents' => $this->price_cents,
+            'currency' => (string) config('billing.stripe.session_currency', 'USD'),
             'payment_status' => $this->payment_status,
             'cancel_reason' => $this->cancel_reason,
             'mentor' => [
@@ -33,12 +34,13 @@ class MentorSessionResource extends JsonResource
             'student' => [
                 'id' => $this->student_id,
                 'name' => $this->whenLoaded('student', fn () => $this->student?->name),
-                'email' => $this->whenLoaded('student', fn () => $this->student?->email),
+                'email' => $this->whenLoaded('student', fn () => $this->student?->emailVisibleTo($request->user()) ? $this->student->email : null),
             ],
             'review' => $this->whenLoaded('review', fn () => $this->review ? [
                 'id' => $this->review->id,
                 'rating' => $this->review->rating,
                 'comment' => $this->review->comment,
+                'tags' => $this->review->tags ?? [],
                 'status' => $this->review->status,
             ] : null),
             'created_at' => $this->created_at,

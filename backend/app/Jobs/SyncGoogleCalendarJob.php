@@ -9,6 +9,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
@@ -24,6 +25,23 @@ class SyncGoogleCalendarJob implements ShouldQueue
     public int $timeout = 300;
 
     public function __construct(public User $user) {}
+
+    /**
+     * The scheduler dispatches this for every user every 15 minutes, so a slow run
+     * must not be joined by the next one for the same user. A skipped run is simply
+     * dropped (dontRelease): the next scheduled run picks the user up again. The
+     * lock outlives $timeout so a crashed worker cannot hold it for long.
+     *
+     * @return array<int, object>
+     */
+    public function middleware(): array
+    {
+        return [
+            (new WithoutOverlapping((string) $this->user->getKey()))
+                ->dontRelease()
+                ->expireAfter($this->timeout + 60),
+        ];
+    }
 
     public function handle(GoogleCalendarService $calendar): void
     {

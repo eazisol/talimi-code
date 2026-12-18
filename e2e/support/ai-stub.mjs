@@ -125,5 +125,22 @@ createServer(async (req, res) => {
   if (system.includes("study tutor")) {
     return send(res, 200, candidate("Mitochondria produce ATP, the cell's energy currency."));
   }
+  if (system.includes("writing assistant")) {
+    return send(
+      res,
+      200,
+      candidate(JSON.stringify({ original: "ATP is stuff.", proposed: "ATP is the cell's primary energy currency." })),
+    );
+  }
+  if (system.includes("data visualization")) {
+    if (prompt.includes("[[no-graph]]")) {
+      return send(res, 200, candidate(JSON.stringify({ type: null })));
+    }
+    return send(
+      res,
+      200,
+      candidate(JSON.stringify({ type: "bar", title: "Cellular Efficiency", labels: ["Mitochondria", "Nucleus"], data: [95, 5] })),
+    );
+  }
   return send(res, 200, candidate("# Summary\n\nStub summary."));
 }).listen(port, "127.0.0.1", () => console.log(`ai-stub listening on ${port}`));

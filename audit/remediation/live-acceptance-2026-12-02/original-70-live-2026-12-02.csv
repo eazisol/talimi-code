@@ -1,0 +1,71 @@
+id,requirement,live_status_2026-12-02,test_results,prior_live_2026-11-30
+#1,Register / login / logout,LIVE PASS,L-AUTH-REG-s:PASS; L-AUTH-REG-p:PASS; L-AUTH-3:PASS; L-AUTH-4:PASS; L-UI-en-desktop:PASS,PASS
+#2,Onboarding flow,LIVE PASS,L-ONB-1:PASS,PASS
+#3,Forgot / reset password,PARTIAL,L-AUTH-7:PARTIAL,BLOCKED
+#4,Google OAuth sign-in,PARTIAL,L-GOOGLE-1:PARTIAL,BLOCKED
+#5,"Profile edit, password change, avatar, delete account",LIVE PASS,L-AUTH-5:PASS; L-AUTH-6:PASS; L-AUTH-8:PASS; L-AVATAR-1:PASS; L-UI-DEACT:PASS,PASS
+#6,Student verification (proof upload + admin review),LIVE PASS,L-VERIF-1 upload pending + wrong type refused; B-20 admin approved QA verification in the browser,PARTIAL
+#7,Audio/video upload + processing pipeline,EXTERNAL DEPENDENCY (Gemini 503/quota),L-VID-1:PASS; L-AI-VID:BLOCKED-GEMINI; L-UI-VIDEO:BLOCKED; L-AI-1:BLOCKED-GEMINI; L-AI-2:BLOCKED-GEMINI; L-AI-3:BLOCKED-GEMINI,PARTIAL
+#8,AI summary generation,EXTERNAL DEPENDENCY (Gemini 503/quota),L-AI-1:BLOCKED-GEMINI; L-AI-2:BLOCKED-GEMINI; L-AI-3:BLOCKED-GEMINI; L-DOC-PDF:BLOCKED-GEMINI; L-DOC-TXT:PASS; L-DOC-MD:PASS; L-DOC-MANUAL:BLOCKED-GEMINI,PASS
+#9,"Summary page (HTML, RTL, per-block direction)",PARTIAL,L-EDIT-1/L-PDF-1/L-SHARE-1/L-TBL-* pass; per-block direction not separately verified,PASS
+#10,Beautify / clean markdown,BLOCKED,Beautify UI test needs a seeded summary (Gemini-dependent seed) - re-run after Gemini recovers,PASS
+#11,Mobile-friendly summary layout,LIVE PASS,L-UI-en-phone:PASS; L-UI-ar-phone:PASS; L-UI-he-phone:PASS,PASS
+#12,Ask AI on summary,EXTERNAL DEPENDENCY (Gemini 503/quota),L-ASK-1:BLOCKED-GEMINI; L-ASK-2:BLOCKED-GEMINI,PARTIAL
+#13,Question generation from summary,EXTERNAL DEPENDENCY (Gemini 503/quota),L-STUDY-QUIZ:BLOCKED-GEMINI,PASS
+#14,New course/folder appears in Summaries filter,LIVE PASS,L-ORG-1:PASS,PASS
+#15,Free plan 120-minute monthly cap,LIVE PASS,L-QUOTA-1:PASS; L-QUOTA-U1:PASS; L-QUOTA-DUP:PASS; L-QUOTA-4:PASS; L-QUOTA-LEN:PASS; L-RETRY-1:PASS; L-PLANS-1:PASS; L-PLANS-2:PASS,PARTIAL
+#16,Video to MP3 client conversion (65MB),BLOCKED,Needs weekly quota on the QA student + Gemini for the summary step; video upload itself L-VID-1 PASS,PASS
+#17,Warn on logout / tab close during upload,LIVE PASS,L-UNLOAD-1 (Playwright real browser),PASS
+#18,"Dedicated Courses page (CRUD, colors, links)",LIVE PASS,L-ORG-1:PASS,PARTIAL
+#19,"Book upload (title + PDF/EPUB), signed download",LIVE PASS,L-BOOK-UP:PASS,PARTIAL
+#20,Book drag & drop upload,LIVE PASS,L-DND-1 (Playwright real browser),PASS
+#21,'Other' language free-text on books,LIVE PASS,L-BOOK-UP:PASS,PASS
+#22,New book appears in My Books immediately,LIVE PASS,L-BOOK-UP:PASS,PASS
+#23,Flashcards CRUD + folder/book indexing,LIVE PASS,L-DECK-1:PASS,PARTIAL
+#24,Spaced repetition (SRS),LIVE PASS,L-DECK-1:PASS,PASS
+#25,Glossary CRUD + AI generation,EXTERNAL DEPENDENCY (Gemini 503/quota),L-STUDY-GLOSS:BLOCKED-GEMINI; L-GLOSS-1:PASS,PASS
+#26,Public sharing tokens,LIVE PASS,L-SHARE-1:PASS,PASS
+#27,"Forum threads, replies, reactions",LIVE PASS,L-COMM-1:PASS,PASS
+#28,Reporting + admin moderation queue,LIVE PASS,L-COMM-1:PASS,PARTIAL
+#29,Mentor badge on forum posts,NOT RE-VERIFIED (needs mentor-authored forum post),No mentor forum post exists on staging; low-risk badge; needs a QA mentor post,BLOCKED
+#30,Mentor profiles & availability,LIVE PASS,L-MENT-1:PASS; L-PROV-1:PASS,PARTIAL
+#31,Timezone-aware slots + exceptions,LIVE PASS,L-BOOK-1:PASS,PARTIAL
+#32,Booking & live sessions,LIVE PASS,L-BOOK-1:PASS; L-BOOK-2:PASS,PARTIAL
+#33,Reviews,LIVE PASS,L-REV-1:PASS,PARTIAL
+#34,Real-time messaging (long polling),LIVE PASS,L-MSG-1:PASS; L-MSG-2:PASS; L-OFFER-1:PASS; L-WS-1:PASS; L-WS-3:PASS; L-WS-4:PASS,PARTIAL
+#35,Mentor earnings screens,LIVE PASS,"B-32 provider earnings: gross, fee, net, Pending (not Paid)",BLOCKED
+#36,Mentor/provider onboarding submission,LIVE PASS,L-PROV-1:PASS,PARTIAL
+#37,Provider plan entitlement gating,LIVE PASS,L-PROV-1:PASS,PARTIAL
+#38,Calendar page + weeks (Sun-Sat),LIVE PASS,L-PLAN-CAL:PASS; L-UI-en-desktop:PASS,PARTIAL
+#39,Google Calendar 2-way sync,EXTERNAL DEPENDENCY,Google consent by an authorized account required,BLOCKED
+#40,Timezone correctness (Asia/Jerusalem),LIVE PASS,L-PLAN-CAL:PASS,PARTIAL
+#41,Connect/disconnect in profile settings,PARTIAL,L-GOOGLE-1:PARTIAL,BLOCKED
+#42,Admin dashboard on live data,LIVE PASS,Admin dashboard stats + full Admin sweep in the browser (B-13..B-26),BLOCKED
+#43,Student verification queue,LIVE PASS,B-20 queue showed the pending QA verification; approve toast; queue empty,BLOCKED
+#44,Student directory,LIVE PASS,"L-ADM-2 and browser /admin/users list, filters, edit, suspend/reactivate (B-21/B-22)",BLOCKED
+#45,Blog / marketing content,LIVE PASS,B-16/B-17 admin blog create/publish/public page/delete,PARTIAL
+#46,Provider application review,LIVE PASS,Browser: approve dialog with checklist; certificate-required refusal shown; API L-ADM-4 approved after certificate upload,BLOCKED
+#47,Mobile app-like navigation & safe areas,LIVE PASS,L-UI-en-phone:PASS; L-UI-ar-phone:PASS; L-UI-he-phone:PASS,PARTIAL
+#48,Assistant Bot (option tree),LIVE PASS,L-BOT-1 (Playwright real browser): guide option tree opens and navigates; admin chatbot page loads,PASS
+#49,Assistant free-text chat,EXTERNAL DEPENDENCY (Gemini 503/quota),L-ASSIST-1:BLOCKED-GEMINI,PASS
+#50,Issue reporting,LIVE PASS,L-ADM-5: QA problem report visible in admin queue (cross-role),PARTIAL
+#51,"Branding: logo, favicon, icons page",LIVE PASS,L-BRAND-1:PASS; L-UI-PUB-en:PASS; L-UI-PUB-ar:PASS; L-UI-PUB-he:PASS; L-PUB-1:PASS,PARTIAL
+#52,Multi-language EN / AR / HE,LIVE PASS,L-UI-ar-desktop:PASS; L-UI-ar-phone:PASS; L-UI-he-desktop:PASS; L-UI-he-phone:PASS; L-UI-PUB-ar:PASS; L-UI-PUB-he:PASS,PARTIAL
+#53,Language selector polish,LIVE PASS,B-28: EN/AR/HE switch persists across pages; RTL verified,PASS
+#54,Global search,LIVE PASS,L-SEARCH-1:PASS,PASS
+#55,Layout & cards,LIVE PASS,L-DASH-1:PASS; L-UI-en-desktop:PASS,PASS
+#56,Weekly goal (real data),LIVE PASS,L-DASH-1:PASS; L-PLAN-GOAL:PASS,PASS
+#57,Study streak (real data),LIVE PASS,L-DASH-1:PASS,PASS
+#58,Recent summaries / courses (real data),LIVE PASS,L-DASH-1:PASS,PASS
+#59,"Lovable AI (summaries, questions, glossary, Ask AI)",EXTERNAL DEPENDENCY (Gemini 503/quota),L-AI-1:BLOCKED-GEMINI; L-DOC-PDF:BLOCKED-GEMINI; L-STUDY-GLOSS:BLOCKED-GEMINI; L-STUDY-QUIZ:BLOCKED-GEMINI; L-ASK-2:BLOCKED-GEMINI; L-ASSIST-1:BLOCKED-GEMINI,PASS
+#60,Google OAuth,PARTIAL,L-GOOGLE-1:PARTIAL,BLOCKED
+#61,Google Calendar API,EXTERNAL DEPENDENCY,Google consent by an authorized account required,BLOCKED
+#62,Google Drive,PARTIAL,L-DRIVE-1:PARTIAL,PARTIAL
+#63,WhatsApp summaries,PARTIAL,L-WA-1:PARTIAL; L-WA-HOOK:PARTIAL,BLOCKED
+#64,Payments / checkout / webhooks,OUT OF SCOPE,excluded by scope lock,OUT OF SCOPE
+#65,Email notifications,PARTIAL,L-AUTH-7:PARTIAL,BLOCKED
+#66,"Laravel API on api.talimi.co, nginx/Forge deploy",LIVE PASS,L-INFRA-1:PASS; L-INFRA-2:PASS; L-INFRA-3:PASS,PARTIAL
+#67,CORS for *.talimi.co + Lovable preview,LIVE PASS,L-INFRA-3:PASS,PASS
+#68,Queue worker (timeout 1800),EXTERNAL DEPENDENCY (Gemini 503/quota),L-AI-1:BLOCKED-GEMINI; L-DOC-PDF:BLOCKED-GEMINI; L-UI-VIDEO:BLOCKED,PARTIAL
+#69,Automated tests (PHP/frontend/E2E),LIVE PASS,Local gates 2026-12-02: see backend-full.log; (not a staging item),PASS
+#70,Student levels & perks,OUT OF SCOPE,excluded by scope lock,OUT OF SCOPE

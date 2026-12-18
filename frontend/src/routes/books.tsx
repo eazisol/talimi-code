@@ -341,7 +341,7 @@ function BooksPage() {
   return (
     <AppShell
       title={t.books.title}
-      activeLabel="My Books"
+      activeLabel="Study"
       action={
         <Button variant="hero" size="sm" onClick={() => setOpen(true)}>
           <FileUp className="h-4 w-4" /> {t.books.uploadBook}

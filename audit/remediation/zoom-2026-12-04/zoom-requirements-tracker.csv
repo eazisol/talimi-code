@@ -1,0 +1,11 @@
+id,requirement,development_status,local_evidence_mocked,live_status,external_dependency
+Z-01,"Admin Zoom integration (13th provider, encrypted creds, S2S OAuth, webhook token, guide, tests, EN/AR/HE)",dev complete,ZoomIntegrationTest 9 pass; IntegrationExtensibilityTest/Translation pass,NOT VERIFIED LIVE,Zoom credentials + app
+Z-02,Video button in chat; instant/scheduled/booking/student request; reschedule/cancel,dev complete,"ZoomMeetingChatTest 12 pass; e2e zoom-chat 4 pass (seeded, no real Zoom)",NOT VERIFIED LIVE,Zoom credentials
+Z-03,"Real meeting creation, chat card via Reverb, start URL never exposed, duplicate prevention",dev complete,ZoomMeetingChatTest; B11ReverbConfigTest,NOT VERIFIED LIVE,Zoom credentials
+Z-04,"Lifecycle + verified webhooks (signature, timestamp, replay, idempotency, out-of-order, not-held)",dev complete,ZoomWebhookTest 11 pass,NOT VERIFIED LIVE,Zoom webhook delivery
+Z-05,"Recording consent, status, secure sharing, revocation",dev complete,ZoomRecordingTest 7 pass,NOT VERIFIED LIVE,Licensed host + cloud recording
+Z-06,"AI meeting summary, usage/cost, review/edit, independent sharing, quota handling",dev complete,ZoomSummaryTest 6 pass,NOT VERIFIED LIVE,Zoom transcript + AI quota
+Z-07,Post-meeting ratings/complaints (reuse session ratings); rating reminder,dev complete (booked meetings only),ZoomWebhookTest,NOT VERIFIED LIVE,Client: rating for unbooked chat-only meetings
+Z-08,Calendar entries and notifications/reminders without activating Scheduler,dev complete,ZoomMeetingChatTest (reminders once),Scheduler NOT activated,Owner approval for Scheduler
+Z-09,"Security/error handling, honest configuration-required state",dev complete,Zoom suites + e2e zoom-chat,NOT VERIFIED LIVE,
+Z-10,"UI/UX EN/AR/HE, RTL, phone",dev complete,tsc clean; e2e zoom-chat ar/he phone no overflow,not live,

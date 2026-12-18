@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { studentApi, type SearchResultsDto } from "@/lib/student-api";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { fill, useAppT, tx } from "@/lib/i18n-app";
 
 type Hit = {
@@ -40,7 +41,16 @@ const DEBOUNCE_MS = 250;
  */
 export function GlobalSearch({ className }: { className?: string }) {
   const navigate = useNavigate();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
+  const { user } = useAuth();
+  // PROVIDER-G-7: providers search sessions, students and community, not summaries/courses/books.
+  const providerPlaceholder = {
+    en: "Search sessions, students, community…",
+    he: "חיפוש מפגשים, סטודנטים, קהילה…",
+    ar: "ابحث في الجلسات والطلاب والمجتمع…",
+  } as Record<string, string>;
+  const placeholder =
+    user?.role === "mentor" ? (providerPlaceholder[lang] ?? providerPlaceholder.en) : t.shell.searchPlaceholder;
   const listId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultsDto | null>(null);
@@ -222,7 +232,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         icon: MessagesSquare,
         go: () => {
           close();
-          navigate({ to: "/communities/$id", params: { id: String(th.id) } });
+          navigate({ to: "/community", search: { thread: Number(th.id) } });
         },
       })),
       ...(results.providers ?? []).map((pr) => ({
@@ -276,9 +286,12 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   return (
     <div ref={rootRef} className={cn("relative", className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
+        name="talimi-global-search"
+        autoComplete="off"
+        data-lpignore="true"
         role="combobox"
         aria-expanded={showPanel}
         aria-controls={listId}
@@ -286,7 +299,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         aria-activedescendant={
           showPanel && hits[active] ? `${listId}-${hits[active].key}` : undefined
         }
-        placeholder={t.shell.searchPlaceholder}
+        placeholder={placeholder}
         className="h-9 w-56 ps-9 lg:w-72"
         value={query}
         onChange={(event) => {
@@ -335,7 +348,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={hit.go}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
+                    "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors",
                     index === active ? "bg-secondary" : "hover:bg-secondary/60",
                   )}
                 >

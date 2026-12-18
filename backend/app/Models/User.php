@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\EmailService;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -9,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -21,34 +24,113 @@ class User extends Authenticatable
         'product_updates' => false,
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (User $user) {
+            if ($user->wasChanged('phone')) {
+                WhatsAppGroupMember::where('user_id', $user->id)->where('source', 'auto_phone')->where('status', 'active')
+                    ->update(['status' => 'revoked', 'revoked_at' => now()]);
+            }
+        });
+
+        static::saving(function (User $user) {
+            if (! $user->exists || $user->isDirty('phone')) {
+                $user->phone_normalized = \App\Support\PhoneNumber::normalize($user->phone);
+                if ($user->exists && $user->isDirty('phone')) {
+                    // A new number is a number nobody has proven yet.
+                    $user->phone_verified_at = null;
+                }
+            }
+        });
+    }
+
     protected $fillable = [
         'name', 'email', 'phone', 'password', 'role', 'locale',
         'country', 'college_id', 'major_id', 'study_year',
-        'avatar_path', 'bio', 'level', 'status', 'notification_preferences',
+        'avatar_path', 'bio', 'level', 'status', 'notification_preferences', 'show_email', 'accept_message_requests',
         'email_verified_at',
     ];
 
+    /**
+     * QA B-37: a suspension with an end date ends by itself the first time the account is used afterwards.
+     * Returns true when the account was reinstated. Suspensions without an end date are never lifted here.
+     */
+    public function liftExpiredSuspension(): bool
+    {
+        if ($this->status !== 'suspended' || ! $this->suspended_until || $this->suspended_until->isFuture()) {
+            return false;
+        }
+
+        $this->forceFill(['status' => 'active', 'suspension_reason' => null, 'suspended_until' => null])->save();
+
+        return true;
+    }
+
     protected $hidden = [
-        'password', 'remember_token', 'google_refresh_token', 'google_access_token',
+        'password', 'remember_token', 'google_refresh_token', 'google_access_token', 'stripe_customer_id', 'stripe_customer_id_live',
     ];
 
     protected $attributes = [
         'notification_preferences' => '{"email_summaries":true,"email_sessions":true,"product_updates":false}',
     ];
 
+    /**
+     * Send the password-reset link through the Talimi email integration when it is
+     * enabled and has an API key; otherwise fall back to the framework notification.
+     *
+     * The URL comes from the same ResetPassword notification the fallback uses, so
+     * AppServiceProvider's frontend link format ({FRONTEND_URL}/reset-password?token&email)
+     * is reused. Neither the token nor the URL is ever logged here, and a CRM failure
+     * must not break the (indistinguishable-by-design) forgot-password response.
+     *
+     * @param  string  $token
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        // Never inline: see SendPasswordResetEmailJob for why. Without a queue worker (the project
+        // default, TALIMI_EMAIL_QUEUE=false) it runs right after the response is sent, so it still
+        // works with no worker and the caller never waits for SMTP.
+        if (config('services.talimi_email.queue', false)) {
+            \App\Jobs\SendPasswordResetEmailJob::dispatch($this->id, (string) $token);
+
+            return;
+        }
+        $id = $this->id;
+        defer(fn () => \App\Jobs\SendPasswordResetEmailJob::dispatchSync($id, (string) $token));
+    }
+
+    /**
+     * Provider feedback ST-3: an e-mail address is shown to another person only when its owner switched it on
+     * (default off). The owner and administrators always see it.
+     */
+    public function emailVisibleTo(?self $viewer): bool
+    {
+        if (! $viewer) {
+            return false;
+        }
+
+        return $viewer->id === $this->id || $viewer->role === 'admin' || (bool) $this->show_email;
+    }
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'suspended_until' => 'datetime',
             'password' => 'hashed',
             'study_year' => 'integer',
             'level' => 'integer',
             'notification_preferences' => 'array',
             'provider_plan_active' => 'boolean',
+            'show_email' => 'boolean',
+            'accept_message_requests' => 'boolean',
+            'username_changed_at' => 'datetime',
             'provider_plan_activated_at' => 'datetime',
             'google_scopes' => 'array',
             'google_token_expires_at' => 'datetime',
             'google_calendar_synced_at' => 'datetime',
+            'admin_permissions' => 'array',
+            'phone_verified_at' => 'datetime',
         ];
     }
 
@@ -154,6 +236,26 @@ class User extends Authenticatable
         return $this->hasMany(AssistantConversation::class);
     }
 
+    public function assistantPreference(): HasOne
+    {
+        return $this->hasOne(UserAssistantPreference::class);
+    }
+
+    public function studentAssignments(): HasMany
+    {
+        return $this->hasMany(StudentAssignment::class);
+    }
+
+    public function studentGoals(): HasMany
+    {
+        return $this->hasMany(StudentGoal::class);
+    }
+
+    public function studentReminders(): HasMany
+    {
+        return $this->hasMany(StudentReminder::class);
+    }
+
     public function calendarEvents(): HasMany
     {
         return $this->hasMany(CalendarEvent::class);
@@ -190,22 +292,13 @@ class User extends Authenticatable
         return $this->activeSubscription()?->plan ?? Plan::where('code', 'free')->first();
     }
 
+    /**
+     * Upload allowance for the current period: weekly on the Free plan (3 lectures), monthly on the others.
+     * Keys: mode, uploads_used, uploads_limit, remaining, period_start, renews_at, timezone, max_lecture_minutes.
+     */
     public function getCurrentUsage(): array
     {
-        $period = now()->format('Y-m');
-        $counter = $this->usageCounters()->firstOrCreate(
-            ['period' => $period],
-            ['uploads_used' => 0]
-        );
-        $limit = (int) ($this->currentPlan()?->features['uploads_per_month'] ?? 3);
-
-        return [
-            'uploads_used' => $counter->uploads_used,
-            'uploads_limit' => $limit,
-            // A negative limit means unlimited (see the Premium plan), so it can
-            // never be treated as "nothing left".
-            'remaining' => $limit < 0 ? PHP_INT_MAX : max(0, $limit - $counter->uploads_used),
-        ];
+        return app(\App\Services\UploadQuota::class)->summary($this);
     }
 
     /**
@@ -238,18 +331,10 @@ class User extends Authenticatable
         return $this->impersonatorId() !== null;
     }
 
-    /** Zero this month's upload counter. Returns what it was before. */
+    /** Gives this period's upload allowance back (admin action). Returns how much had been used. */
     public function resetCurrentUsage(): int
     {
-        $counter = $this->usageCounters()->firstOrCreate(
-            ['period' => now()->format('Y-m')],
-            ['uploads_used' => 0]
-        );
-
-        $previous = (int) $counter->uploads_used;
-        $counter->update(['uploads_used' => 0]);
-
-        return $previous;
+        return app(\App\Services\UploadQuota::class)->reset($this);
     }
 
     public function notificationPreferences(): array
@@ -262,8 +347,6 @@ class User extends Authenticatable
 
     public function canUpload(): bool
     {
-        $usage = $this->getCurrentUsage();
-
-        return $usage['remaining'] > 0;
+        return app(\App\Services\UploadQuota::class)->canUpload($this);
     }
 }

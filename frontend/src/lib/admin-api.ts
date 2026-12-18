@@ -31,8 +31,36 @@ export type AdminStats = {
     openai_configured: boolean;
     summary_provider: string;
     recordings_bytes: number;
+    database_ok?: boolean;
+    scheduler?: string;
+    /** Registry-driven integration health; null when the admin may not view integrations. */
+    integrations?: {
+      items: {
+        key: string;
+        name: string;
+        category: string;
+        criticality: string;
+        status: string;
+        stale: boolean;
+        enabled: boolean;
+        link: string;
+      }[];
+      critical_failures: string[];
+      optional_failures: string[];
+      pending_changes: number;
+      active_ai_provider: string;
+      ai_ready: boolean;
+    } | null;
   };
-  reports: { id: number; type: string; detail: string; when: string; status: string }[];
+  reports: {
+    id: number;
+    type: string;
+    detail: string;
+    when: string;
+    status: string;
+    target_type?: string;
+    created_at?: string;
+  }[];
 };
 
 export function fetchAdminStats() {
@@ -51,6 +79,7 @@ type PersonPayload = {
   joined: string;
   active: boolean;
   subscription?: string;
+  plan_code?: string;
   field?: string | null;
   university?: string | null;
   location?: string | null;
@@ -66,7 +95,7 @@ type PersonPayload = {
 };
 
 /** A people row plus the mentor-only provider-plan flag the admin can toggle. */
-export type AdminPersonRow = AdminPerson & { providerPlanActive?: boolean };
+export type AdminPersonRow = AdminPerson & { providerPlanActive?: boolean; planCode?: string };
 
 function toPerson(p: PersonPayload): AdminPersonRow {
   return {
@@ -80,6 +109,7 @@ function toPerson(p: PersonPayload): AdminPersonRow {
     active: p.active,
     role: p.role,
     subscription: (p.subscription as AdminPerson["subscription"]) ?? "Free",
+    planCode: p.plan_code ?? "free",
     field: p.field ?? undefined,
     university: p.university ?? undefined,
     location: p.location ?? undefined,
@@ -117,6 +147,9 @@ export async function updatePerson(
     phone: string;
     status: "active" | "suspended";
     provider_plan_active: boolean;
+    plan_code: string;
+    suspension_reason: string | null;
+    suspended_until: string | null;
   }>,
 ) {
   const payload = await apiRequest<PersonPayload>(`/admin/users/${id}`, {
@@ -360,17 +393,23 @@ export type EarningRow = {
   student: string;
   service: string;
   type: "chat" | "zoom";
+  /** Free-text topic of the session (the service NAME is built in the UI language). */
+  topic?: string | null;
   amount: number;
   fee: number;
   net: number;
   date: string;
-  status: "Paid" | "Pending";
+  status: "Paid" | "Pending" | "Scheduled";
 };
 
 export type EarningsSummary = {
   available: number;
   pending: number;
+  expected?: number;
+  labels?: { pending?: Record<string, string>; expected?: Record<string, string> };
   this_month: number;
+  /** Accepted sessions of this month that are not completed/paid yet (never counted in this_month). */
+  expected_this_month?: number;
   lifetime: number;
   fee_rate: number;
   monthly: { month: string; value: number }[];
@@ -460,19 +499,23 @@ export async function fetchSupportReportScreenshot(id: number) {
   return URL.createObjectURL(await response.blob());
 }
 
-/* -------------------------- Student directory ---------------------------- */
-
-export type DirectoryStudent = {
+export type AdminContactMessage = {
   id: number;
   name: string;
-  initials: string;
-  university: string | null;
-  field: string | null;
-  study_year: number | null;
-  country: string | null;
+  email: string;
+  subject: string | null;
+  message: string;
+  status: "new" | "handled";
+  email_status: string | null;
+  created_at: string | null;
 };
 
-export async function fetchStudentDirectory() {
-  const payload = await apiRequest<{ data: DirectoryStudent[] }>("/students");
-  return toList<DirectoryStudent>(payload as never);
+export function fetchContactMessages() {
+  return fetchEnvelope<{ data: AdminContactMessage[]; stats: { new: number } }>(
+    "/admin/contact-messages",
+  );
+}
+
+export function updateContactMessage(id: number, status: "new" | "handled") {
+  return apiRequest(`/admin/contact-messages/${id}`, { method: "PUT", body: { status } });
 }

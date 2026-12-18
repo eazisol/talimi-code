@@ -99,11 +99,13 @@ class DashboardProgressTest extends TestCase
             ->assertJsonPath('counts.upcoming_sessions', 0);
 
         $days = $response->json('week_days');
-        $this->assertSame('Mon', $days[0]['label']);
-        $this->assertTrue($days[0]['done']);
+        // The week starts on Sunday (30 Aug); activity was on Mon 31 Aug, Tue 1 Sep and Wed 2 Sep.
+        $this->assertSame('Sun', $days[0]['label']);
+        $this->assertFalse($days[0]['done']);
         $this->assertTrue($days[1]['done']);
         $this->assertTrue($days[2]['done']);
-        $this->assertFalse($days[3]['done']);
+        $this->assertTrue($days[3]['done']);
+        $this->assertFalse($days[4]['done']);
 
         Carbon::setTestNow();
         CarbonImmutable::setTestNow();

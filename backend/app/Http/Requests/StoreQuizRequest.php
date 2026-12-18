@@ -18,6 +18,7 @@ class StoreQuizRequest extends FormRequest
     {
         return [
             'title' => 'nullable|string|max:255',
+            'language' => 'nullable|string|in:en,he,ar,fr,es',
 
             // A summary is owned through its lecture, so scope the existence
             // check to lectures belonging to the authenticated user.
@@ -27,7 +28,9 @@ class StoreQuizRequest extends FormRequest
                 Rule::exists('summaries', 'id')->where(function ($query) {
                     $query->whereIn('lecture_id', DB::table('lectures')
                         ->select('id')
-                        ->where('user_id', $this->user()->id));
+                        ->where('user_id', $this->user()->id)
+                        // Archived (soft-deleted) recordings no longer count as the user's content.
+                        ->whereNull('archived_at'));
                 }),
             ],
 
@@ -61,7 +64,11 @@ class StoreQuizRequest extends FormRequest
                 $options = $question['options'] ?? null;
                 $correctIndex = $question['correct_index'] ?? null;
 
-                if (is_array($options) && is_int($correctIndex) && $correctIndex >= count($options)) {
+                // Form-encoded imports send "5" rather than 5, which the integer rule accepts.
+                $isWholeNumber = is_int($correctIndex)
+                    || (is_string($correctIndex) && preg_match('/^\d+$/', $correctIndex) === 1);
+
+                if (is_array($options) && $isWholeNumber && (int) $correctIndex >= count($options)) {
                     $validator->errors()->add(
                         "questions.{$index}.correct_index",
                         'The correct_index must point at one of the supplied options.'

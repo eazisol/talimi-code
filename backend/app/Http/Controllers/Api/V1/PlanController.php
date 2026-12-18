@@ -9,9 +9,11 @@ use Illuminate\Http\JsonResponse;
 
 class PlanController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(\Illuminate\Http\Request $request): JsonResponse
     {
-        $plans = Plan::orderBy('sort_order')->orderBy('price_cents')->get();
+        // Student plans by default; provider plans are listed only when asked for explicitly (they never appear on the student pricing page)
+        $audience = $request->query('audience') === 'provider' ? 'provider' : 'student';
+        $plans = Plan::public()->where('audience', $audience)->orderBy('sort_order')->orderBy('price_cents')->get();
 
         return response()->json([
             'data' => PlanResource::collection($plans),

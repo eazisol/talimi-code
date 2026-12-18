@@ -114,6 +114,24 @@ class FolderItemTest extends TestCase
             ->assertJsonStructure(['message', 'errors' => ['summary_id']]);
     }
 
+    public function test_it_rejects_a_summary_of_an_archived_lecture(): void
+    {
+        $user = $this->makeUser('owner@example.com');
+        $folder = $user->folders()->create(['name' => 'Highlights']);
+        $summary = $this->makeSummary($user);
+        $summary->lecture->delete();
+
+        $this->actingAs($user)
+            ->postJson("/api/v1/folders/{$folder->id}/items", [
+                'summary_id' => $summary->id,
+                'text' => 'Snippet',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('summary_id');
+
+        $this->assertDatabaseCount('folder_items', 0);
+    }
+
     public function test_it_rejects_adding_to_another_users_folder(): void
     {
         $user = $this->makeUser('owner@example.com');

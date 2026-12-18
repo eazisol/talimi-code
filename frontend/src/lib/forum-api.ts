@@ -1,10 +1,12 @@
 import { apiRequest, toItem, toList } from "@/lib/api";
 import { fetchEnvelope } from "@/lib/api-envelope";
+import { formatDateOnly } from "@/lib/i18n-lang";
 
 export type ForumAuthor = {
   id?: string | number;
   name: string;
   level?: string | null;
+  study_year?: number | null;
   role?: "student" | "mentor" | "admin" | string | null;
   /** True only for mentors whose profile was approved (drives the Mentor badge). */
   mentor_verified?: boolean;
@@ -57,6 +59,7 @@ export const forumApi = {
       category?: string;
       q?: string;
       sort?: ForumSort;
+      saved?: boolean;
       page?: number;
       per_page?: number;
     } = {},
@@ -65,6 +68,7 @@ export const forumApi = {
     if (params.category && params.category !== "all") search.set("category", params.category);
     if (params.q?.trim()) search.set("q", params.q.trim());
     if (params.sort && params.sort !== "latest") search.set("sort", params.sort);
+    if (params.saved) search.set("saved", "1");
     if (params.page && params.page > 1) search.set("page", String(params.page));
     if (params.per_page) search.set("per_page", String(params.per_page));
     const qs = search.toString();
@@ -161,7 +165,7 @@ export function timeAgo(iso?: string, labels: TimeAgoLabels = EN_TIME, locale?: 
   if (hours < 24) return labels.hours.replace("{n}", String(hours));
   const days = Math.floor(hours / 24);
   if (days < 30) return labels.days.replace("{n}", String(days));
-  return new Date(iso).toLocaleDateString(locale);
+  return formatDateOnly(iso);
 }
 
 /** The Mentor badge is shown only for mentors whose profile is approved. */

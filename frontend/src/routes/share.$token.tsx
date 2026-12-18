@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { simplifyInlineMath } from "@/lib/math-text";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Loader2, Share2 } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
@@ -134,7 +135,7 @@ function SharedSummaryPage() {
     const raw = state.summary.content_html?.trim()
       ? state.summary.content_html
       : markdownToHtml(state.summary.content_markdown ?? "");
-    const html = sanitizeSharedHtml(raw);
+    const html = sanitizeSharedHtml(simplifyInlineMath(raw));
     return { html, rtl: isRtlSummary(state.summary, html) };
   }, [state]);
 

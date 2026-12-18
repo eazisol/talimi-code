@@ -133,3 +133,38 @@ export function addZonedDays(date: Date, days: number) {
 export function formatZoned(date: Date, options: Intl.DateTimeFormatOptions, locale?: string) {
   return date.toLocaleString(locale ?? dateLocale(), { ...options, timeZone: APP_TIME_ZONE });
 }
+
+/** Localised city names for the zones the provider can pick (PROVIDER-SE-1). The IANA id stays the stored value. */
+const ZONE_CITY: Record<string, { en: string; ar: string; he: string }> = {
+  "Asia/Jerusalem": { en: "Jerusalem", ar: "القدس", he: "ירושלים" },
+  "Asia/Hebron": { en: "Hebron", ar: "الخليل", he: "חברון" },
+  "Asia/Amman": { en: "Amman", ar: "عمّان", he: "עמאן" },
+  "Asia/Beirut": { en: "Beirut", ar: "بيروت", he: "ביירות" },
+  "Asia/Dubai": { en: "Dubai", ar: "دبي", he: "דובאי" },
+  "Asia/Riyadh": { en: "Riyadh", ar: "الرياض", he: "ריאד" },
+  "Europe/London": { en: "London", ar: "لندن", he: "לונדון" },
+  "Europe/Paris": { en: "Paris", ar: "باريس", he: "פריז" },
+  "Europe/Berlin": { en: "Berlin", ar: "برلين", he: "ברלין" },
+  "Europe/Istanbul": { en: "Istanbul", ar: "إسطنبول", he: "איסטנבול" },
+  "America/New_York": { en: "New York", ar: "نيويورك", he: "ניו יורק" },
+  "America/Chicago": { en: "Chicago", ar: "شيكاغو", he: "שיקגו" },
+  "America/Los_Angeles": { en: "Los Angeles", ar: "لوس أنجلوس", he: "לוס אנג׳לס" },
+  UTC: { en: "UTC", ar: "التوقيت العالمي", he: "UTC" },
+};
+
+/** "Jerusalem (GMT+2)" / "ירושלים (GMT+2)" / "القدس (GMT+2)". The offset follows DST for the given date. */
+export function zoneLabel(zone: string, lang: "en" | "ar" | "he", at: Date = new Date()): string {
+  const known = ZONE_CITY[zone];
+  const city = known ? known[lang] : (zone.split("/").pop() ?? zone).replace(/_/g, " ");
+  let offset = "";
+  try {
+    offset =
+      new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
+        .formatToParts(at)
+        .find((p) => p.type === "timeZoneName")?.value ?? "";
+  } catch {
+    offset = "";
+  }
+  // Isolate the Latin offset so it does not flip next to Hebrew/Arabic text.
+  return offset ? `${city} (\u2066${offset}\u2069)` : city;
+}

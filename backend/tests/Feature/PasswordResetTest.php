@@ -27,6 +27,12 @@ class PasswordResetTest extends TestCase
         parent::setUp();
 
         config(['app.frontend_url' => 'https://app.talimi.test/']);
+
+        // B7: with the Talimi email integration on (phpunit.xml enables it) the reset link goes
+        // through EmailService instead of the framework notification. These tests cover the
+        // framework-notification fallback, so switch the integration off here; the integration
+        // path is covered by B7PasswordResetEmailTest.
+        config(['services.talimi_email.enabled' => false]);
     }
 
     private function makeUser(string $email = 'student+reset@example.com'): User

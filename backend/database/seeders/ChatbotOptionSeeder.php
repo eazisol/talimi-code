@@ -71,9 +71,9 @@ class ChatbotOptionSeeder extends Seeder
             ],
             'mentor' => [
                 'title' => [
-                    'en' => 'Hi, mentor',
-                    'ar' => 'مرحباً أيها المرشد',
-                    'he' => 'היי, מנטור',
+                    'en' => 'Hi, {name}',
+                    'ar' => 'مرحباً، {name}',
+                    'he' => 'היי, {name}',
                 ],
                 'body' => [
                     'en' => "Pick a task and I'll open the right place for you.",

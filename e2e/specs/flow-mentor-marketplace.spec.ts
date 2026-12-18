@@ -37,6 +37,7 @@ async function applyAsMentor(request: Parameters<typeof createStudent>[0], label
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "mentor",
       locale: "en",
     },
@@ -47,7 +48,7 @@ async function applyAsMentor(request: Parameters<typeof createStudent>[0], label
   const profile = unwrap<Json>(
     await expectJson(
       await api.put("/mentor/profile", {
-        profession: "Physicist",
+        profession: "Tutor",
         field: "Physics",
         university: "E2E University",
         bio: `Bio ${suffix}`,

@@ -26,7 +26,12 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest, toList } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { tx, useAppT } from "@/lib/i18n-app";
+import { formatMoney, pick, useSiteSettings } from "@/lib/site-settings";
+import { ImageWithFallback } from "@/components/brand/ImageWithFallback";
 import heroPreview from "@/assets/home-hero.png.asset.json";
 import benefitsPreview from "@/assets/home-summary.png.asset.json";
 
@@ -37,26 +42,88 @@ export const Route = createFileRoute("/")({
 const featureIcons = [Mic, Upload, Sparkles, PenLine, Layers, ListChecks, FileDown, Users];
 const stepIcons = [Mic, Sparkles, PenLine, Layers, FileDown];
 const benefitIcons = [Clock, Zap, ShieldCheck];
-const testimonialMeta = [
-  { name: "Reem A.", initials: "RA" },
-  { name: "David L.", initials: "DL" },
-  { name: "Sara C.", initials: "SC" },
-];
-const planMeta = [
-  { price: "$0", periodKey: "forever" as const, variant: "outline" as const, featured: false },
-  { price: "$25", periodKey: "perMonth" as const, variant: "hero" as const, featured: true },
-  {
-    price: "$50",
-    periodKey: "perMonth" as const,
-    variant: "outline" as const,
-    featured: false,
-    extraPeriod: "perSession" as const,
-  },
-];
-const universities = ["MIT", "Stanford", "Oxford", "Tel Aviv University", "Harvard", "ETH Zürich"];
+/** Real, published plans only: names, prices and highlights come from Admin > Plans, never from fixed text. */
+function PlansPreview() {
+  const { t, lang } = useI18n();
+  const { t: at } = useAppT();
+  const site = useSiteSettings();
+  const { data } = useQuery({
+    queryKey: ["plans"],
+    queryFn: async () =>
+      toList<PlanPreviewDto>(
+        (await apiRequest<PlanPreviewDto[]>("/plans", { auth: false })) as never,
+      ),
+  });
+  const plans = data ?? [];
+  return (
+    <div className="mx-auto mt-14 grid max-w-5xl gap-6 lg:grid-cols-3" data-testid="home-plans">
+      {plans.map((p) => {
+        const tr = lang !== "en" ? p.translations?.[lang] : undefined;
+        const featured = !!p.featured;
+        const free = p.price_cents === 0;
+        return (
+          <Card
+            key={p.code}
+            className={`relative flex flex-col p-8 ${featured ? "border-primary shadow-glow ring-1 ring-primary/30" : "border-border/70 shadow-soft"}`}
+          >
+            {featured && (
+              <span className="absolute -top-3 start-1/2 -translate-x-1/2 rounded-full bg-gradient-cta px-3 py-1 text-xs font-semibold text-primary-foreground rtl:translate-x-1/2">
+                {t.pricing.mostPopular}
+              </span>
+            )}
+            <h3 className="text-lg font-semibold">{tr?.name || tx(p.name)}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {tr?.description || tx(p.description ?? "")}
+            </p>
+            <div className="mt-4 flex flex-wrap items-end gap-x-1">
+              <span className="font-display text-4xl font-extrabold">
+                {formatMoney(p.price_cents / 100, site)}
+              </span>
+              <span className="mb-1 text-sm text-muted-foreground">
+                {free ? t.pricing.forever : t.pricing.perMonth}
+              </span>
+            </div>
+            <ul className="mt-6 space-y-3">
+              {(tr?.highlights?.length
+                ? tr.highlights
+                : (p.highlights ?? []).map((h) => tx(h))
+              ).map((f) => (
+                <li key={f} className="flex items-center gap-2 text-sm">
+                  <Check className="h-4 w-4 text-success" /> {f}
+                </li>
+              ))}
+            </ul>
+            <Button
+              asChild
+              variant={featured ? "hero" : "outline"}
+              className="mt-8 w-full"
+              size="lg"
+            >
+              <Link to="/pricing">
+                {free ? at.pricing.startFree : at.pricing.choosePlan.replace("{name}", tx(p.name))}
+              </Link>
+            </Button>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+type PlanPreviewDto = {
+  code: string;
+  name: string;
+  description?: string | null;
+  price_cents: number;
+  featured?: boolean;
+  highlights?: string[];
+  translations?: Record<string, { name?: string; description?: string; highlights?: string[] }>;
+};
 
 function Home() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const site = useSiteSettings();
+  const heroSubtitle = pick(site.content?.hero_subtitle, lang) ?? t.hero.subtitle;
 
   return (
     <MarketingShell>
@@ -73,9 +140,7 @@ function Home() {
               {t.hero.titleA} <span className="text-gradient-brand">{t.hero.titleHighlight}</span>{" "}
               {t.hero.titleB}
             </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
-              {t.hero.subtitle}
-            </p>
+            <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">{heroSubtitle}</p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button asChild variant="hero" size="xl">
                 <Link to="/signup">
@@ -93,29 +158,13 @@ function Home() {
 
           <div className="relative mx-auto mt-14 max-w-5xl">
             <div className="absolute inset-x-8 -bottom-4 h-24 rounded-full bg-primary/20 blur-2xl" />
-            <img
+            <ImageWithFallback
               src={heroPreview.url}
               alt={t.hero.imageAlt}
               width={1600}
               height={1104}
               className="relative w-full rounded-2xl border border-border/60 shadow-card"
             />
-          </div>
-        </div>
-      </section>
-
-      {/* Social proof */}
-      <section className="border-y border-border bg-background py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-center text-sm font-medium uppercase tracking-widest text-muted-foreground">
-            {t.social.title}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-lg font-semibold text-muted-foreground/60">
-            {universities.map((u) => (
-              <span key={u} className="font-display">
-                {u}
-              </span>
-            ))}
           </div>
         </div>
       </section>
@@ -208,7 +257,7 @@ function Home() {
               </div>
             </div>
             <Card className="overflow-hidden border-border/70 p-0 shadow-card">
-              <img
+              <ImageWithFallback
                 src={benefitsPreview.url}
                 alt={t.benefits.imageAlt}
                 loading="lazy"
@@ -217,42 +266,6 @@ function Home() {
                 className="w-full"
               />
             </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="bg-secondary/40 py-20 sm:py-28">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-primary">
-              {t.testimonials.tag}
-            </span>
-            <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.testimonials.title}</h2>
-          </div>
-          <div className="mt-14 grid gap-5 md:grid-cols-3">
-            {t.testimonials.items.map((item, i) => {
-              const meta = testimonialMeta[i];
-              return (
-                <Card key={meta.name} className="border-border/70 bg-background p-6 shadow-soft">
-                  <div className="flex gap-1 text-accent">
-                    {Array.from({ length: 5 }).map((_, j) => (
-                      <Star key={j} className="h-4 w-4 fill-current" />
-                    ))}
-                  </div>
-                  <p className="mt-4 text-sm leading-relaxed text-foreground">“{item.quote}”</p>
-                  <div className="mt-6 flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-brand text-sm font-semibold text-primary-foreground">
-                      {meta.initials}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold">{meta.name}</p>
-                      <p className="text-xs text-muted-foreground">{item.role}</p>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
           </div>
         </div>
       </section>
@@ -267,54 +280,7 @@ function Home() {
             <h2 className="mt-3 text-3xl font-bold sm:text-4xl">{t.pricing.title}</h2>
             <p className="mt-4 text-muted-foreground">{t.pricing.subtitle}</p>
           </div>
-          <div className="mx-auto mt-14 grid max-w-5xl gap-6 lg:grid-cols-3">
-            {t.pricing.plans.map((p, i) => {
-              const meta = planMeta[i];
-              return (
-                <Card
-                  key={p.name}
-                  className={`relative flex flex-col p-8 ${meta.featured ? "border-primary shadow-glow ring-1 ring-primary/30" : "border-border/70 shadow-soft"}`}
-                >
-                  {meta.featured && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-cta px-3 py-1 text-xs font-semibold text-primary-foreground">
-                      {t.pricing.mostPopular}
-                    </span>
-                  )}
-                  <h3 className="text-lg font-semibold">{p.name}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
-                  <div className="mt-4 flex flex-wrap items-end gap-x-1 gap-y-0">
-                    <span className="font-display text-4xl font-extrabold">{meta.price}</span>
-                    <span className="mb-1 text-sm text-muted-foreground">
-                      {t.pricing[meta.periodKey]}
-                    </span>
-                    {meta.extraPeriod && (
-                      <span className="mb-1 block w-full text-sm text-muted-foreground">
-                        {t.pricing[meta.extraPeriod]}
-                      </span>
-                    )}
-                  </div>
-                  {i === 1 && (
-                    <p className="mt-4 rounded-xl border border-primary/20 bg-primary/10 p-3 text-sm leading-snug text-primary">
-                      {t.pricing.verifiedNote}
-                    </p>
-                  )}
-                  <ul className="mt-6 space-y-3">
-                    {p.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2 text-sm">
-                        <Check className="h-4 w-4 text-success" /> {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <Button asChild variant={meta.variant} className="mt-8 w-full" size="lg">
-                    <Link to="/pricing">{p.cta}</Link>
-                  </Button>
-                </Card>
-              );
-            })}
-          </div>
-          <p className="mx-auto mt-10 max-w-3xl text-center text-sm text-muted-foreground">
-            {t.pricing.verificationFooter}
-          </p>
+          <PlansPreview />
         </div>
       </section>
 

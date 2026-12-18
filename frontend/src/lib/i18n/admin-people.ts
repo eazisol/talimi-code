@@ -6,6 +6,11 @@
  */
 const en = {
   adminPeople: {
+    suspensionReason: "Reason for suspension",
+    suspensionReasonPlaceholder: "Shown to administrators only",
+    suspendedUntil: "Suspended until (optional)",
+    suspendedUntilHint:
+      "Leave empty to keep the account suspended until an administrator lifts it.",
     usersTitle: "Users",
     adminsTitle: "Admins",
     mentorsTitle: "Mentors",
@@ -125,6 +130,7 @@ const en = {
     reject: "Reject",
     approvedToast: "{name} approved for student pricing",
     rejectedToast: "{name} rejected",
+    defaultRejectReason: "Proof could not be verified.",
     actionFailed: "Action failed",
   },
   adminActions: {
@@ -157,7 +163,7 @@ const en = {
     allTypes: "All types",
     typeSubscription: "Subscription",
     typeChat: "Chat",
-    typeZoomCall: "Zoom call",
+    typeZoomCall: "Video session",
     typeTutoring: "Tutoring",
     statusPlaceholder: "Status",
     allStatuses: "All statuses",
@@ -237,6 +243,11 @@ const en = {
     retryError: "Could not restart this lecture.",
     queueUnhealthy: "The queue is not being consumed",
     queueWorker: "Queue worker",
+    queueEmpty: "Queue is empty.",
+    queueBusy: "{pending} job(s) queued, {reserved} being processed.",
+    queueStarved:
+      "{pending} job(s) have been waiting with no worker picking them up. Check that the queue worker (php artisan queue:work) is running.",
+    queueUnobservable: "Queue health can only be measured on the database driver.",
     pending: "Pending",
     running: "Running",
     failed: "Failed",
@@ -258,12 +269,16 @@ export type Sections = typeof en;
 
 const ar: Sections = {
   adminPeople: {
+    suspensionReason: "سبب الإيقاف",
+    suspensionReasonPlaceholder: "يظهر للمشرفين فقط",
+    suspendedUntil: "موقوف حتى (اختياري)",
+    suspendedUntilHint: "اتركه فارغًا ليبقى الحساب موقوفًا حتى يرفع المشرف الإيقاف.",
     usersTitle: "المستخدمون",
     adminsTitle: "المشرفون",
-    mentorsTitle: "مزوّدو الخدمة",
+    mentorsTitle: "مقدّمو الخدمة",
     addUser: "إضافة مستخدم",
     addAdmin: "إضافة مشرف",
-    addMentor: "إضافة مزوّد خدمة",
+    addMentor: "إضافة مقدّم خدمة",
     searchPlaceholder: "ابحث بالاسم أو البريد الإلكتروني أو الهاتف…",
     statusPlaceholder: "الحالة",
     allStatuses: "كل الحالات",
@@ -308,7 +323,7 @@ const ar: Sections = {
     edit: "تعديل",
     impersonateTitle: "تسجيل الدخول باسم {name}؟",
     impersonateBody:
-      "ستتصفح Talimi بصفة هذا الشخص، وأي تغيير تجريه يُحفظ في حسابه. تبقى كلمات المرور وحذف الحساب والمدفوعات محظورة، وتنتهي الجلسة بعد ساعة، ويُسجَّل ذلك في سجل انتحال الهوية.",
+      "ستتصفح تعليمي بصفة هذا الشخص، وأي تغيير تجريه يُحفظ في حسابه. تبقى كلمات المرور وحذف الحساب والمدفوعات محظورة، وتنتهي الجلسة بعد ساعة، ويُسجَّل ذلك في سجل انتحال الهوية.",
     reasonLabel: "السبب (اختياري)",
     reasonPlaceholder: "تذكرة دعم رقم 123",
     cancel: "إلغاء",
@@ -342,18 +357,18 @@ const ar: Sections = {
     createError: "تعذّر إنشاء هذا السجل.",
     saveError: "تعذّر حفظ هذا السجل.",
     deleteError: "تعذّر حذف هذا السجل.",
-    impersonateSuccess: "أنت الآن تتصفح Talimi بصفة {name}.",
+    impersonateSuccess: "أنت الآن تتصفح تعليمي بصفة {name}.",
     impersonateError: "تعذّر تسجيل الدخول باسم هذا المستخدم.",
     resetSuccess: "يمكن لـ {name} التسجيل والتلخيص مجددًا هذا الشهر.",
     resetError: "تعذّر إعادة تعيين استخدام هذا المستخدم.",
     loadError: "تعذّر تحميل هذه القائمة.",
-    providerPlan: "خطة المزوّد",
+    providerPlan: "خطة المقدّم",
     providerPlanOn: "الخطة مفعّلة",
     providerPlanOff: "الخطة غير مفعّلة",
     providerPlanHint:
-      "لا يظهر المزوّدون المعتمدون للطلاب ولا يستقبلون الحجوزات إلا بعد تفعيل خطتهم.",
-    providerPlanSaved: "تم تحديث خطة المزوّد.",
-    providerPlanError: "تعذّر تحديث خطة المزوّد.",
+      "لا يظهر المقدّمون المعتمدون للطلاب ولا يستقبلون الحجوزات إلا بعد تفعيل خطتهم.",
+    providerPlanSaved: "تم تحديث خطة المقدّم.",
+    providerPlanError: "تعذّر تحديث خطة المقدّم.",
   },
   adminVerification: {
     loading: "جارٍ تحميل قائمة التحقق...",
@@ -377,6 +392,7 @@ const ar: Sections = {
     reject: "رفض",
     approvedToast: "تم اعتماد {name} لأسعار الطلاب",
     rejectedToast: "تم رفض {name}",
+    defaultRejectReason: "تعذّر التحقق من إثبات القيد.",
     actionFailed: "فشل الإجراء",
   },
   adminActions: {
@@ -409,7 +425,7 @@ const ar: Sections = {
     allTypes: "كل الأنواع",
     typeSubscription: "اشتراك",
     typeChat: "محادثة",
-    typeZoomCall: "مكالمة Zoom",
+    typeZoomCall: "جلسة فيديو",
     typeTutoring: "تدريس خصوصي",
     statusPlaceholder: "الحالة",
     allStatuses: "كل الحالات",
@@ -489,6 +505,11 @@ const ar: Sections = {
     retryError: "تعذّر إعادة تشغيل هذه المحاضرة.",
     queueUnhealthy: "قائمة الانتظار لا تتم معالجتها",
     queueWorker: "معالج قائمة الانتظار",
+    queueEmpty: "قائمة الانتظار فارغة.",
+    queueBusy: "{pending} مهمة في الانتظار، و{reserved} قيد المعالجة.",
+    queueStarved:
+      "{pending} مهمة تنتظر دون أن يلتقطها أي معالج. تأكد من أن معالج قائمة الانتظار (php artisan queue:work) يعمل.",
+    queueUnobservable: "لا يمكن قياس حالة قائمة الانتظار إلا مع برنامج تشغيل قاعدة البيانات.",
     pending: "قيد الانتظار",
     running: "قيد التشغيل",
     failed: "فشل",
@@ -508,6 +529,10 @@ const ar: Sections = {
 
 const he: Sections = {
   adminPeople: {
+    suspensionReason: "סיבת ההשעיה",
+    suspensionReasonPlaceholder: "מוצג למנהלים בלבד",
+    suspendedUntil: "מושעה עד (אופציונלי)",
+    suspendedUntilHint: "השאירו ריק כדי שהחשבון יישאר מושעה עד שמנהל יבטל את ההשעיה.",
     usersTitle: "משתמשים",
     adminsTitle: "מנהלים",
     mentorsTitle: "נותני שירות",
@@ -626,6 +651,7 @@ const he: Sections = {
     reject: "דחייה",
     approvedToast: "{name} אושר/ה למחיר סטודנט",
     rejectedToast: "{name} נדחה/תה",
+    defaultRejectReason: "לא ניתן היה לאמת את אישור הלימודים.",
     actionFailed: "הפעולה נכשלה",
   },
   adminActions: {
@@ -657,8 +683,8 @@ const he: Sections = {
     typePlaceholder: "סוג",
     allTypes: "כל הסוגים",
     typeSubscription: "מנוי",
-    typeChat: "צ'אט",
-    typeZoomCall: "שיחת Zoom",
+    typeChat: "צ׳אט",
+    typeZoomCall: "מפגש וידאו",
     typeTutoring: "שיעור פרטי",
     statusPlaceholder: "סטטוס",
     allStatuses: "כל הסטטוסים",
@@ -738,6 +764,11 @@ const he: Sections = {
     retryError: "לא ניתן היה להפעיל מחדש את ההרצאה.",
     queueUnhealthy: "התור אינו מעובד",
     queueWorker: "מעבד התור",
+    queueEmpty: "התור ריק.",
+    queueBusy: "{pending} משימות בתור, {reserved} בעיבוד.",
+    queueStarved:
+      "{pending} משימות ממתינות ואף מעבד לא אוסף אותן. ודאו שמעבד התור (php artisan queue:work) פועל.",
+    queueUnobservable: "ניתן למדוד את תקינות התור רק עם מנהל התקן מסד הנתונים.",
     pending: "ממתין",
     running: "פועל",
     failed: "נכשל",

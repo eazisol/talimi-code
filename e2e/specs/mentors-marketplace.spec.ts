@@ -53,6 +53,9 @@ async function approveViaAdminUi(page: import("@playwright/test").Page, email: s
   const row = page.locator(`[data-testid="mentor-row"][data-email="${email}"]`);
   await expect(row).toBeVisible();
   await row.getByTestId("mentor-approve").click();
+  await page.getByTestId("mentor-check-certificate").click();
+  await page.getByTestId("mentor-check-identity").click();
+  await page.getByTestId("mentor-approve-confirm").click();
   await expect(row).toHaveCount(0);
 }
 
@@ -180,7 +183,7 @@ test.describe("mentors - apply, review, directory", () => {
     const student = await registerStudent(request);
     const run = uniqueSuffix();
     for (let i = 0; i < 13; i++) {
-      const m = await applyAsMentor(request, `pg-${run}-${i}`, { field: `Pg${run}` }, false);
+      const m = await applyAsMentor(request, `pg-${run}-${i}`, { field: `Pg${run}` });
       const r = await request.post(`${API_URL}/admin/mentors/${m.profileId}/approve`, {
         headers: authHeaders(admin.token),
       });

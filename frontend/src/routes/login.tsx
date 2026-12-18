@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { tx } from "@/lib/i18n-app";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -85,14 +86,18 @@ function Login() {
     if (isMobileAppEntry) rememberTalimiMobileApp();
   }, [isMobileAppEntry]);
 
+  // CM-B6-04: Redirect already-authenticated users to their dashboard.
+  // Skip if a Google OAuth callback code/error is being processed — those effects
+  // navigate on their own once the exchange completes.
   useEffect(() => {
-    if (isMobileAppEntry && !auth.loading && auth.isAuthenticated) {
+    if (googleCode || googleError) return;
+    if (!auth.loading && auth.isAuthenticated) {
       navigate({ to: postLoginRoute(auth.user), replace: true });
     }
-  }, [auth.isAuthenticated, auth.loading, auth.user, isMobileAppEntry, navigate]);
+  }, [auth.isAuthenticated, auth.loading, auth.user, googleCode, googleError, navigate]);
 
   useEffect(() => {
-    if (googleError) setError(googleError);
+    if (googleError) setError(tx(googleError));
   }, [googleError]);
 
   useEffect(() => {
@@ -183,7 +188,9 @@ function Login() {
             <Label htmlFor="email">{t.loginPage.emailLabel}</Label>
             <Input
               id="email"
+              name="email"
               type="email"
+              autoComplete="username"
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -201,9 +208,10 @@ function Login() {
                 {t.loginPage.forgot}
               </Link>
             </div>
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
+              name="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}

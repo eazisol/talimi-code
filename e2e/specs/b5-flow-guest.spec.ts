@@ -35,6 +35,17 @@ const PNG_1PX = Buffer.from(
   "base64",
 );
 
+
+/** Country is a searchable list (QA B-08): open it and choose the entry whose label matches in any of the three languages. */
+async function pickCountry(page: Page, which: "Israel" | "Jordan") {
+  const names = which === "Israel" ? /Israel|إسرائيل|ישראל/ : /Jordan|الأردن|ירדן/;
+  await page.locator("#country").click();
+  const option = page.getByRole("option").filter({ hasText: names }).first();
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(page.getByRole("option")).toHaveCount(0);
+}
+
 async function pickFirstOption(page: Page, id: string, expectedOptions?: number) {
   const trigger = page.locator(`#${id}`);
   await expect(trigger).toBeEnabled();
@@ -60,6 +71,7 @@ async function step1(page: Page, first: string, last: string, email: string) {
 async function chooseRole(page: Page, which: "student" | "provider") {
   const cards = page.locator("form button[type='button']");
   await cards.nth(which === "student" ? 0 : 1).click();
+  await page.getByTestId("age-confirm").locator("input").check(); // D-3: minimum-age confirmation
   await page.locator("form button[type='submit']").click();
 }
 
@@ -68,7 +80,7 @@ async function fillDetails(page: Page, degree?: string, waitForRealList = true) 
     headers: { Accept: "application/json" },
   });
   const realCount = ((await real.json()).data as unknown[]).length;
-  await page.locator("#country").fill("Israel");
+  await pickCountry(page, "Israel");
   await pickFirstOption(page, "college", waitForRealList ? realCount : undefined);
   await pickFirstOption(page, "major");
   if (degree) await page.locator("#year").fill(degree);
@@ -172,9 +184,23 @@ test.describe("guest journey: slow college list", () => {
     const email = `e2e-race-${uniqueSuffix()}@example.test`;
     await step1(page, "Race", "Condition", email);
     await chooseRole(page, "student");
+    let registerCalls = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().includes("/auth/register")) registerCalls += 1;
+    });
     await fillDetails(page, undefined, false);
+    // The built-in list offered "Computer Science" for Tel Aviv University; the real record does not. The wizard must
+    // ask again (an alert) and must NOT create the account yet.
+    await page.locator("form button[type='submit']").click(); // the final step: create the account
+    await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 30_000 });
+    expect(registerCalls).toBe(0);
+    // going back and choosing a major the real institution offers then completes the sign-up
+    await page.getByRole("button", { name: /^back$/i }).click();
+    await pickFirstOption(page, "major");
+    await page.locator("form button[type='submit']").click();
     await page.locator("form button[type='submit']").click();
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+    expect(registerCalls).toBe(1);
     void request;
   });
 });
@@ -192,6 +218,7 @@ test.describe("guest journey: sign-up validation and negatives", () => {
       email,
       password: DEFAULT_PASSWORD,
       password_confirmation: DEFAULT_PASSWORD,
+      age_confirmed: true,
       role: "student",
     });
     expect(reg.status()).toBe(201);
@@ -268,22 +295,22 @@ test.describe("guest journey: mentor sign-up wizard -> pending application -> ad
       await step1(page, "Mona", `Wizard${suffix}`, email);
       await chooseRole(page, "provider");
       await fillDetails(page, "BSc");
-      // Step 4: expertise + prices.
+      // Step 4: expertise, prices and the degree certificate.
       await page.locator("#expertise").fill("Physics, Mathematics");
+      await page.locator("#profession").selectOption("Tutor");
+      await page.getByTestId("language-en").click();
       await page.locator("#chat-price").fill("8");
       await page.locator("#zoom-price").fill("30");
-      await page.locator("form button[type='submit']").click();
-      // Step 5: documents (certificate is uploaded; the others stay empty in this test).
       await page.locator("#certificate").setInputFiles({
         name: "certificate.png",
         mimeType: "image/png",
         buffer: PNG_1PX,
       });
       await page.locator("form button[type='submit']").click();
-      // Step 6: submit the application.
+      // Step 5: submit the application.
       await page.locator("form button[type='submit']").click();
 
-      // Step 7: pending review screen (the email is echoed back).
+      // Step 6: pending review screen (the email is echoed back).
       await expect(page.getByText(email)).toBeVisible({ timeout: 30_000 });
       const token = await readToken(page);
       expect(token).toBeTruthy();

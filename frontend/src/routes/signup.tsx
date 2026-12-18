@@ -1,5 +1,7 @@
+import { PasswordInput } from "@/components/ui/password-input";
+import { useCollegeFormText } from "@/lib/i18n/college-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,9 @@ import {
 } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
+import { countryList } from "@/lib/countries";
+import { eduName } from "@/lib/education-names";
+import { LanguageSelect } from "@/components/ui/language-select";
 import { cn } from "@/lib/utils";
 import {
   GraduationCap,
@@ -22,7 +27,6 @@ import {
   CheckCircle2,
   ArrowLeft,
   ArrowRight,
-  Phone,
   ShieldCheck,
   FileText,
   Wallet,
@@ -39,6 +43,13 @@ import {
 } from "@/lib/google-api";
 import { postLoginRoute } from "@/lib/auth-routes";
 import { useI18n } from "@/lib/i18n";
+import {
+  CustomQuestions,
+  useProfessions,
+  type CustomAnswers,
+} from "@/components/onboarding/CustomQuestions";
+import { useAgeConfirmText } from "@/lib/i18n/age-confirm";
+import { useQuery } from "@tanstack/react-query";
 import { useAppT, tx } from "@/lib/i18n-app";
 
 export const Route = createFileRoute("/signup")({
@@ -115,7 +126,7 @@ function GoogleButton({ onSignup }: { onSignup: (prefill: GoogleSignupPrefill) =
 type Role = "student" | "provider";
 
 const STUDENT_STEPS = 4; // account, role, details, verify
-const PROVIDER_STEPS = 6; // account, role, details, expertise, docs, review
+const PROVIDER_STEPS = 5; // step 6 is the confirmation screen and shows no counter // account, role, details, expertise + certificate, submit
 
 function StepBar({ step, total }: { step: number; total: number }) {
   return (
@@ -176,6 +187,13 @@ function Signup() {
   // Global
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<Role | null>(null);
+  // D-3: the minimum age is an administrator setting; the person confirms it before the account is created.
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const ageText = useAgeConfirmText();
+  const minAge = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => apiRequest<{ minimum_age: number }>("/public-settings", { auth: false }),
+  }).data?.minimum_age;
 
   // Step 1
   const [firstName, setFirstName] = useState("");
@@ -186,6 +204,7 @@ function Signup() {
   // Google's (verified) and no password is collected.
   const [googleSignup, setGoogleSignup] = useState<GoogleSignupPrefill | null>(null);
   const [googleError, setGoogleError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   function adoptGooglePrefill(prefill: GoogleSignupPrefill) {
     const [first, ...rest] = prefill.name.trim().split(/\s+/);
@@ -212,16 +231,51 @@ function Signup() {
   }, []);
 
   // Step 3 (both)
-  const { colleges, majors } = useEducation();
+  const { colleges, majors, settled: listsSettled } = useEducation();
   const [country, setCountry] = useState("");
   const [collegeId, setCollegeId] = useState("");
   const [majorId, setMajorId] = useState("");
   const [year, setYear] = useState("");
+  // A person may pick from the built-in fallback list before the server list arrives. Those ids are not real, and the
+  // administrator's form requires an institution, so remember the chosen NAMES and map them to the real records once the
+  // server lists have loaded (otherwise the account would be created and onboarding would then be refused).
+  const pickedNames = useRef<{ college?: string; major?: string }>({});
+  const pickCollege = (id: string) => {
+    pickedNames.current.college = colleges.find((c) => c.id === id)?.name;
+    setCollegeId(id);
+  };
+  const pickMajor = (id: string) => {
+    pickedNames.current.major = majors.find((m) => m.id === id)?.name;
+    setMajorId(id);
+  };
+  useEffect(() => {
+    if (!listsSettled) return;
+    const same = (a?: string, b?: string) =>
+      !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+    if (collegeId && !/^\d+$/.test(collegeId)) {
+      const real = colleges.find((c) => same(c.name, pickedNames.current.college));
+      setCollegeId(real?.id ?? "");
+    }
+    if (majorId && !/^\d+$/.test(majorId)) {
+      const real = majors.find((m) => same(m.name, pickedNames.current.major));
+      setMajorId(real?.id ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listsSettled, colleges, majors]);
+  const pendingFallback =
+    !listsSettled &&
+    ((collegeId && !/^\d+$/.test(collegeId)) || (majorId && !/^\d+$/.test(majorId)));
+
+  // The person picked a major from the built-in list, but the real institution does not offer it: ask again instead of
+  // creating an account the onboarding step would then refuse.
+  const majorDropped = listsSettled && !majorId && !!pickedNames.current.major;
+  const collegeText = useCollegeFormText();
 
   const selectedCollege = useMemo(
     () => colleges.find((c) => c.id === collegeId),
     [colleges, collegeId],
   );
+  const selectedMajor = useMemo(() => majors.find((m) => m.id === majorId), [majors, majorId]);
   const collegeMajors = useMemo(() => {
     if (!selectedCollege) return [] as typeof majors;
     const scoped = majors.filter((m) => selectedCollege.majorIds.includes(m.id));
@@ -239,23 +293,23 @@ function Signup() {
     setMajorId("");
   }
 
-  const uniqueCountries = useMemo(
-    () => Array.from(new Set(colleges.map((c) => c.country).filter(Boolean))),
-    [colleges],
-  );
+  // B-08: a fixed list; the stored value stays the English name (what colleges use), the label follows the UI language.
+  const countryOptions = useMemo(() => {
+    const extra = colleges.map((c) => c.country).filter(Boolean);
+    return countryList(lang, extra);
+  }, [colleges, lang]);
 
   // Provider only
   const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState("");
   const [pricing, setPricing] = useState({ chat: "", zoom: "" });
   const [expertise, setExpertise] = useState("");
-  const [docs, setDocs] = useState<Record<string, File | null>>({
-    certificate: null,
-    transcript: null,
-    cv: null,
-    license: null,
-  });
+  const [profession, setProfession] = useState("");
+  const professions = useProfessions();
+  const [custom, setCustom] = useState<CustomAnswers>({});
+  const [languages, setLanguages] = useState("");
+  const [priceError, setPriceError] = useState(false);
+  const [certificate, setCertificate] = useState<File | null>(null);
+  const [certificateError, setCertificateError] = useState(false);
 
   // Student verify
   const [verify, setVerify] = useState(false);
@@ -272,7 +326,14 @@ function Signup() {
   async function registerAccount(role: "student" | "mentor", phone?: string) {
     const name = `${firstName} ${lastName}`.trim();
     if (googleSignup) {
-      return completeGoogleSignup({ code: googleSignup.code, name, role, phone, locale: lang });
+      return completeGoogleSignup({
+        code: googleSignup.code,
+        name,
+        role,
+        phone,
+        locale: lang,
+        age_confirmed: ageConfirmed,
+      });
     }
     return apiRequest<{ token: string }>("/auth/register", {
       method: "POST",
@@ -285,12 +346,17 @@ function Signup() {
         role,
         phone,
         locale: lang,
+        age_confirmed: ageConfirmed,
       },
     });
   }
 
   async function finishStudentSignup(event: React.FormEvent) {
     event.preventDefault();
+    if (majorDropped) {
+      setSubmitError(collegeText.majorNotOffered);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -306,6 +372,7 @@ function Signup() {
           major_id: /^\d+$/.test(majorId) ? Number(majorId) : null,
           study_year: YEAR_OPTIONS.indexOf(year) + 1 || null,
           locale: lang,
+          custom,
         },
       });
       if (verify && studentIdFile) {
@@ -325,6 +392,10 @@ function Signup() {
 
   async function finishProviderSignup(event: React.FormEvent) {
     event.preventDefault();
+    if (majorDropped) {
+      setSubmitError(collegeText.majorNotOffered);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -341,11 +412,21 @@ function Signup() {
           locale: lang,
         },
       });
+      if (Object.keys(custom).length > 0) {
+        await apiRequest("/onboarding/answers", { method: "PUT", body: { custom } });
+      }
       await apiRequest("/mentor/profile", {
         method: "PUT",
         body: {
-          profession: expertise.split(",")[0]?.trim() || "Mentor",
-          field: expertise.trim() || null,
+          // QA C-04: each answer goes to its own field. Profession is what the provider typed; "field" is the chosen
+          // major (not the expertise tags); expertise tags and languages are stored as lists.
+          profession: profession.trim() || "Provider",
+          field: selectedMajor?.name ?? null,
+          languages: languages
+            .split(/[,،;]/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, 10),
           university: selectedCollege?.name ?? null,
           college_id: collegeId ? Number(collegeId) : null,
           major_id: majorId ? Number(majorId) : null,
@@ -359,9 +440,9 @@ function Signup() {
           zoom_price: Number(pricing.zoom) || 0,
         },
       });
-      if (docs.certificate) {
+      if (certificate) {
         const form = new FormData();
-        form.append("certificate", docs.certificate);
+        form.append("certificate", certificate);
         await apiRequest("/mentor/profile/certificate", { method: "POST", body: form });
       }
       const me = await auth.refresh();
@@ -395,9 +476,11 @@ function Signup() {
           </>
         ) : (
           <>
-            {t.signupPage.stepCounter
-              .replace("{step}", String(step))
-              .replace("{total}", String(total))}
+            {step > total
+              ? ""
+              : t.signupPage.stepCounter
+                  .replace("{step}", String(step))
+                  .replace("{total}", String(total))}
           </>
         )
       }
@@ -448,9 +531,18 @@ function Signup() {
           )}
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              next();
+              const found: Record<string, string> = {};
+              if (!firstName.trim()) found.first = t.signupPage.errRequired;
+              if (!lastName.trim()) found.last = t.signupPage.errRequired;
+              if (!email.trim()) found.email = t.signupPage.errRequired;
+              else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+                found.email = t.signupPage.errEmail;
+              if (!googleSignup && password.length < 8) found.password = t.signupPage.errPassword;
+              setErrors(found);
+              if (Object.keys(found).length === 0) next();
             }}
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -458,23 +550,33 @@ function Signup() {
                 <Label htmlFor="first">{t.signupPage.firstName}</Label>
                 <Input
                   id="first"
-                  required
                   className="h-11"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Sara / שרה / سارة"
+                  placeholder={t.signupPage.firstNamePh}
+                  aria-invalid={!!errors.first}
                 />
+                {errors.first && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errors.first}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="last">{t.signupPage.lastName}</Label>
                 <Input
                   id="last"
-                  required
                   className="h-11"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Cohen / כהן / خان"
+                  placeholder={t.signupPage.lastNamePh}
+                  aria-invalid={!!errors.last}
                 />
+                {errors.last && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errors.last}
+                  </p>
+                )}
               </div>
             </div>
             <div className="space-y-2">
@@ -482,14 +584,19 @@ function Signup() {
               <Input
                 id="email"
                 type="email"
-                required
                 className="h-11"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t.signupPage.emailPlaceholder}
                 readOnly={!!googleSignup}
                 aria-readonly={!!googleSignup}
+                aria-invalid={!!errors.email}
               />
+              {errors.email && (
+                <p role="alert" className="text-xs text-destructive">
+                  {errors.email}
+                </p>
+              )}
               {googleSignup && (
                 <p className="text-xs text-muted-foreground">{t.signupPage.emailVerified}</p>
               )}
@@ -497,15 +604,20 @@ function Signup() {
             {!googleSignup && (
               <div className="space-y-2">
                 <Label htmlFor="password">{t.signupPage.passwordLabel}</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
-                  required
                   className="h-11"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t.signupPage.passwordPlaceholder}
+                  aria-invalid={!!errors.password}
+                  autoComplete="new-password"
                 />
+                {errors.password && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errors.password}
+                  </p>
+                )}
               </div>
             )}
             <Button type="submit" variant="hero" size="lg" className="w-full gap-2">
@@ -573,7 +685,16 @@ function Signup() {
               ))}
             </div>
           </div>
-          <StepFooter onBack={back} disabled={!role} />
+          <label className="mt-4 flex items-start gap-2 text-sm" data-testid="age-confirm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={ageConfirmed}
+              onChange={(e) => setAgeConfirmed(e.target.checked)}
+            />
+            {ageText.label.replace("{age}", String(minAge ?? 18))}
+          </label>
+          <StepFooter onBack={back} disabled={!role || !ageConfirmed} />
         </form>
       )}
 
@@ -581,27 +702,33 @@ function Signup() {
       {step === 3 && (
         <form
           className="space-y-4"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (!country) {
+              setErrors({ country: t.signupPage.errRequired });
+              return;
+            }
+            setErrors({});
             next();
           }}
         >
           <div className="space-y-2">
             <Label htmlFor="country">{t.signupPage.country}</Label>
-            <Input
+            <Combobox
               id="country"
-              required
-              className="h-11"
               value={country}
-              onChange={(e) => setCountry(e.target.value)}
+              onChange={setCountry}
+              options={countryOptions}
               placeholder={t.signupPage.countryPlaceholder}
-              list="signup-countries"
+              searchPlaceholder={t.signupPage.countrySearch}
+              emptyText={t.signupPage.countryEmpty}
             />
-            <datalist id="signup-countries">
-              {uniqueCountries.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            {errors.country && (
+              <p role="alert" className="text-xs text-destructive">
+                {errors.country}
+              </p>
+            )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
@@ -609,10 +736,10 @@ function Signup() {
               <Combobox
                 id="college"
                 value={collegeId}
-                onChange={setCollegeId}
+                onChange={pickCollege}
                 options={colleges.map((c) => ({
                   value: c.id,
-                  label: c.name,
+                  label: eduName(c.name, lang, c),
                   hint: c.country || undefined,
                 }))}
                 placeholder={t.signupPage.collegePlaceholder}
@@ -625,9 +752,9 @@ function Signup() {
               <Combobox
                 id="major"
                 value={majorId}
-                onChange={setMajorId}
+                onChange={pickMajor}
                 disabled={!selectedCollege}
-                options={collegeMajors.map((m) => ({ value: m.id, label: m.name }))}
+                options={collegeMajors.map((m) => ({ value: m.id, label: eduName(m.name, lang) }))}
                 placeholder={
                   selectedCollege ? t.signupPage.majorPlaceholder : t.signupPage.majorNeedsCollege
                 }
@@ -654,9 +781,9 @@ function Signup() {
                   <SelectValue placeholder={t.signupPage.studyYearPlaceholder} />
                 </SelectTrigger>
                 <SelectContent>
-                  {YEAR_OPTIONS.map((y) => (
+                  {YEAR_OPTIONS.map((y, i) => (
                     <SelectItem key={y} value={y}>
-                      {y}
+                      {t.signupPage.yearLabels[i] ?? y}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -665,45 +792,16 @@ function Signup() {
           </div>
 
           {role === "provider" && (
-            <div className="space-y-3 rounded-lg border border-border bg-secondary/40 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Phone className="h-4 w-4 text-primary" /> {t.signupPage.verifyPhone}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                <Input
-                  type="tel"
-                  className="h-11"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+972 5x xxx xxxx"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11"
-                  disabled={!phone}
-                  onClick={() => setOtpSent(true)}
-                >
-                  {otpSent ? t.signupPage.resendCode : t.signupPage.sendCode}
-                </Button>
-              </div>
-              {otpSent && (
-                <div className="space-y-2">
-                  <Label htmlFor="otp" className="text-xs">
-                    {t.signupPage.otpLabel}
-                  </Label>
-                  <Input
-                    id="otp"
-                    inputMode="numeric"
-                    maxLength={6}
-                    className="h-11 tracking-[0.4em]"
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                    placeholder="••••••"
-                  />
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">{t.signupPage.phoneNote}</p>
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t.signupPage.phoneOptional}</Label>
+              <Input
+                id="phone"
+                type="tel"
+                className="h-11"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+972 5x xxx xxxx"
+              />
             </div>
           )}
 
@@ -762,6 +860,7 @@ function Signup() {
             </div>
           )}
 
+          <CustomQuestions audience="student" value={custom} onChange={setCustom} />
           {submitError && (
             <p role="alert" className="text-sm text-destructive">
               {submitError}
@@ -769,7 +868,7 @@ function Signup() {
           )}
           <StepFooter
             onBack={back}
-            disabled={submitting || (verify && !studentIdFile)}
+            disabled={submitting || !!pendingFallback || (verify && !studentIdFile)}
             submitLabel={
               submitting ? t.signupPage.creatingAccount : t.signupPage.createStudentAccount
             }
@@ -783,9 +882,50 @@ function Signup() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!languages.trim()) {
+              setErrors({ languages: t.signupPage.errLanguages });
+              return;
+            }
+            setErrors({});
+            if (!certificate) {
+              setCertificateError(true);
+              return;
+            }
+            // QA C-03: a provider cannot finish with both prices at 0 (that would make them bookable for free by accident).
+            if (!(Number(pricing.chat) > 0 || Number(pricing.zoom) > 0)) {
+              setPriceError(true);
+              return;
+            }
+            setPriceError(false);
             next();
           }}
         >
+          <div className="space-y-2">
+            <Label htmlFor="profession">{t.signupPage.professionLabel}</Label>
+            <select
+              id="profession"
+              required
+              className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+              value={profession}
+              onChange={(e) => setProfession(e.target.value)}
+            >
+              <option value="">{t.signupPage.professionPlaceholder}</option>
+              {professions.map((p) => (
+                <option key={p.key} value={p.en}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="languages">{t.signupPage.languagesLabel}</Label>
+            <LanguageSelect id="languages" value={languages} onChange={setLanguages} />
+            {errors.languages && (
+              <p role="alert" className="text-xs text-destructive">
+                {errors.languages}
+              </p>
+            )}
+          </div>
           <div className="space-y-2">
             <Label htmlFor="expertise">{t.signupPage.expertise}</Label>
             <Input
@@ -822,66 +962,52 @@ function Signup() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{t.signupPage.pricingNote}</p>
+          {priceError && (
+            <p role="alert" className="text-sm text-destructive">
+              {t.signupPage.priceRequired}
+            </p>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="certificate">{t.signupPage.docs.certificate.label}</Label>
+            <p className="text-xs text-muted-foreground">{t.signupPage.certificateIntro}</p>
+            <label
+              htmlFor="certificate"
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground transition-colors hover:border-primary/50"
+            >
+              {certificate ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-primary" />
+                  <span className="truncate text-foreground">{certificate.name}</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4" />
+                  {t.signupPage.docs.certificate.upload}
+                </>
+              )}
+            </label>
+            <input
+              id="certificate"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              className="hidden"
+              onChange={(e) => {
+                setCertificate(e.target.files?.[0] ?? null);
+                setCertificateError(false);
+              }}
+            />
+            {certificateError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t.signupPage.certificateRequired}
+              </p>
+            )}
+          </div>
           <StepFooter onBack={back} />
         </form>
       )}
 
-      {/* ---------- STEP 5 (Provider): Documents ---------- */}
+      {/* ---------- STEP 5 (Provider): Payout placeholder + submit ---------- */}
       {step === 5 && role === "provider" && (
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            next();
-          }}
-        >
-          <p className="text-sm text-muted-foreground">{t.signupPage.docsIntro}</p>
-          {(
-            [
-              { key: "certificate", ...t.signupPage.docs.certificate, required: true },
-              { key: "transcript", ...t.signupPage.docs.transcript, required: true },
-              { key: "cv", ...t.signupPage.docs.cv, required: true },
-              { key: "license", ...t.signupPage.docs.license, required: false },
-            ] as const
-          ).map(({ key, label, upload, required }) => (
-            <div key={key} className="space-y-2">
-              <Label htmlFor={key}>
-                {label}{" "}
-                {!required && (
-                  <span className="text-xs text-muted-foreground">{t.signupPage.optional}</span>
-                )}
-              </Label>
-              <label
-                htmlFor={key}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground transition-colors hover:border-primary/50"
-              >
-                {docs[key] ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                    <span className="truncate text-foreground">{docs[key]!.name}</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-4 w-4" />
-                    {upload}
-                  </>
-                )}
-              </label>
-              <input
-                id={key}
-                type="file"
-                accept="image/*,.pdf,.doc,.docx"
-                className="hidden"
-                onChange={(e) => setDocs((d) => ({ ...d, [key]: e.target.files?.[0] ?? null }))}
-              />
-            </div>
-          ))}
-          <StepFooter onBack={back} />
-        </form>
-      )}
-
-      {/* ---------- STEP 6 (Provider): Payout placeholder + submit ---------- */}
-      {step === 6 && role === "provider" && (
         <form className="space-y-5" onSubmit={finishProviderSignup}>
           <div className="rounded-lg border border-border bg-secondary/40 p-4">
             <div className="flex items-start gap-3">
@@ -895,6 +1021,7 @@ function Signup() {
               {t.signupPage.payoutButton}
             </Button>
           </div>
+          <CustomQuestions audience="provider" value={custom} onChange={setCustom} />
           {submitError && (
             <p role="alert" className="text-sm text-destructive">
               {submitError}
@@ -902,14 +1029,14 @@ function Signup() {
           )}
           <StepFooter
             onBack={back}
-            disabled={submitting}
+            disabled={submitting || !!pendingFallback}
             submitLabel={submitting ? t.signupPage.submitting : t.signupPage.submitApplication}
           />
         </form>
       )}
 
-      {/* ---------- STEP 7 (Provider): Pending review ---------- */}
-      {step === 7 && role === "provider" && (
+      {/* ---------- STEP 6 (Provider): Pending review ---------- */}
+      {step === 6 && role === "provider" && (
         <div className="space-y-6 text-center">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-primary/10 text-primary">
             <Clock className="h-8 w-8" />

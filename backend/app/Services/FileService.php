@@ -27,6 +27,18 @@ class FileService
         'ogg' => 'audio/ogg',
     ];
 
+    /** MIME types the lecture upload pipeline accepts (Drive import reuses this list). */
+    public static function lectureAudioMimes(): array
+    {
+        return array_values(array_unique(self::ALLOWED_MIMES));
+    }
+
+    /** File extensions the lecture upload pipeline accepts. */
+    public static function lectureAudioExtensions(): array
+    {
+        return self::ALLOWED_EXTENSIONS;
+    }
+
     public function validateAudioFile(UploadedFile $file): array
     {
         $errors = [];

@@ -1,5 +1,5 @@
-import { dateLocale } from "@/lib/i18n-lang";
-import { useEffect, useRef, useState } from "react";
+import { dateLocale, dateOnlyLocale } from "@/lib/i18n-lang";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AskAiPanel,
+  buildGraphHtml,
+  type ApplyResult,
+  type GraphProposal,
+} from "@/components/app/AskAiPanel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,6 +41,8 @@ import {
   BookOpen,
   Save,
   Bot,
+  Wand2,
+  BarChart3,
   FolderInput,
   HelpCircle,
   FolderPlus,
@@ -51,7 +59,13 @@ import {
   AlignRight,
   PilcrowLeft,
   PilcrowRight,
-  Wand2,
+  Eraser,
+  Undo2,
+  Redo2,
+  Table,
+  ImagePlus,
+  FunctionSquare,
+  ChevronDown,
 } from "lucide-react";
 
 import {
@@ -61,14 +75,25 @@ import {
   type FolderDto,
   type QuizDto,
 } from "@/lib/student-api";
+
+// CM-B4: Highlight colour palette — matches the PDF blade CSS.
+const HIGHLIGHT_COLORS: { label: string; value: string; className: string }[] = [
+  { label: "Yellow", value: "#fef08a", className: "bg-yellow-200" },
+  { label: "Green", value: "#bbf7d0", className: "bg-green-200" },
+  { label: "Blue", value: "#bfdbfe", className: "bg-blue-200" },
+  { label: "Pink", value: "#fbcfe8", className: "bg-pink-200" },
+];
 import { toList } from "@/lib/api";
-import { apiDownload, ApiError } from "@/lib/api";
+import { apiDownload, apiRequest, ApiError } from "@/lib/api";
 import { isTalimiMobileApp } from "@/lib/mobile-app";
 import { cn } from "@/lib/utils";
 import { setChromeHidden } from "@/lib/ui-chrome";
 import { toast } from "sonner";
 import { announceStudentDataChange } from "@/lib/student-refresh";
+import { simplifyInlineMath } from "@/lib/math-text";
 import { fill, useAppT, tx } from "@/lib/i18n-app";
+import { SafeMarkdown } from "@/components/ui/safe-markdown";
+import { ShareByUsername } from "@/components/app/ShareByUsername";
 
 export const Route = createFileRoute("/summaries/$id")({
   head: () => ({ meta: [{ title: "Summary — Talimi" }] }),
@@ -107,6 +132,32 @@ function applyLanguageDirection(root: HTMLElement, fallback: "ltr" | "rtl") {
     block.style.direction = dir;
     if (!block.style.textAlign) block.style.textAlign = dir === "rtl" ? "right" : "left";
   });
+}
+
+/**
+ * The summary body is the whole point of this page, so a throttled (429), briefly
+ * unavailable (502/503) or dropped request is retried a few times, honouring Retry-After,
+ * instead of leaving the student with an empty page on a hard reload.
+ */
+async function loadWithRetry<T>(load: () => Promise<T>, tries = 4): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      const transient =
+        !(error instanceof ApiError) ||
+        error.status === 429 ||
+        error.status === 502 ||
+        error.status === 503 ||
+        error.status === 504;
+      if (!transient || attempt >= tries - 1) throw error;
+      const wait =
+        error instanceof ApiError && error.retryAfter
+          ? Math.min(error.retryAfter * 1000 + 250, 20_000)
+          : 1_200 * (attempt + 1);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 function escapeHtml(value: string) {
@@ -175,6 +226,8 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
       if (node.nodeType !== Node.TEXT_NODE) return;
       const value = node.textContent ?? "";
       if (!value.includes("**") && !value.includes("*")) return;
+      // Never touch code, formulas ($...$ keeps its * and _) or anything inside them.
+      if (value.includes("$") || block.closest("pre, code, .katex, math, [data-math]")) return;
       const span = document.createElement("span");
       span.innerHTML = value
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -220,7 +273,7 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
   const flushList = () => {
     if (!listBuffer.length) return;
     const ul = document.createElement("ul");
-    ul.className = "list-disc space-y-1 pl-5";
+    ul.className = "list-disc space-y-1 ps-5";
     listBuffer.forEach((li) => ul.appendChild(li));
     grouped.push(ul);
     listBuffer = [];
@@ -245,7 +298,7 @@ function beautifyHtml(html: string, fallbackDir: "ltr" | "rtl"): string {
 
 function SummaryDetail() {
   const { id } = Route.useParams();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState("");
@@ -258,10 +311,38 @@ function SummaryDetail() {
   const [courses, setCourses] = useState<CourseDto[]>([]);
   const [deckId, setDeckId] = useState<string | number | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  // Clickable timestamps (#t=SECONDS links in the summary) seek the owner's own recording.
+  const [lectureId, setLectureId] = useState<string | number | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const pendingSeek = useRef<number | null>(null);
+  const seekTo = useCallback(
+    async (seconds: number) => {
+      pendingSeek.current = seconds;
+      if (audioUrl && audioRef.current) {
+        audioRef.current.currentTime = seconds;
+        void audioRef.current.play().catch(() => undefined);
+        return;
+      }
+      if (lectureId == null) return;
+      try {
+        const r = await apiRequest<{ url: string }>(`/lectures/${lectureId}/audio-link`);
+        setAudioUrl(r.url);
+      } catch {
+        toast.error(
+          { en: "The recording is no longer available.", he: "ההקלטה אינה זמינה עוד.", ar: "التسجيل لم يعد متاحًا." }[
+            lang as "en" | "he" | "ar"
+          ] ?? "The recording is no longer available.",
+        );
+      }
+    },
+    [audioUrl, lectureId, lang],
+  );
   const [createdAt, setCreatedAt] = useState<string | null>(null);
 
   // Highlight → actions
   const [selection, setSelection] = useState<{ text: string } | null>(null);
+  // Legacy dialog state kept for the sidebar "Ask again" buttons; redirected to panel.
   const [askOpen, setAskOpen] = useState(false);
   const [askText, setAskText] = useState("");
   const [askQuestion, setAskQuestion] = useState("");
@@ -270,6 +351,25 @@ function SummaryDetail() {
   const [asking, setAsking] = useState(false);
   const [aiHistory, setAiHistory] = useState<AiHistoryEntryDto[] | null>(null);
   const [aiHistoryError, setAiHistoryError] = useState("");
+  // Persistent AI chat panel (CM-B3).
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelPreselected, setPanelPreselected] = useState<string | undefined>(undefined);
+  // AI-5: which selection action opened the panel (a nonce re-applies it for the same text).
+  const [panelMode, setPanelMode] = useState<"ask" | "rewrite" | "graph">("ask");
+  const [panelNonce, setPanelNonce] = useState(0);
+  const [panelInstruction, setPanelInstruction] = useState<string | undefined>(undefined);
+  function openSelectionAction(
+    mode: "ask" | "rewrite" | "graph",
+    text: string | undefined,
+    instruction?: string,
+  ) {
+    setPanelPreselected(text);
+    setPanelMode(mode);
+    setPanelInstruction(instruction);
+    setPanelNonce((n) => n + 1);
+    setPanelOpen(true);
+    setSelection(null);
+  }
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveText, setMoveText] = useState("");
   const [folders, setFolders] = useState<FolderDto[]>([]);
@@ -293,6 +393,15 @@ function SummaryDetail() {
   const quizIdRef = useRef<string | number | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const appliedHtmlRef = useRef<string | null>(null);
+  // Undo/redo history: snapshots of the formatted HTML. The browser's own undo stack does not see
+  // edits made by direct DOM changes (highlight, bold, alignment ...), so the editor keeps its own.
+  const historyRef = useRef<{ stack: string[]; index: number }>({ stack: [], index: -1 });
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  // CM-B4: colour-highlight picker state
+  const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
+  // CM-B4: image uploading indicator
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     setNativeMobileApp(isTalimiMobileApp());
@@ -303,11 +412,24 @@ function SummaryDetail() {
   useEffect(() => {
     const el = contentRef.current;
     if (!el || editing) return;
-    if (appliedHtmlRef.current === html) return;
+    // The guard only holds while the node still carries what we applied. A node that
+    // was remounted (or emptied by hydration) is blank, so it must be filled again;
+    // otherwise a hard reload could leave the summary body empty.
+    if (appliedHtmlRef.current === html && el.innerHTML !== "") return;
     if (el.innerHTML !== html) el.innerHTML = html;
     applyLanguageDirection(el, contentDir);
     appliedHtmlRef.current = el.innerHTML;
   }, [html, editing, loading, contentDir]);
+
+  // Cheap safety net on every render: if the editable node is ever blank while we
+  // hold content (a remount the effect above did not see), refill it.
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || editing || !html || el.innerHTML !== "") return;
+    el.innerHTML = html;
+    applyLanguageDirection(el, contentDir);
+    appliedHtmlRef.current = el.innerHTML;
+  });
 
   // Hide the mobile tab bar and assistant while the selection toolbar is up.
   useEffect(() => {
@@ -316,16 +438,21 @@ function SummaryDetail() {
   useEffect(() => () => setChromeHidden(false), []);
 
   useEffect(() => {
-    studentApi
-      .summary(id)
+    if (!/^\d+$/.test(String(id))) {
+      // Not a real summary id: show the normal "could not load" state instead of calling the API.
+      setLoadError("load-error");
+      setLoading(false);
+      return;
+    }
+    loadWithRetry(() => studentApi.summary(id))
       .then((summary) => {
         setTitle(summary.title);
         setRenameDraft(summary.title);
         const markdown = summary.content_markdown ?? "";
         setBody(markdown);
-        const nextHtml = summary.content_html?.trim()
-          ? summary.content_html
-          : markdownToHtml(markdown);
+        const nextHtml = simplifyInlineMath(
+          summary.content_html?.trim() ? summary.content_html : markdownToHtml(markdown),
+        );
         // Hebrew/Arabic lectures read right-to-left by default; fall back to
         // sniffing the text when the language wasn't recorded.
         const lang = (summary.language ?? "").toLowerCase();
@@ -349,6 +476,7 @@ function SummaryDetail() {
         setCourseDraft(summary.course?.name ?? "");
         setDeckId(summary.deck_id ?? null);
         setDuration(summary.lecture?.duration_seconds ?? null);
+        setLectureId(summary.lecture_id ?? null);
         setCreatedAt(summary.created_at ?? null);
         setFolders(summary.folders ?? []);
       })
@@ -405,8 +533,15 @@ function SummaryDetail() {
   async function share() {
     try {
       const result = await studentApi.shareSummary(id);
-      await navigator.clipboard?.writeText(result.share_url);
-      toast.success(t.summaryEditor.shareCopied);
+      try {
+        if (!navigator.clipboard) throw new Error("no-clipboard");
+        await navigator.clipboard.writeText(result.share_url);
+        toast.success(t.summaryEditor.shareCopied);
+      } catch {
+        // The link exists but the browser refused the clipboard: show it instead of a false
+        // "share failed" or a false "copied".
+        toast(result.share_url, { duration: 20000 });
+      }
     } catch (cause) {
       toast.error(cause instanceof ApiError ? tx(cause.message) : t.summaryEditor.shareFailed);
     }
@@ -460,6 +595,7 @@ function SummaryDetail() {
   }
 
   function discardFormatting() {
+    historyRef.current = { stack: [], index: -1 };
     setHtml(initialHtml);
     if (contentRef.current) {
       contentRef.current.innerHTML = initialHtml;
@@ -472,6 +608,7 @@ function SummaryDetail() {
     const el = contentRef.current;
     if (!el || editing) return;
     const nextHtml = beautifyHtml(el.innerHTML, contentDir);
+    commitHistory(nextHtml);
     el.innerHTML = nextHtml;
     appliedHtmlRef.current = nextHtml;
     setHtml(nextHtml);
@@ -547,8 +684,39 @@ function SummaryDetail() {
     return selectionRangeRef.current?.cloneRange() ?? null;
   }
 
+  /** Records the state after an edit so Undo/Redo can return to it (the pre-edit state is the baseline). */
+  function commitHistory(nextHtml: string) {
+    const h = historyRef.current;
+    if (h.stack.length === 0) {
+      h.stack.push(appliedHtmlRef.current ?? initialHtml ?? "");
+      h.index = 0;
+    }
+    if (h.stack[h.index] === nextHtml) return;
+    h.stack = h.stack.slice(0, h.index + 1);
+    h.stack.push(nextHtml);
+    if (h.stack.length > 100) h.stack.shift();
+    h.index = h.stack.length - 1;
+  }
+
+  function restoreHistory(index: number) {
+    const el = contentRef.current;
+    const h = historyRef.current;
+    if (!el || index < 0 || index >= h.stack.length) return;
+    h.index = index;
+    const snapshot = h.stack[index];
+    el.innerHTML = snapshot;
+    applyLanguageDirection(el, contentDir);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    setDirty(el.innerHTML !== initialHtml);
+    setSelection(null);
+    selectionRangeRef.current = null;
+    window.getSelection()?.removeAllRanges();
+  }
+
   function finishFormatting() {
     const nextHtml = contentRef.current?.innerHTML ?? html;
+    commitHistory(nextHtml);
     setHtml(nextHtml);
     setDirty(true);
     setSelection(null);
@@ -569,7 +737,7 @@ function SummaryDetail() {
     finishFormatting();
   }
 
-  function highlight() {
+  function highlight(color?: string) {
     const range = activeRange();
     if (!range || range.collapsed) return;
     const existing = (
@@ -577,19 +745,121 @@ function SummaryDetail() {
         ? range.commonAncestorContainer
         : range.commonAncestorContainer.parentElement) as HTMLElement | null
     )?.closest("mark");
-    if (existing) {
+
+    // If the range is already highlighted and no specific new colour requested, remove it.
+    if (existing && !color) {
       const text = document.createTextNode(existing.textContent ?? "");
       existing.replaceWith(text);
     } else {
-      const mark = document.createElement("mark");
-      try {
-        range.surroundContents(mark);
-      } catch {
-        mark.appendChild(range.extractContents());
-        range.insertNode(mark);
+      if (existing) {
+        // Re-colour an existing mark in-place.
+        existing.style.backgroundColor = color ?? "#fef08a";
+      } else {
+        const mark = document.createElement("mark");
+        mark.style.backgroundColor = color ?? "#fef08a";
+        try {
+          range.surroundContents(mark);
+        } catch {
+          mark.appendChild(range.extractContents());
+          range.insertNode(mark);
+        }
       }
     }
+    setHighlightPickerOpen(false);
     finishFormatting();
+  }
+
+  // CM-B4: Undo / redo via the browser's built-in command stack.
+  function undo() {
+    const h = historyRef.current;
+    if (h.index > 0) restoreHistory(h.index - 1);
+  }
+
+  function redo() {
+    const h = historyRef.current;
+    if (h.index < h.stack.length - 1) restoreHistory(h.index + 1);
+  }
+
+  /**
+   * Puts the caret at the end of the selected text (or where the selection was) so an inserted table,
+   * formula or image goes after it instead of replacing it.
+   */
+  function placeCaretAfterSelection() {
+    const el = contentRef.current;
+    if (!el) return;
+    el.focus();
+    const range = selectionRangeRef.current;
+    const sel = window.getSelection();
+    if (range && sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+      sel.collapseToEnd();
+    }
+  }
+
+  // CM-B4: Insert a 2-column, 3-row table at the caret.
+  function insertTable() {
+    const el = contentRef.current;
+    if (!el) return;
+    placeCaretAfterSelection();
+    const tableHtml =
+      `<table style="width:100%;border-collapse:collapse;margin:8px 0">` +
+      `<tr>` +
+      `<th style="border:1px solid #ccc;padding:6px;background:#f5f5f5">Header 1</th>` +
+      `<th style="border:1px solid #ccc;padding:6px;background:#f5f5f5">Header 2</th>` +
+      `</tr>` +
+      `<tr>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `</tr>` +
+      `<tr>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `<td style="border:1px solid #ccc;padding:6px">Cell</td>` +
+      `</tr>` +
+      `</table><p></p>`;
+    document.execCommand("insertHTML", false, tableHtml);
+    finishFormatting();
+    setSelection(null);
+  }
+
+  // CM-B4: Insert a LaTeX math placeholder the student can edit.
+  function insertMath() {
+    const el = contentRef.current;
+    if (!el) return;
+    placeCaretAfterSelection();
+    // Insert a $formula$ span so simplifyInlineMath will render it on reload.
+    document.execCommand("insertHTML", false, `<span>$formula$</span>`);
+    finishFormatting();
+    setSelection(null);
+  }
+
+  // CM-B4: Image insertion — trigger a hidden file input, then upload.
+  function triggerImageInsert() {
+    imageInputRef.current?.click();
+  }
+
+  async function handleImageFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Reset input so the same file can be re-selected if needed.
+    event.target.value = "";
+
+    setUploadingImage(true);
+    try {
+      const result = await studentApi.uploadSummaryImage(id, file);
+      const el = contentRef.current;
+      if (!el) return;
+      placeCaretAfterSelection();
+      const imgHtml = `<img src="${result.url}" alt="${file.name.replace(/"/g, "")}" style="max-width:100%;height:auto" />`;
+      document.execCommand("insertHTML", false, imgHtml);
+      finishFormatting();
+      setSelection(null);
+    } catch {
+      toast.error(t.summaryEditor.imageUploadFailed ?? "Image upload failed");
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   function selectionBlocks(): HTMLElement[] {
@@ -677,12 +947,80 @@ function SummaryDetail() {
   }
 
   function openAsk() {
-    setAskText(selection?.text ?? "");
+    // Open the persistent panel instead of the old modal dialog.
+    // If text is selected, pre-fill it and default to rewrite mode.
+    const selectedText = selection?.text;
+    setPanelPreselected(selectedText ?? undefined);
+    setPanelOpen(true);
+    setSelection(null);
+    // Keep old dialog state in sync for sidebar "Ask again" buttons.
+    setAskText(selectedText ?? "");
     setAskQuestion("");
     setAskAnswer("");
     setAskError("");
-    setAskOpen(true);
-    setSelection(null);
+  }
+
+  /**
+   * Save what is in the editor right now. On failure the editor goes back to `previousHtml`, so the page never shows a
+   * change that the server does not have (AI-4/AI-5: success is reported only after this resolves true).
+   */
+  async function persistEditor(previousHtml: string): Promise<boolean> {
+    const el = contentRef.current;
+    if (!el) return false;
+    const nextHtml = el.innerHTML;
+    const nextMarkdown = htmlToMarkdown(nextHtml);
+    try {
+      await studentApi.updateSummary(id, { content_html: nextHtml, content_markdown: nextMarkdown });
+      setBody(nextMarkdown);
+      setInitialHtml(nextHtml);
+      setDirty(false);
+      return true;
+    } catch {
+      el.innerHTML = previousHtml;
+      applyLanguageDirection(el, contentDir);
+      appliedHtmlRef.current = el.innerHTML;
+      setHtml(el.innerHTML);
+      return false;
+    }
+  }
+
+  /** Apply a rewrite proposal from the AI panel to the selected passage ONLY, then save it. */
+  async function applyRewrite(original: string, proposedText: string): Promise<ApplyResult> {
+    const el = contentRef.current;
+    if (!el) return { ok: false, reason: "save_failed" };
+    // The proposal is model output (and can be steered by the document text): it is only ever text.
+    const proposed = proposedText
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br>");
+    const previousHtml = el.innerHTML;
+    const escaped = escapeHtml(original).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const replaced = previousHtml.replace(new RegExp(escaped), () => proposed);
+    // No exact match: change NOTHING (never append text somewhere else) and say so.
+    if (replaced === previousHtml) return { ok: false, reason: "not_found" };
+    el.innerHTML = replaced;
+    applyLanguageDirection(el, contentDir);
+    commitHistory(el.innerHTML);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    const saved = await persistEditor(previousHtml);
+    return saved ? { ok: true } : { ok: false, reason: "save_failed" };
+  }
+
+  /** Insert a chart (an inline PNG) at the end of the summary and save it. */
+  async function applyGraph(proposal: GraphProposal): Promise<ApplyResult> {
+    const el = contentRef.current;
+    if (!el) return { ok: false, reason: "save_failed" };
+    const previousHtml = el.innerHTML;
+    el.innerHTML = previousHtml + buildGraphHtml(proposal);
+    applyLanguageDirection(el, contentDir);
+    commitHistory(el.innerHTML);
+    appliedHtmlRef.current = el.innerHTML;
+    setHtml(el.innerHTML);
+    const saved = await persistEditor(previousHtml);
+    if (saved) toast.success(t.aiPanel?.graphInserted ?? "Graph inserted.");
+    return saved ? { ok: true } : { ok: false, reason: "save_failed" };
   }
 
   // Loaded with the page, then kept in step locally as questions are asked or removed.
@@ -695,6 +1033,11 @@ function SummaryDetail() {
 
   async function loadAiHistory() {
     setAiHistoryError("");
+    // A malformed id (for example a sample card id) never reaches the API.
+    if (!/^\d+$/.test(String(id))) {
+      setAiHistory([]);
+      return;
+    }
     try {
       setAiHistory(await studentApi.aiHistory(id));
     } catch (cause) {
@@ -730,7 +1073,7 @@ function SummaryDetail() {
         summary_id: id,
         ...(selection ? { selection } : {}),
       });
-      setAskAnswer(result.answer);
+      setAskAnswer(result.answer ?? "");
       // The server kept it; mirror that at the top of the list without a refetch.
       if (result.history_id) {
         setAiHistory((current) => [
@@ -738,7 +1081,10 @@ function SummaryDetail() {
             id: result.history_id as number,
             question,
             selection: selection ?? null,
-            answer: result.answer,
+            answer: result.answer ?? "",
+            action: "ask" as const,
+            proposal: null,
+            thread_id: null,
             created_at: new Date().toISOString(),
           },
           ...(current ?? []),
@@ -801,7 +1147,7 @@ function SummaryDetail() {
   return (
     <AppShell
       title={t.summaryEditor.title}
-      activeLabel="Summaries"
+      activeLabel="Study"
       action={
         <div className="flex items-center gap-2">
           <Button
@@ -906,7 +1252,7 @@ function SummaryDetail() {
             )}
             {createdAt && (
               <Badge variant="secondary">
-                {new Date(createdAt).toLocaleDateString(dateLocale())}
+                {new Date(createdAt).toLocaleDateString(dateOnlyLocale())}
               </Badge>
             )}
           </div>
@@ -928,11 +1274,8 @@ function SummaryDetail() {
               variant="soft"
               size="sm"
               onClick={() => {
-                setAskText("");
-                setAskQuestion("");
-                setAskAnswer("");
-                setAskError("");
-                setAskOpen(true);
+                setPanelPreselected(undefined);
+                setPanelOpen(true);
               }}
             >
               <Sparkles className="h-4 w-4" /> {t.summaryEditor.askAi}
@@ -1031,13 +1374,43 @@ function SummaryDetail() {
                             {t.summaryEditor.discard}
                           </Button>
                         )}
+                        {/* Undo / Redo stay reachable without a text selection */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title={t.summaryEditorB8.undo}
+                          aria-label={t.summaryEditorB8.undo}
+                          data-testid="summary-undo"
+                          disabled={saving || historyRef.current.index <= 0}
+                          onClick={undo}
+                        >
+                          <Undo2 className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title={t.summaryEditorB8.redo}
+                          aria-label={t.summaryEditorB8.redo}
+                          data-testid="summary-redo"
+                          disabled={
+                            saving ||
+                            historyRef.current.index >= historyRef.current.stack.length - 1
+                          }
+                          onClick={redo}
+                        >
+                          <Redo2 className="h-4 w-4" />
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={saving || editing}
                           onClick={beautifyContent}
+                          title={t.summaryEditor.beautifyHint}
+                          data-testid="summary-beautify"
                         >
-                          <Wand2 className="h-4 w-4" /> {t.summaryEditor.beautify}
+                          <Eraser className="h-4 w-4" /> {t.summaryEditor.beautify}
                         </Button>
                         <Button
                           variant={dirty ? "brand" : "outline"}
@@ -1073,10 +1446,34 @@ function SummaryDetail() {
                             <Sparkles className="h-3.5 w-3.5" /> {t.summaryEditor.tip}
                           </p>
                         )}
+                        {audioUrl && (
+                          <audio
+                            ref={audioRef}
+                            data-testid="summary-audio"
+                            className="sticky top-16 z-20 mb-3 w-full"
+                            src={audioUrl}
+                            controls
+                            preload="metadata"
+                            onLoadedMetadata={() => {
+                              if (pendingSeek.current != null && audioRef.current) {
+                                audioRef.current.currentTime = pendingSeek.current;
+                                void audioRef.current.play().catch(() => undefined);
+                                pendingSeek.current = null;
+                              }
+                            }}
+                          />
+                        )}
                         <div
                           ref={contentRef}
                           dir={contentDir}
                           style={{ textAlign: contentDir === "rtl" ? "right" : undefined }}
+                          onClickCapture={(e) => {
+                            const a = (e.target as HTMLElement).closest?.('a[href^="#t="]');
+                            if (!a || editing) return;
+                            e.preventDefault();
+                            const s = Number((a.getAttribute("href") ?? "").slice(3));
+                            if (Number.isFinite(s) && s >= 0) void seekTo(s);
+                          }}
                           onMouseUp={onSelect}
                           onTouchEnd={onTouchSelectionEnd}
                           onKeyUp={onSelect}
@@ -1104,6 +1501,31 @@ function SummaryDetail() {
                           onMouseDown={(e) => e.preventDefault()}
                         >
                           <div className="mx-auto flex w-max min-w-max items-center gap-2 sm:gap-3">
+                            {/* Undo / Redo — CM-B4 */}
+                            <div className="flex items-center gap-0.5">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditorB8.undo}
+                                aria-label={t.summaryEditorB8.undo}
+                                onClick={undo}
+                              >
+                                <Undo2 className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={t.summaryEditorB8.redo}
+                                aria-label={t.summaryEditorB8.redo}
+                                onClick={redo}
+                              >
+                                <Redo2 className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            {/* Bold / Italic / Underline */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1132,17 +1554,50 @@ function SummaryDetail() {
                               >
                                 <Underline className="h-5 w-5" />
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-10 w-10"
-                                title={t.summaryEditor.highlight}
-                                onClick={highlight}
-                              >
-                                <Highlighter className="h-5 w-5" />
-                              </Button>
+                              {/* CM-B4: Multi-colour highlight picker */}
+                              <div className="relative">
+                                <div className="flex items-center">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-8 rounded-e-none"
+                                    title={t.summaryEditor.highlight}
+                                    onClick={() => highlight()}
+                                  >
+                                    <Highlighter className="h-5 w-5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-10 w-6 rounded-s-none px-0"
+                                    title="Highlight colour"
+                                    onClick={() => setHighlightPickerOpen((o) => !o)}
+                                  >
+                                    <ChevronDown className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                                {highlightPickerOpen && (
+                                  <div className="absolute bottom-full mb-1 start-0 flex gap-1 rounded-lg border border-border bg-background p-1.5 shadow-lg">
+                                    {HIGHLIGHT_COLORS.map((c) => (
+                                      <button
+                                        key={c.value}
+                                        className={cn(
+                                          "h-6 w-6 rounded-full border border-border",
+                                          c.className,
+                                        )}
+                                        title={c.label}
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          highlight(c.value);
+                                        }}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* Alignment */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1173,6 +1628,7 @@ function SummaryDetail() {
                               </Button>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* Direction */}
                             <div className="flex items-center gap-0.5 sm:gap-1">
                               <Button
                                 variant="ghost"
@@ -1194,14 +1650,82 @@ function SummaryDetail() {
                               </Button>
                             </div>
                             <Separator orientation="vertical" className="h-6" />
+                            {/* CM-B4: Insert table / image / math */}
+                            <div className="flex items-center gap-0.5 sm:gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title="Insert table"
+                                onClick={insertTable}
+                              >
+                                <Table className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title={uploadingImage ? "Uploading…" : "Insert image"}
+                                disabled={uploadingImage}
+                                onClick={triggerImageInsert}
+                              >
+                                <ImagePlus className="h-5 w-5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
+                                title="Insert math formula ($…$)"
+                                onClick={insertMath}
+                              >
+                                <FunctionSquare className="h-5 w-5" />
+                              </Button>
+                            </div>
+                            <Separator orientation="vertical" className="h-6" />
+                            {/* Ask AI / Move / Done */}
                             <div className="flex items-center gap-1">
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-10 gap-1.5"
-                                onClick={openAsk}
+                                data-testid="selection-ask"
+                                onClick={() => openSelectionAction("ask", selection?.text)}
                               >
-                                <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
+                                <Bot className="h-4 w-4" /> {t.aiPanel.askAboutThis}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                data-testid="selection-change"
+                                onClick={() => openSelectionAction("rewrite", selection?.text)}
+                              >
+                                <Wand2 className="h-4 w-4" /> {t.aiPanel.changeThis}
+                              </Button>
+                              {([
+                                ["quickSimplify", "Simplify this passage."],
+                                ["quickShorten", "Shorten this passage."],
+                                ["quickTranslate", "Translate this passage."],
+                                ["quickFix", "Fix mistakes in this passage."],
+                              ] as const).map(([key, instruction]) => (
+                                <Button
+                                  key={key}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-10"
+                                  onClick={() => openSelectionAction("rewrite", selection?.text, instruction)}
+                                >
+                                  {t.aiPanel[key]}
+                                </Button>
+                              ))}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-10 gap-1.5"
+                                data-testid="selection-visual"
+                                onClick={() => openSelectionAction("graph", selection?.text)}
+                              >
+                                <BarChart3 className="h-4 w-4" /> {t.aiPanel.createVisual}
                               </Button>
                               <Button
                                 variant="ghost"
@@ -1224,6 +1748,14 @@ function SummaryDetail() {
                           </div>
                         </div>
                       )}
+                      {/* CM-B4: Hidden file input for image upload */}
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        className="hidden"
+                        onChange={handleImageFileSelected}
+                      />
                     </>
                   )}
                 </Card>
@@ -1253,7 +1785,34 @@ function SummaryDetail() {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-6">
+          <div className="space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+            {/* AI Chat Panel toggle card */}
+            <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
+              <Bot className="h-6 w-6 text-primary" />
+              <h3 className="mt-2 font-bold">{t.aiPanel?.title ?? t.summaryEditor.askAi}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t.aiPanel?.emptyState ?? "Ask anything about this summary."}
+              </p>
+              <Button
+                variant={panelOpen ? "outline" : "brand"}
+                size="sm"
+                className="mt-4 w-full"
+                onClick={() => {
+                  if (panelOpen) {
+                    setPanelOpen(false);
+                  } else {
+                    setPanelPreselected(undefined);
+                    setPanelOpen(true);
+                  }
+                }}
+              >
+                <Sparkles className="h-4 w-4" />
+                {panelOpen
+                  ? (t.aiPanel?.closePanel ?? "Close AI Chat")
+                  : (t.aiPanel?.openPanel ?? "Open AI Chat")}
+              </Button>
+            </Card>
+
             <Card className="border-border/70 bg-gradient-hero p-5 shadow-soft">
               <Sparkles className="h-6 w-6 text-primary" />
               <h3 className="mt-2 font-bold">{t.summaryEditor.quizCardTitle}</h3>
@@ -1267,6 +1826,8 @@ function SummaryDetail() {
                 <Check className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
               </Button>
             </Card>
+
+            <ShareByUsername summaryId={Number(id)} />
 
             {/* Everything asked about this summary through Ask AI, newest first. */}
             <Card className="border-border/70 p-5 shadow-soft">
@@ -1319,9 +1880,7 @@ function SummaryDetail() {
                         })}
                       </p>
                     )}
-                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90">
-                      {entry.answer}
-                    </p>
+                    <SafeMarkdown text={entry.answer} className="mt-2 text-foreground/90" />
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground">
                         {entry.created_at
@@ -1354,7 +1913,47 @@ function SummaryDetail() {
         </div>
       </div>
 
-      {/* Ask AI dialog */}
+      {/* STUDENT-AI-1: on phones the sidebar sits below the text, so the actions are pinned above the tab bar. */}
+      <div
+        data-testid="summary-mobile-actions"
+        className="fixed inset-x-0 bottom-16 z-40 flex gap-2 border-t border-border bg-background/95 p-2 backdrop-blur-xl lg:hidden"
+      >
+        <Button
+          variant="brand"
+          size="sm"
+          className="h-auto min-h-9 flex-1 whitespace-normal py-2"
+          onClick={() => {
+            setPanelPreselected(undefined);
+            setPanelOpen(true);
+          }}
+        >
+          <Bot className="h-4 w-4" /> {t.summaryEditor.askAi}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto min-h-9 flex-1 whitespace-normal py-2"
+          onClick={() => void generateQuestions()}
+        >
+          <Check className="h-4 w-4" /> {t.summaryEditor.generateQuestions}
+        </Button>
+      </div>
+
+      {/* Persistent AI chat panel (CM-B3) */}
+      <AskAiPanel
+        summaryId={id}
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        onApplyRewrite={applyRewrite}
+        onApplyGraph={applyGraph}
+        onTitleChanged={setTitle}
+        preselectedText={panelPreselected}
+        preselectedMode={panelMode}
+        preselectedNonce={panelNonce}
+        preselectedInstruction={panelInstruction}
+      />
+
+      {/* Ask AI dialog — kept for backward compat (sidebar "Ask again" links redirect to panel) */}
       <Dialog open={askOpen} onOpenChange={setAskOpen}>
         <DialogContent>
           <DialogHeader>

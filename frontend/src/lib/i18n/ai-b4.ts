@@ -19,6 +19,12 @@ const phrases = [
     "تعذّر على المساعد الإجابة. يرجى المحاولة مرة أخرى.",
     "העוזר לא הצליח לענות. נסו שוב.",
   ],
+  // Batch 12 (AR/HE unreviewed plain translations).
+  [
+    "AI daily quota reached. Please try again later.",
+    "تم بلوغ حصة الذكاء الاصطناعي اليومية. يرجى المحاولة لاحقًا.",
+    "הגעתם למכסת הבינה המלאכותית היומית. נסו שוב מאוחר יותר.",
+  ],
   [
     "The glossary generator is busy right now. Please try again in a moment.",
     "مولّد المصطلحات مشغول حاليًا. يرجى المحاولة مرة أخرى بعد قليل.",

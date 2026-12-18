@@ -1,3 +1,4 @@
+import { useMessageUnread } from "@/lib/message-unread";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -34,8 +35,14 @@ import {
   Clock,
   AlertTriangle,
   Lock,
+  ClipboardList,
+  PanelLeft,
+  PanelLeftClose,
+  Plug,
+  SlidersHorizontal,
+  ListChecks,
 } from "lucide-react";
-import { Logo } from "@/components/brand/Logo";
+import { Logo, LogoIcon } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -49,10 +56,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NotificationsMenu } from "@/components/app/NotificationsMenu";
 import { UploadIndicator } from "@/components/app/UploadIndicator";
 import { hasActiveTransfer, useUploadJobs } from "@/lib/upload-manager";
 import { AssistantBot } from "@/components/app/AssistantBot";
+import { UsernamePrompt } from "@/components/app/UsernamePrompt";
 import { GlobalSearch } from "@/components/app/GlobalSearch";
 import { LanguageSwitcher } from "@/components/brand/LanguageSwitcher";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
@@ -67,10 +76,13 @@ import { fill, tx, useAppT } from "@/lib/i18n-app";
 
 export type AppRole = "student" | "mentor" | "admin";
 
-/** Which account roles may render each shell. Admins can see every side; students only the learning side. */
+/**
+ * Which account roles may render each shell. Strictly one-to-one: a student, a mentor and an
+ * admin each see only their own shell and navigation (RoleGate enforces the same at route level).
+ */
 const shellAccess: Record<AppRole, AppRole[]> = {
-  student: ["student", "mentor", "admin"],
-  mentor: ["mentor", "admin"],
+  student: ["student"],
+  mentor: ["mentor"],
   admin: ["admin"],
 };
 
@@ -85,11 +97,11 @@ type NavItem = {
 const studentNav: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
   { label: "Recordings", to: "/record", icon: Mic },
-  { label: "Summaries", to: "/summaries", icon: FileText },
-  { label: "WhatsApp Summaries", to: "/whatsapp-summaries", icon: MessagesSquare },
-  { label: "My Books", to: "/books", icon: BookMarked },
+  // "Study" unifies Summaries / My Books / WhatsApp Summaries / Study Tools in one workspace.
+  // CM-B2-06: reduces sidebar clutter. Old routes remain bookmarkable.
+  { label: "Study", to: "/study", icon: GraduationCap },
   { label: "Courses", to: "/courses", icon: BookOpen },
-  { label: "Study Tools", to: "/study", icon: GraduationCap },
+  { label: "Planner", to: "/planner", icon: ClipboardList },
   { label: "Community", to: "/community", icon: Users },
   { label: "Providers", to: "/mentors", icon: Users },
   { label: "My sessions", to: "/sessions", icon: CalendarClock },
@@ -98,7 +110,7 @@ const studentNav: NavItem[] = [
   { label: "Messages", to: "/messages", icon: MessagesSquare },
   { label: "Notifications", to: "/notifications", icon: Bell },
   { label: "Profile", to: "/profile", icon: UserCircle },
-  { label: "Subscription", to: "/pricing", icon: CreditCard },
+  { label: "Subscription", to: "/profile/subscription", icon: CreditCard },
   { label: "Report a problem", to: "#report", icon: Bug, assistant: "report" },
 ];
 
@@ -131,6 +143,13 @@ const adminNav: NavItem[] = [
   { label: "Blog", to: "/admin/blog", icon: PenSquare },
   { label: "Community", to: "/admin/community", icon: Flag },
   { label: "Assistant bot", to: "/admin/chatbot", icon: Bot },
+  { label: "Expenses", to: "/admin/expenses", icon: DollarSign },
+  { label: "Subjects", to: "/admin/subjects", icon: BookOpen },
+  { label: "Plans", to: "/admin/plans", icon: DollarSign },
+  { label: "Registration forms", to: "/admin/onboarding", icon: ListChecks },
+  { label: "Platform Settings", to: "/admin/settings", icon: SlidersHorizontal },
+  { label: "Integrations", to: "/admin/integrations", icon: Plug },
+  { label: "WhatsApp", to: "/admin/whatsapp", icon: MessagesSquare },
 ];
 
 /** Provider pages a not-yet-active mentor may still open: overview, profile (to fix and resubmit) and settings. */
@@ -262,39 +281,19 @@ export function ProviderStatusCard({
   );
 }
 
-const roleConfig: Record<
-  AppRole,
-  { nav: NavItem[]; name: string; sub: string; initials: string; home: string }
-> = {
-  student: {
-    nav: studentNav,
-    name: "Reem A.",
-    sub: "Advanced Student",
-    initials: "RA",
-    home: "/profile",
-  },
-  mentor: {
-    nav: mentorNav,
-    name: "Dr. Chen",
-    sub: "Psychologist · Mentor",
-    initials: "DC",
-    home: "/mentor",
-  },
-  admin: {
-    nav: adminNav,
-    name: "Admin",
-    sub: "Platform Administrator",
-    initials: "AD",
-    home: "/admin",
-  },
+const roleConfig: Record<AppRole, { nav: NavItem[]; home: string }> = {
+  student: { nav: studentNav, home: "/profile" },
+  mentor: { nav: mentorNav, home: "/mentor" },
+  admin: { nav: adminNav, home: "/admin" },
 };
 
 const mobileTabs: Record<AppRole, NavItem[]> = {
   student: [
     { label: "Home", to: "/dashboard", icon: LayoutDashboard },
-    { label: "Summaries", to: "/summaries", icon: FileText },
     { label: "Record", to: "/record", icon: Mic },
+    // "Study" covers Summaries + Books + Study Tools in the unified workspace.
     { label: "Study", to: "/study", icon: GraduationCap },
+    { label: "Planner", to: "/planner", icon: ClipboardList },
     { label: "Profile", to: "/profile", icon: UserCircle },
   ],
   mentor: [
@@ -317,8 +316,11 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { nav: navLabel, t } = useAppT();
   const tabs = mobileTabs[role];
+  const messageUnread = useMessageUnread();
   const active = tabs.reduce<string | null>((best, tab) => {
-    const match = pathname === tab.to || pathname.startsWith(`${tab.to}/`);
+    // PROVIDER-MB-3: the home tab only owns its own page, otherwise it lights up on Settings, Students, ...
+    const isHome = tab.to === "/mentor" || tab.to === "/dashboard" || tab.to === "/admin";
+    const match = pathname === tab.to || (!isHome && pathname.startsWith(`${tab.to}/`));
     if (!match) return best;
     if (!best || tab.to.length > best.length) return tab.to;
     return best;
@@ -347,7 +349,7 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
               >
                 <span
                   className={cn(
-                    "grid h-9 w-9 shrink-0 place-items-center rounded-2xl transition-all",
+                    "relative grid h-9 w-9 shrink-0 place-items-center rounded-2xl transition-all",
                     isPrimary
                       ? "bg-gradient-brand text-primary-foreground shadow-glow"
                       : isActive
@@ -356,8 +358,18 @@ function MobileTabBar({ role, isLocked }: { role: AppRole; isLocked?: (to: strin
                   )}
                 >
                   <tab.icon className="h-[18px] w-[18px]" />
+                  {(tab.to === "/messages" || tab.to === "/mentor/messages") && messageUnread > 0 && (
+                    <span
+                      aria-label={fill(t.a11y.unreadBadge, { count: messageUnread })}
+                      className="absolute -end-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-0.5 text-[9px] font-bold text-primary-foreground"
+                    >
+                      {messageUnread > 99 ? "99+" : messageUnread}
+                    </span>
+                  )}
                 </span>
-                <span className="w-full truncate text-center">{navLabel(tab.label)}</span>
+                <span className="line-clamp-2 w-full break-words text-center leading-tight">
+                  {navLabel(tab.label)}
+                </span>
               </Link>
             </li>
           );
@@ -372,22 +384,105 @@ function SidebarNav({
   activeLabel,
   onNavigate,
   isLocked,
+  collapsed,
+  tooltipSide,
 }: {
   nav: NavItem[];
   activeLabel: string;
   onNavigate?: () => void;
   /** Items that lead to a gated provider page: still navigable, but muted. */
   isLocked?: (to: string) => boolean;
+  /** When true render icon-only mode with tooltips. */
+  collapsed?: boolean;
+  /** Which side tooltips appear on (RTL-aware). Defaults to "right". */
+  tooltipSide?: "left" | "right";
 }) {
   const { unreadCount } = useNotifications();
+  const messageUnread = useMessageUnread();
+  const countFor = (to: string) =>
+    to === "/notifications" ? unreadCount : to === "/messages" || to === "/mentor/messages" ? messageUnread : 0;
   const { nav: navLabel, t } = useAppT();
+  const side = tooltipSide ?? "right";
+
+  if (collapsed) {
+    return (
+      <nav
+        aria-label={t.a11y.primaryNav}
+        className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-3"
+      >
+        {nav.map((n) => {
+          const active = n.label === activeLabel;
+          const count = countFor(n.to);
+          const locked = isLocked?.(n.to) ?? false;
+          const label = navLabel(n.label);
+
+          if (n.assistant) {
+            return (
+              <Tooltip key={n.label}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      openAssistant(n.assistant!);
+                    }}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  >
+                    <n.icon className="h-[18px] w-[18px]" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side={side}>{label}</TooltipContent>
+              </Tooltip>
+            );
+          }
+
+          return (
+            <Tooltip key={n.label}>
+              <TooltipTrigger asChild>
+                <Link
+                  to={n.to}
+                  onClick={onNavigate}
+                  title={locked ? t.providerStatus.lockedNav : undefined}
+                  className={cn(
+                    "relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors",
+                    active
+                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-soft"
+                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    locked && "opacity-50",
+                  )}
+                >
+                  <n.icon className="h-[18px] w-[18px]" />
+                  {count > 0 && (
+                    <span
+                      aria-label={fill(t.a11y.unreadBadge, { count })}
+                      className="absolute -end-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-0.5 text-[9px] font-bold text-primary-foreground"
+                    >
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side={side}>
+                {label}
+                {count > 0 ? ` (${count})` : ""}
+                {locked ? ` · ${t.providerStatus.lockedNav}` : ""}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
-    <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
+    <nav
+      aria-label={t.a11y.primaryNav}
+      className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3"
+    >
       {nav.map((n) => {
         const active = n.label === activeLabel;
         // Live unread counter on the Notifications entry.
-        const count = n.to === "/notifications" ? unreadCount : 0;
+        const count = countFor(n.to);
         if (n.assistant) {
           return (
             <button
@@ -464,18 +559,23 @@ export function AppShell({
   children,
   action,
   activeLabel,
-  role = "student",
+  role: roleProp = "student",
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
   activeLabel?: string;
-  role?: AppRole;
+  /** `"auto"` is for pages shared by several roles: they render inside the signed-in user's own shell. */
+  role?: AppRole | "auto";
 }) {
   const phoneViewport = usePhoneViewport();
   const [open, setOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [nativeMobileApp, setNativeMobileApp] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("talimi:sidebar-collapsed") === "true";
+  });
   const auth = useAuth();
   const { t, dir } = useAppT();
   const uploadJobs = useUploadJobs();
@@ -483,11 +583,19 @@ export function AppShell({
   const chromeHidden = useChromeHidden();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const role: AppRole =
+    roleProp === "auto"
+      ? auth.user?.role === "mentor"
+        ? "mentor"
+        : auth.user?.role === "admin"
+          ? "admin"
+          : "student"
+      : roleProp;
   const cfg = roleConfig[role];
   const mobileHome = role === "mentor" ? "/mentor" : role === "admin" ? "/admin" : "/dashboard";
   const dashboardHome = dashboardRouteForUser(auth.user);
   const showMobileBack = nativeMobileApp && pathname !== mobileHome;
-  const displayedName = auth.user?.name ?? cfg.name;
+  const displayedName = auth.user?.name ?? "";
   const roleSub =
     role === "mentor"
       ? t.shell.mentorSub
@@ -495,13 +603,12 @@ export function AppShell({
         ? t.shell.adminSub
         : t.shell.studentSub;
   const displayedSub = role === "student" && auth.me?.plan ? tx(auth.me.plan.name) : roleSub;
-  const displayedInitials =
-    displayedName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || cfg.initials;
+  const displayedInitials = displayedName
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   // Provider pages stay locked until an admin has approved the certificate AND
   // switched on the provider plan. Admins are never gated, and the overview,
@@ -527,6 +634,12 @@ export function AppShell({
       return;
     }
     void signOut();
+  }
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    window.localStorage.setItem("talimi:sidebar-collapsed", String(next));
   }
 
   function goBack() {
@@ -568,9 +681,7 @@ export function AppShell({
       <div className="grid min-h-screen place-items-center bg-background px-4">
         <div className="max-w-sm text-center">
           <h1 className="font-display text-2xl font-bold">{t.shell.noAccessTitle}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {role === "admin" ? t.shell.noAccessAdmins : t.shell.noAccessMentors}
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t.shell.noAccessRole}</p>
           <Button asChild variant="hero" className="mt-5">
             <Link to={dashboardRouteForUser(auth.user)}>{t.shell.backToDashboard}</Link>
           </Button>
@@ -583,28 +694,112 @@ export function AppShell({
       <ImpersonationBanner />
       <div className="flex min-h-0 flex-1">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
-          <div className="flex h-16 items-center border-b border-sidebar-border px-5">
-            <Logo to={dashboardHome} />
-          </div>
-          <SidebarNav nav={cfg.nav} activeLabel={activeLabel ?? title} isLocked={isLocked} />
-          <div className="border-t border-sidebar-border p-3">
-            <Link
-              to={cfg.home}
-              className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
+        <TooltipProvider>
+          <aside
+            data-testid="app-sidebar"
+            data-collapsed={sidebarCollapsed}
+            className={cn(
+              "sticky top-0 hidden h-screen shrink-0 flex-col border-e border-sidebar-border bg-sidebar lg:flex",
+              "transition-[width] duration-200",
+              sidebarCollapsed ? "w-16" : "w-64",
+            )}
+          >
+            {/* Logo / brand */}
+            <div
+              className={cn(
+                "flex h-16 shrink-0 items-center border-b border-sidebar-border",
+                sidebarCollapsed ? "justify-center" : "px-5",
+              )}
             >
-              <Avatar className="h-9 w-9">
-                <AvatarFallback className="bg-gradient-brand text-primary-foreground">
-                  {displayedInitials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{displayedName}</p>
-                <p className="truncate text-xs text-muted-foreground">{displayedSub}</p>
-              </div>
-            </Link>
-          </div>
-        </aside>
+              {sidebarCollapsed ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <LogoIcon to={dashboardHome} />
+                  </TooltipTrigger>
+                  <TooltipContent side={dir === "rtl" ? "left" : "right"}>Talimi</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Logo to={dashboardHome} />
+              )}
+            </div>
+
+            <SidebarNav
+              nav={cfg.nav}
+              activeLabel={activeLabel ?? title}
+              isLocked={isLocked}
+              collapsed={sidebarCollapsed}
+              tooltipSide={dir === "rtl" ? "left" : "right"}
+            />
+
+            {/* Collapse / expand toggle */}
+            <div
+              className={cn(
+                "flex shrink-0 items-center border-t border-sidebar-border p-2",
+                sidebarCollapsed ? "justify-center" : "justify-end",
+              )}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="sidebar-toggle"
+                    onClick={toggleSidebar}
+                    aria-label={sidebarCollapsed ? t.shell.expandSidebar : t.shell.collapseSidebar}
+                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  >
+                    {sidebarCollapsed ? (
+                      <PanelLeft className="h-4 w-4" />
+                    ) : (
+                      <PanelLeftClose className="h-4 w-4" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side={dir === "rtl" ? "left" : "right"}>
+                  {sidebarCollapsed ? t.shell.expandSidebar : t.shell.collapseSidebar}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+
+            {/* User profile footer */}
+            <div className="border-t border-sidebar-border p-3">
+              {sidebarCollapsed ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link
+                      to={cfg.home}
+                      className="flex justify-center rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
+                    >
+                      <Avatar className="h-9 w-9">
+                        <AvatarFallback className="bg-gradient-brand text-primary-foreground">
+                          {displayedInitials}
+                        </AvatarFallback>
+                      </Avatar>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side={dir === "rtl" ? "left" : "right"}>
+                    <p className="font-semibold">{displayedName}</p>
+                    <p className="text-xs text-muted-foreground/80">{displayedSub}</p>
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Link
+                  to={cfg.home}
+                  className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sidebar-accent"
+                >
+                  <Avatar className="h-9 w-9">
+                    <AvatarFallback className="bg-gradient-brand text-primary-foreground">
+                      {displayedInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{displayedName}</p>
+                    <p className="truncate text-xs text-muted-foreground">{displayedSub}</p>
+                  </div>
+                </Link>
+              )}
+            </div>
+          </aside>
+        </TooltipProvider>
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Topbar */}
@@ -655,22 +850,10 @@ export function AppShell({
                 </SheetContent>
               </Sheet>
 
-              <h1 className="truncate font-display text-lg font-bold sm:text-xl">{title}</h1>
+              <h1 className="line-clamp-2 font-display text-base font-bold leading-tight sm:truncate sm:text-xl">{title}</h1>
 
               <div className="ms-auto flex items-center gap-2">
-                {(role === "student" || role === "mentor") && auth.user?.role !== "student" && (
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className="hidden gap-1.5 sm:inline-flex"
-                  >
-                    <Link to={role === "student" ? "/mentor" : "/dashboard"}>
-                      {role === "student" ? t.shell.switchToProviding : t.shell.switchToLearning}
-                    </Link>
-                  </Button>
-                )}
-                <GlobalSearch className="hidden md:block" />
+                <GlobalSearch className="hidden lg:block" />
                 <LanguageSwitcher className="hidden sm:inline-flex" />
                 <UploadIndicator />
                 <NotificationsMenu />
@@ -690,7 +873,7 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">
+          <main className="flex-1 p-4 pb-36 sm:p-6 sm:pb-28 lg:p-8 lg:pb-8">
             {/* The header slot above is sm+ only, so phones get the page action (New course,
                 Upload book, ...) at the top of the page instead of losing it. */}
             {phoneViewport && action ? <div className="mb-4 flex justify-end">{action}</div> : null}
@@ -704,6 +887,7 @@ export function AppShell({
       </div>
       {!chromeHidden && <MobileTabBar role={role} isLocked={isLocked} />}
       {!chromeHidden && <AssistantBot />}
+      {!chromeHidden && <UsernamePrompt />}
       <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
         <AlertDialogContent>
           <AlertDialogHeader>

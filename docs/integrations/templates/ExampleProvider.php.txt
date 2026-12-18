@@ -1,0 +1,88 @@
+<?php
+
+// Copy to backend/app/Integrations/Providers/AcmeProvider.php, rename, then register the class in
+// App\Providers\IntegrationServiceProvider::PROVIDERS. See docs/integrations/ADD_NEW_INTEGRATION.md.
+
+namespace App\Integrations\Providers;
+
+use App\Integrations\DTOs\ErrorCategory;
+use App\Integrations\DTOs\Field;
+use App\Integrations\DTOs\HealthStatus;
+use App\Integrations\DTOs\TestResult;
+use App\Integrations\Services\TestContext;
+
+class AcmeProvider extends AbstractProvider
+{
+    /** Hosts a connection test may contact. No admin-supplied URL is ever used. */
+    public const HOSTS = ['api.acme.example'];
+
+    /** Set when the existing code already has an on/off flag for the integration (config path). */
+    protected ?string $enabledPath = null; // e.g. 'services.acme.enabled'
+
+    public function key(): string
+    {
+        return 'acme'; // lowercase snake_case, immutable
+    }
+
+    public function meta(): array
+    {
+        return [
+            'name' => 'Acme',
+            'description' => 'What Talimi uses Acme for.',
+            'category' => 'analytics',        // ai | authentication | calendar | storage | email | notifications | messaging | payments | analytics | other
+            'icon' => 'plug',                 // see providerIcon() in IntegrationPanel.tsx (falls back to a plug)
+            'order' => 130,
+            'features' => ['acme_sync'],
+            'criticality' => 'optional',      // critical | optional
+            'supports_enable' => false,       // true only if disabling is safe and the code honours it
+            'supports_test' => true,
+            'documentation' => 'https://acme.example/docs',
+            'runtime_updates' => true,
+            'external_setup' => 'Create an API key in the Acme console and allow the Talimi server IP.',
+            'schema_version' => 1,
+            'status' => 'supported',          // supported | partial | disabled | unsupported
+        ];
+    }
+
+    public function fields(): array
+    {
+        return [
+            // secret/password => encrypted, masked, write-only
+            new Field('api_key', 'API key', 'secret', 'Acme API key.', required: true,
+                configPath: 'services.acme.api_key', envVar: 'ACME_API_KEY', group: 'credentials'),
+            new Field('timeout', 'Timeout (seconds)', 'number', min: 3, max: 60,
+                configPath: 'services.acme.timeout', envVar: 'ACME_TIMEOUT', default: 15, group: 'limits'),
+            new Field('mode', 'Mode', 'select', options: [['value' => 'fast', 'label' => 'Fast'], ['value' => 'safe', 'label' => 'Safe']],
+                configPath: 'services.acme.mode', default: 'safe'),
+            // activation: 'restart' | 'rebuild' | 'external' when a change needs something outside the app
+            // read-only infrastructure value, shown but never editable:
+            new Field('base_url', 'API endpoint', 'readonly', 'Infrastructure-managed.', editable: false, envVar: 'ACME_BASE_URL', group: 'infrastructure'),
+        ];
+    }
+
+    public function test(TestContext $context): TestResult
+    {
+        $key = (string) $context->value('api_key', '');
+        if ($key === '') {
+            return TestResult::make(HealthStatus::NOT_CONFIGURED, [TestResult::check('configuration', 'failed', 'The API key is missing.')], null, ErrorCategory::INVALID_CONFIGURATION, 'The API key is missing.');
+        }
+        $checks = [TestResult::check('configuration', 'ok', 'An API key is present.')];
+
+        $url = 'https://api.acme.example/v1/me';
+        $start = microtime(true);
+        try {
+            $response = $context->guard->client($url, self::HOSTS)->withToken($key)->get($url);   // SSRF-guarded client
+        } catch (\Throwable $e) {
+            return $this->fromException($e, $checks, $this->ms($start), $context->secretValues);
+        }
+        $ms = $this->ms($start);
+
+        if (! $response->successful()) {
+            return $this->fromResponse($response, $checks, $ms, $context->secretValues);
+        }
+        $checks[] = TestResult::check('authentication', 'ok', 'Acme accepted the key.');
+        $checks[] = TestResult::check('end_to_end', 'skipped', 'No billable or state-changing call was made.');
+
+        return TestResult::make(HealthStatus::CONNECTED, $checks, $ms);
+    }
+}

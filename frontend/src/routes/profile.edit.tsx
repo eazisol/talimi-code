@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { apiRequest, ApiError } from "@/lib/api";
 import { useEducation, YEAR_OPTIONS } from "@/lib/education";
 import { tx, useAppT } from "@/lib/i18n-app";
+import { eduName } from "@/lib/education-names";
 import {
   Select,
   SelectContent,
@@ -104,9 +105,10 @@ function ProfileEditPage() {
       body.set("name", form.name.trim());
       body.set("phone", form.phone.trim());
       body.set("country", form.country.trim());
-      body.set("college_id", form.collegeId);
-      body.set("major_id", form.majorId);
-      body.set("study_year", form.studyYear);
+      // Omit blank optional ids so multipart never sends "" (exists/integer 422).
+      if (form.collegeId) body.set("college_id", form.collegeId);
+      if (form.majorId) body.set("major_id", form.majorId);
+      if (form.studyYear) body.set("study_year", form.studyYear);
       body.set("locale", prefLang);
       body.set("bio", form.bio.trim());
       if (avatar) body.set("avatar", avatar);
@@ -114,7 +116,7 @@ function ProfileEditPage() {
       await auth.refresh();
       setLang(prefLang);
       toast.success(t.profileEdit.updated);
-      navigate({ to: "/profile" });
+      await navigate({ to: "/profile" });
     } catch (cause) {
       toast.error(credentialErrorMessage(cause, t.profileEdit.saveFailed));
     } finally {
@@ -189,7 +191,7 @@ function ProfileEditPage() {
                 <SelectContent>
                   {colleges.map((college) => (
                     <SelectItem key={college.id} value={String(college.id)}>
-                      {college.name}
+                      {eduName(college.name, lang)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -204,7 +206,7 @@ function ProfileEditPage() {
                 <SelectContent>
                   {majors.map((major) => (
                     <SelectItem key={major.id} value={String(major.id)}>
-                      {major.name}
+                      {eduName(major.name, lang)}
                     </SelectItem>
                   ))}
                 </SelectContent>

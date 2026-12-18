@@ -168,7 +168,7 @@ class MentorMarketplaceB4Test extends TestCase
     {
         $admin = $this->user('adm@example.com', 'admin');
         $m = $this->user('flow@example.com');
-        $p = $this->profile($m, 'pending');
+        $p = $this->profile($m, 'pending', ['certificate_path' => 'certificates/'.$m->id.'/cert.pdf']);
 
         $this->actingAs($admin)->postJson("/api/v1/admin/mentors/{$p->id}/reject", [])->assertStatus(422);
         $this->actingAs($admin)->postJson("/api/v1/admin/mentors/{$p->id}/reject", ['reason' => 'Blurry scan'])->assertOk()
@@ -203,7 +203,7 @@ class MentorMarketplaceB4Test extends TestCase
     {
         $admin = $this->user('adm2@example.com', 'admin');
         $m = $this->user('gate@example.com');
-        $p = $this->profile($m, 'pending');
+        $p = $this->profile($m, 'pending', ['certificate_path' => 'certificates/'.$m->id.'/cert.pdf']);
         $this->actingAs($admin)->postJson("/api/v1/admin/mentors/{$p->id}/approve")->assertOk();
         $this->actingAs($m)->getJson('/api/v1/mentor/availability')->assertForbidden()->assertJsonPath('code', 'PROVIDER_PLAN_INACTIVE');
     }

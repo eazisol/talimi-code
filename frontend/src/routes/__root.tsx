@@ -11,7 +11,8 @@ import {
 import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, useI18n } from "@/lib/i18n";
+import { DirectionProvider } from "@radix-ui/react-direction";
 import { currentLang } from "@/lib/i18n-lang";
 import { appText, useAppT } from "@/lib/i18n-app";
 import { Toaster } from "@/components/ui/sonner";
@@ -19,6 +20,12 @@ import { AuthProvider } from "@/lib/auth";
 import { NotificationsProvider } from "@/lib/notifications-store";
 import { MobileAppControls } from "@/components/app/MobileAppControls";
 import { LocaleSync } from "@/components/app/LocaleSync";
+import { RoleGate } from "@/components/app/RoleGate";
+
+// Social preview image: Talimi's own brand file, served from this site. VITE_SITE_URL (optional, no trailing slash) makes the URL
+// absolute, which crawlers need; nothing is hard-coded here and no third-party host is involved.
+const SITE_ORIGIN = ((import.meta.env.VITE_SITE_URL as string | undefined) ?? "").trim().replace(/\/+$/, "");
+const SOCIAL_IMAGE = `${SITE_ORIGIN}/brand/talimi-logo.png`;
 
 function NotFoundComponent() {
   const { t } = useAppT();
@@ -104,25 +111,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Talimi helps students record and upload lectures, get instant AI summaries, generate flashcards and quizzes, and study smarter. Summarize. Study. Communicate.",
       },
-      {
-        property: "og:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://storage.googleapis.com/gpt-engineer-file-uploads/mgRjMb4lchfMMbdVgVQd7SAfrt63/social-images/social-1783867881034-logo.webp",
-      },
+      { property: "og:image", content: SOCIAL_IMAGE },
+      { name: "twitter:image", content: SOCIAL_IMAGE },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "apple-touch-icon", href: "/brand/apple-touch-icon.png" },
+      { rel: "manifest", href: "/site.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Noto+Sans+Hebrew:wght@400;500;600;700;800&display=swap",
       },
     ],
   }),
@@ -146,6 +148,15 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Client feedback L-1/L-2/L-5/G-1: Radix parts (Tabs, Select, DropdownMenu, Switch ...) default to LTR unless a
+ * DirectionProvider says otherwise, so in Hebrew/Arabic they rendered mirrored. One provider at the root fixes them all.
+ */
+function RadixDirection({ children }: { children: React.ReactNode }) {
+  const { dir } = useI18n();
+  return <DirectionProvider dir={dir}>{children}</DirectionProvider>;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -154,11 +165,15 @@ function RootComponent() {
       <AuthProvider>
         <NotificationsProvider>
           <I18nProvider>
+            <RadixDirection>
             <LocaleSync />
             <MobileAppControls />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
+            <RoleGate>
+              <Outlet />
+            </RoleGate>
             <Toaster />
+            </RadixDirection>
           </I18nProvider>
         </NotificationsProvider>
       </AuthProvider>

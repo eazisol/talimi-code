@@ -11,6 +11,8 @@ use App\Models\MentorSession;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\SessionReview;
+use App\Models\AdminAuditLog;
+use Illuminate\Support\Facades\DB;
 use App\Models\Subscription;
 use App\Models\Summary;
 use App\Models\UsageCounter;
@@ -67,12 +69,22 @@ class AdminController extends Controller
                     'openai_configured' => filled(config('services.openai.api_key')),
                     'summary_provider' => (string) config('services.summary_model', 'gemini'),
                     'recordings_bytes' => (int) Lecture::sum('audio_size'),
+                    'database_ok' => true, // this request just read it
+                    // Never seen = unknown (the Scheduler may simply not be enabled yet); seen recently = running; seen long ago = stalled.
+                    'scheduler' => $this->schedulerState(),
+                    // Registry-driven provider health (admins with integrations.view only; statuses, no secrets).
+                    'integrations' => app(\App\Integrations\Services\IntegrationAccess::class)->can($request->user(), 'integrations.view')
+                        ? app(\App\Integrations\Services\IntegrationHealthService::class)->overview()
+                        : null,
                 ],
                 'reports' => ForumReport::with('user')->latest()->limit(5)->get()->map(fn ($r) => [
                     'id' => $r->id,
                     'type' => ucfirst($r->target_type ?? 'thread'),
                     'detail' => $r->target_title ?? $r->reason,
                     'when' => optional($r->created_at)->diffForHumans(),
+                    // raw values so the client can translate them (type/status/time are not display text)
+                    'target_type' => $r->target_type ?? 'thread',
+                    'created_at' => optional($r->created_at)?->toIso8601String(),
                     'status' => $r->status ?? 'open',
                 ]),
             ],
@@ -95,7 +107,7 @@ class AdminController extends Controller
                 ->orWhere('phone', 'like', "%{$q}%"));
         }
         if ($status = $request->query('status')) {
-            $query->where('status', $status === 'active' ? 'active' : 'suspended');
+            $query->where('status', in_array($status, ['active', 'deactivated'], true) ? $status : 'suspended');
         }
         if ($from = $request->query('from')) {
             $query->whereDate('created_at', '>=', $from);
@@ -168,13 +180,66 @@ class AdminController extends Controller
             'country' => ['sometimes', 'nullable', 'string', 'max:120'],
             'role' => ['sometimes', 'in:student,mentor,admin'],
             'status' => ['sometimes', 'in:active,suspended'],
+            'suspension_reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'suspended_until' => ['sometimes', 'nullable', 'date', 'after:now'],
             'provider_plan_active' => ['sometimes', 'boolean'],
+            'plan_code' => ['sometimes', 'string', 'exists:plans,code'],
         ]);
 
+        $planCode = $data['plan_code'] ?? null;
+        unset($data['plan_code']);
+        $reason = $data['suspension_reason'] ?? null;
+        $until = $data['suspended_until'] ?? null;
+        unset($data['suspension_reason'], $data['suspended_until']);
         $planActive = $data['provider_plan_active'] ?? null;
         unset($data['provider_plan_active']);
 
+        $roleChanges = array_key_exists('role', $data) && $data['role'] !== $user->role;
+        $statusChanges = array_key_exists('status', $data) && $data['status'] !== $user->status;
+
+        // An admin may not change their own role or status: it is how a platform
+        // ends up with nobody able to administer it.
+        abort_if(
+            $user->id === $request->user()->id && ($roleChanges || $statusChanges),
+            422,
+            'You cannot change your own role or status.',
+        );
+
+        // Never demote or suspend the last active administrator.
+        $losesAdminAccess = $roleChanges && $data['role'] !== 'admin'
+            || $statusChanges && $data['status'] === 'suspended';
+        abort_if(
+            $losesAdminAccess && $this->isLastActiveAdmin($user),
+            422,
+            'You cannot demote or suspend the last active administrator.',
+        );
+
+        $before = ['status' => $user->status, 'suspension_reason' => $user->suspension_reason, 'suspended_until' => $user->suspended_until?->toIso8601String()];
         $user->update($data);
+
+        // QA B-37: suspending records why and (optionally) until when; reinstating clears both. Always a manual admin decision.
+        if ($statusChanges) {
+            $user->forceFill($user->status === 'suspended'
+                ? ['suspension_reason' => $reason, 'suspended_until' => $until]
+                : ['suspension_reason' => null, 'suspended_until' => null])->save();
+            AdminAuditLog::create([
+                'admin_id' => $request->user()->id, 'action' => $user->status === 'suspended' ? 'user.suspended' : 'user.reinstated',
+                'subject_type' => 'user', 'subject_id' => $user->id, 'before' => $before,
+                'after' => ['status' => $user->status, 'suspension_reason' => $user->suspension_reason, 'suspended_until' => $user->suspended_until?->toIso8601String()],
+            ]);
+        }
+
+        // A suspension must take effect immediately: revoke every issued token
+        // (including any impersonation token) so no session outlives it.
+        if ($statusChanges && $user->status === 'suspended') {
+            $user->tokens()->delete();
+        }
+
+        // QA C-07: an admin can change a user's plan. Persisted as a real subscription, validated against the plans table and
+        // written to the admin audit log (before / after). No payment is created or processed.
+        if ($planCode !== null) {
+            $this->changePlan($user, $planCode, $request->user());
+        }
 
         // The provider plan is an admin-only entitlement, never mass-assigned.
         if ($planActive !== null && $planActive !== (bool) $user->provider_plan_active) {
@@ -191,14 +256,63 @@ class AdminController extends Controller
         return response()->json(['data' => $this->personPayload($user->fresh())]);
     }
 
+    private function schedulerState(): string
+    {
+        $beat = \Illuminate\Support\Facades\Cache::get('scheduler.heartbeat');
+        if (! $beat) {
+            return 'unknown';
+        }
+
+        return (now()->timestamp - (int) $beat) <= 300 ? 'running' : 'stalled';
+    }
+
+    private function changePlan(User $user, string $planCode, User $admin): void
+    {
+        $current = $user->currentPlan();
+        if ($current?->code === $planCode) {
+            return;
+        }
+        $target = Plan::where('code', $planCode)->firstOrFail();
+
+        DB::transaction(function () use ($user, $target, $current, $admin) {
+            Subscription::where('user_id', $user->id)->where('status', 'active')->update(['status' => 'canceled', 'ends_at' => now()]);
+            if ($target->code !== 'free') {
+                Subscription::create([
+                    'user_id' => $user->id, 'plan_id' => $target->id, 'status' => 'active', 'started_at' => now(), 'external_ref' => 'admin:'.$admin->id,
+                ]);
+            }
+            AdminAuditLog::create([
+                'admin_id' => $admin->id, 'action' => 'user.plan_changed', 'subject_type' => 'user', 'subject_id' => $user->id,
+                'before' => ['plan' => $current?->code], 'after' => ['plan' => $target->code],
+            ]);
+        });
+    }
+
     public function destroyUser(Request $request, int $id): JsonResponse
     {
         $this->authorizeAdmin($request);
         abort_if($request->user()->id === $id, 422, 'You cannot delete your own account.');
 
-        User::findOrFail($id)->delete();
+        $user = User::findOrFail($id);
+        abort_if($this->isLastActiveAdmin($user), 422, 'You cannot delete the last active administrator.');
+
+        $user->tokens()->delete();
+        $user->delete();
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /** True when this user is an active admin and no other active admin exists. */
+    private function isLastActiveAdmin(User $user): bool
+    {
+        if ($user->role !== 'admin' || $user->status !== 'active') {
+            return false;
+        }
+
+        return ! User::where('role', 'admin')
+            ->where('status', 'active')
+            ->where('id', '!=', $user->id)
+            ->exists();
     }
 
     /**
@@ -295,10 +409,18 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        $query = Order::query()->with(['user', 'plan']);
+        $query = Order::query()->with(['user', 'plan', 'session.mentor', 'refunds']);
 
-        if ($status = $request->query('status')) {
-            $query->where('status', $status);
+        foreach (['status', 'kind', 'currency', 'mode', 'provider'] as $f) {
+            if ($v = $request->query($f)) {
+                $query->where($f, $v);
+            }
+        }
+        if ($from = $request->query('from')) {
+            $query->whereDate('created_at', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $query->whereDate('created_at', '<=', $to);
         }
         if ($q = trim((string) $request->query('q'))) {
             $query->where(fn ($o) => $o->where('provider_ref', 'like', "%{$q}%")
@@ -314,8 +436,9 @@ class AdminController extends Controller
                 'buyer' => $o->user?->name ?? 'Unknown',
                 'buyer_email' => $o->user?->email,
                 'item' => $o->plan?->name ? $o->plan->name.' plan' : 'Purchase',
-                'type' => 'Subscription',
+                'type' => $o->kind === 'session' ? 'Session' : 'Subscription',
                 'amount' => round($o->amount_cents / 100, 2),
+                'detail' => \App\Services\Stripe\OrderPresenter::present($o, true),
                 'currency' => $o->currency,
                 'status' => ucfirst($o->status),
                 'date' => optional($o->created_at)->toDateString(),
@@ -363,7 +486,7 @@ class AdminController extends Controller
             'data' => [
                 ...$this->summaryRow($summary),
                 'content_markdown' => $summary->content_markdown,
-                'content_html' => $summary->content_html,
+                'content_html' => \App\Support\SummaryImageUrls::sign($summary->content_html, (int) $summary->id, 60),
                 'language' => $summary->language,
             ],
         ]);
@@ -424,6 +547,10 @@ class AdminController extends Controller
         ]);
 
         $review = SessionReview::findOrFail($id);
+        // PROVIDER-R-1: ruling on a reported review (re-publish or archive) closes it to further provider reports.
+        if ($review->status === 'flagged' && $data['status'] !== 'flagged') {
+            $data['admin_reviewed_at'] = now();
+        }
         $review->update($data);
         $this->recalculateRating($review->mentor_profile_id);
 
@@ -478,10 +605,18 @@ class AdminController extends Controller
             ->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
 
         $plan ??= $u->currentPlan();
-        $uploadsUsed ??= (int) (UsageCounter::where('user_id', $u->id)
-            ->where('period', now()->format('Y-m'))
-            ->value('uploads_used') ?? 0);
-        $limit = (int) ($plan?->features['uploads_per_month'] ?? 3);
+        $quota = app(\App\Services\UploadQuota::class);
+        $weeklyLimit = $quota->weeklyLimit($u);
+        if ($weeklyLimit !== null) {
+            // Free plan: 3 lectures per week
+            $limit = $weeklyLimit;
+            $uploadsUsed = $quota->weeklyUsed($u);
+        } else {
+            $uploadsUsed ??= (int) (UsageCounter::where('user_id', $u->id)
+                ->where('period', now()->format('Y-m'))
+                ->value('uploads_used') ?? 0);
+            $limit = (int) ($plan?->features['uploads_per_month'] ?? 3);
+        }
 
         return [
             'id' => $u->id,
@@ -493,6 +628,7 @@ class AdminController extends Controller
             'joined' => optional($u->created_at)->toDateString(),
             'active' => $u->status === 'active',
             'subscription' => $plan?->name ?? 'Free',
+            'plan_code' => $plan?->code ?? 'free',
             'uploads_used' => $uploadsUsed,
             'uploads_limit' => $limit,
             // Null means unlimited — the UI shows "∞" rather than a number.
@@ -508,6 +644,8 @@ class AdminController extends Controller
                 : null,
             'mentor_profile_id' => $u->mentorProfile?->id,
             'provider_plan_active' => (bool) $u->provider_plan_active,
+            'suspension_reason' => $u->suspension_reason,
+            'suspended_until' => $u->suspended_until?->toIso8601String(),
         ];
     }
 

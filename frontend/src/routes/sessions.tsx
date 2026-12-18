@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { SessionMaterialsToggle } from "@/components/sessions/SessionMaterials";
+import { PayForSession } from "@/components/billing/PayForSession";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrivateFeedbackDialog } from "@/components/app/PrivateFeedbackDialog";
+import { ConfirmDialog } from "@/components/app/StateViews";
 import { AppShell } from "@/components/app/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -35,7 +39,7 @@ export const Route = createFileRoute("/sessions")({
 });
 
 const statusClass: Record<string, string> = {
-  pending: "bg-chart-4 text-primary-foreground",
+  pending: "bg-amber-500 text-white",
   upcoming: "bg-chart-1 text-primary-foreground",
   completed: "bg-success text-primary-foreground",
   cancelled: "bg-secondary text-foreground",
@@ -76,8 +80,9 @@ export function MySessions() {
     return sessions.filter((s) => s.status === "cancelled" || s.status === "declined");
   }, [tab, sessions]);
 
+  const [toCancel, setToCancel] = useState<SessionDto | null>(null);
+
   async function cancel(session: SessionDto) {
-    if (!window.confirm(t.sessions.confirmCancel)) return;
     try {
       const updated = await sessionsApi.act(session.id, "cancel");
       setSessions((prev) => prev.map((s) => (s.id === session.id ? { ...s, ...updated } : s)));
@@ -115,7 +120,7 @@ export function MySessions() {
       {!loading && !error && (
         <div className="space-y-3">
           {rows.map((s, i) => {
-            const when = formatSession(s.scheduled_at);
+            const when = formatSession(s.scheduled_at, s.timezone);
             return (
               <Card
                 key={s.id}
@@ -146,9 +151,15 @@ export function MySessions() {
                 </div>
                 <div className="text-sm">
                   <p className="font-medium">{when.date}</p>
-                  <p className="text-muted-foreground">{when.time}</p>
+                  <p className="text-muted-foreground">
+                    {when.time}
+                    {when.tz ? <span className="ms-1 text-xs">({when.tz})</span> : null}
+                  </p>
                 </div>
-                <p className="w-16 text-end font-semibold">${s.price}</p>
+                <p className="min-w-16 text-end font-semibold">
+                  {s.currency === "ILS" ? "₪" : "$"}
+                  {s.price}
+                </p>
                 <Badge className={statusClass[s.status]}>{t.sessions.status[s.status]}</Badge>
                 <div className="flex flex-wrap gap-2">
                   {s.status === "upcoming" &&
@@ -159,12 +170,23 @@ export function MySessions() {
                         </a>
                       </Button>
                     ) : (
-                      <Button asChild size="sm" variant="hero">
-                        <Link to="/messages">{t.sessions.openChat}</Link>
-                      </Button>
+                      <>
+                        <Badge variant="outline" className="gap-1">
+                          {t.sessions.meetingPending}
+                        </Badge>
+                        <Button asChild size="sm" variant="hero">
+                          <Link to="/messages">{t.sessions.openChat}</Link>
+                        </Button>
+                      </>
                     ))}
+                  <PayForSession session={s} />
                   {(s.status === "upcoming" || s.status === "pending") && (
-                    <Button size="sm" variant="outline" className="gap-1" onClick={() => cancel(s)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1"
+                      onClick={() => setToCancel(s)}
+                    >
                       <X className="h-4 w-4" /> {t.sessions.cancel}
                     </Button>
                   )}
@@ -174,6 +196,10 @@ export function MySessions() {
                         <Star className="h-4 w-4" /> {t.sessions.leaveReview}
                       </Link>
                     </Button>
+                  )}
+                  {s.status === "completed" && <PrivateFeedbackDialog aboutUserId={s.mentor.id} />}
+                  {s.status === "completed" && (
+                    <SessionMaterialsToggle sessionId={s.id} role="student" />
                   )}
                   {s.status === "completed" && s.review && (
                     <Badge variant="secondary" className="gap-1">
@@ -202,6 +228,17 @@ export function MySessions() {
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={!!toCancel}
+        onOpenChange={(open) => !open && setToCancel(null)}
+        title={t.sessions.cancel}
+        description={t.sessions.confirmCancel}
+        destructive
+        onConfirm={() => {
+          if (toCancel) void cancel(toCancel);
+          setToCancel(null);
+        }}
+      />
     </AppShell>
   );
 }

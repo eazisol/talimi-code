@@ -178,7 +178,10 @@ for (const { code: lang } of LANGS) {
       await expectHealthyPage(page, lang, `${lang} dashboard offline`, probe.errors);
 
       // Login while the API is unreachable (fresh guest page).
-      const guest = await page.context().newPage();
+      // A genuinely signed-out browser: pages of one context share the signed-in token, and an
+      // authenticated visitor is sent away from /login (CM-B6-04).
+      const guestContext = await page.context().browser()!.newContext();
+      const guest = await guestContext.newPage();
       const guestProbe = probeErrors(guest);
       await setGuestLang(guest, lang);
       await guest.route(`${API_URL}/auth/login`, (route) => route.abort("connectionrefused"));
@@ -189,6 +192,7 @@ for (const { code: lang } of LANGS) {
       await expect(guest.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
       await expect(guest.locator("form").getByRole("button")).toBeEnabled();
       expect(guestProbe.errors, `${lang} login offline errors`).toEqual([]);
+      await guestContext.close();
     });
   });
 }

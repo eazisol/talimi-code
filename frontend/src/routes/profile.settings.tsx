@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { SubscriptionCard } from "@/components/billing/SubscriptionCard";
+import { BillingPanel } from "@/components/billing/BillingPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app/AppShell";
@@ -29,8 +31,9 @@ import {
   Loader2,
   Link2,
   Target,
+  Download,
 } from "lucide-react";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiDownload, apiRequest, ApiError } from "@/lib/api";
 import { credentialErrorMessage } from "@/lib/account-b5-api";
 import { StudentVerificationCard } from "@/components/auth/StudentVerificationCard";
 import { calendarApi, connectGoogleCalendar } from "@/lib/google-api";
@@ -38,7 +41,10 @@ import { studentApi } from "@/lib/student-api";
 import { fill, errorMessage, tx } from "@/lib/i18n-app";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth";
+import { ShowEmailSetting } from "@/components/app/ShowEmailSetting";
+import { UsernameSetting } from "@/components/app/UsernameSetting";
 import { useAppT } from "@/lib/i18n-app";
+import { dateLocale } from "@/lib/i18n-lang";
 
 export const Route = createFileRoute("/profile/settings")({
   head: () => ({
@@ -68,7 +74,10 @@ function ProfileSettings() {
   const [pushCommunity, setPushCommunity] = useState(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deactivateAck, setDeactivateAck] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const preferences = auth.user?.notification_preferences;
@@ -135,19 +144,49 @@ function ProfileSettings() {
     }
   }
 
-  async function deleteAccount() {
-    if (deleteConfirm !== "DELETE") return;
+  async function deactivateAccount() {
+    if (!deactivateAck || deactivating) return;
+    setDeactivating(true);
     try {
-      await apiRequest("/profile", { method: "DELETE" });
+      await apiRequest("/profile/deactivate", {
+        method: "POST",
+        body: { confirm: true, password: deletePassword || undefined },
+      });
       await auth.logout();
       setDeleteOpen(false);
       navigate({ to: "/", replace: true });
     } catch (cause) {
-      toast.error(cause instanceof ApiError ? tx(cause.message) : s.deleteFailed);
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      toast.error(
+        code === "INVALID_PASSWORD"
+          ? s.deactivateWrongPassword
+          : code === "RECENT_LOGIN_REQUIRED"
+            ? s.deactivateRecentLogin
+            : cause instanceof ApiError
+              ? tx(cause.message)
+              : s.deleteFailed,
+      );
+    } finally {
+      setDeactivating(false);
     }
   }
 
-  const [deleteBodyBefore, deleteBodyAfter] = s.deleteDialogBody.split("{keyword}");
+  async function exportMyData() {
+    setExporting(true);
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      await apiDownload("/profile/export", `talimi-data-export-${stamp}.json`, "application/json");
+      toast.success(s.exportSuccess);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 429) {
+        toast.error(fill(s.exportRateLimited, { seconds: cause.retryAfter ?? 60 }));
+      } else {
+        toast.error(s.exportFailed);
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const queryClient = useQueryClient();
   const [connectingCalendar, setConnectingCalendar] = useState(false);
@@ -241,6 +280,9 @@ function ProfileSettings() {
             </Button>
           </div>
         </Card>
+
+        <UsernameSetting />
+        <ShowEmailSetting />
 
         {/* Notifications */}
         {auth.user?.role === "student" && (
@@ -381,6 +423,41 @@ function ProfileSettings() {
           </div>
         </Card>
 
+        {/* Privacy export */}
+        <Card className="mt-6 border-border/70 p-6 shadow-soft">
+          <div className="flex items-center gap-2">
+            <Download className="h-5 w-5 text-primary" />
+            <h2 className="font-display text-xl font-bold">{s.exportMyData}</h2>
+          </div>
+          <Separator className="my-4" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">{s.exportMyData}</p>
+              <p className="text-sm text-muted-foreground">{s.exportBody}</p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={exporting}
+              data-testid="export-my-data"
+              onClick={() => void exportMyData()}
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}{" "}
+              {s.exportData}
+            </Button>
+          </div>
+        </Card>
+
+        <div className="mt-6">
+          <SubscriptionCard />
+          <BillingPanel />
+        </div>
+
+        <SecurityLogCard />
+
         {/* Danger zone */}
         <Card className="mt-6 border-destructive/40 p-6 shadow-soft">
           <div className="flex items-center gap-2">
@@ -404,7 +481,10 @@ function ProfileSettings() {
         open={deleteOpen}
         onOpenChange={(v) => {
           setDeleteOpen(v);
-          if (!v) setDeleteConfirm("");
+          if (!v) {
+            setDeletePassword("");
+            setDeactivateAck(false);
+          }
         }}
       >
         <DialogContent>
@@ -412,25 +492,36 @@ function ProfileSettings() {
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="h-5 w-5" /> {s.deleteAccount}
             </DialogTitle>
-            <DialogDescription>
-              {deleteBodyBefore}
-              <span className="font-mono font-bold">DELETE</span>
-              {deleteBodyAfter}
-            </DialogDescription>
+            <DialogDescription>{s.deleteDialogBody}</DialogDescription>
           </DialogHeader>
           <Input
-            value={deleteConfirm}
-            onChange={(e) => setDeleteConfirm(e.target.value)}
+            type="password"
+            autoComplete="current-password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
             placeholder={s.deletePlaceholder}
+            aria-label={s.deletePlaceholder}
+            data-testid="deactivate-password"
           />
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={deactivateAck}
+              onChange={(e) => setDeactivateAck(e.target.checked)}
+              data-testid="deactivate-confirm"
+            />
+            <span>{s.deactivateConfirmLabel}</span>
+          </label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)}>
               {s.cancel}
             </Button>
             <Button
               variant="destructive"
-              disabled={deleteConfirm !== "DELETE"}
-              onClick={() => void deleteAccount()}
+              disabled={!deactivateAck || deactivating}
+              onClick={() => void deactivateAccount()}
+              data-testid="deactivate-submit"
             >
               <Trash2 className="h-4 w-4" /> {s.deletePermanently}
             </Button>
@@ -464,6 +555,45 @@ function ToggleRow({
 }
 
 /** The same weekly target the dashboard badge edits, kept here for settings. */
+type SecurityLogRow = { id: number; reason: string | null; started_at: string | null };
+
+/** QA B-38: when Talimi support signed in as this person (never which administrator). */
+function SecurityLogCard() {
+  const { t } = useAppT();
+  const s = t.profileSettings;
+  const { data } = useQuery({
+    queryKey: ["profile", "security-log"],
+    queryFn: () => apiRequest<SecurityLogRow[]>("/profile/security-log"),
+  });
+  const rows = data ?? [];
+  return (
+    <Card className="mt-6 border-border/70 p-6 shadow-soft" data-testid="security-log">
+      <h2 className="font-display text-xl font-bold">{s.securityLogTitle}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{s.securityLogHint}</p>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">{s.securityLogEmpty}</p>
+      ) : (
+        <ul className="mt-4 space-y-2 text-sm">
+          {rows.map((row) => (
+            <li key={row.id} className="rounded-lg border border-border/70 p-3">
+              <p className="font-medium">
+                {fill(s.securityLogEntry, {
+                  when: row.started_at ? new Date(row.started_at).toLocaleString(dateLocale()) : "",
+                })}
+              </p>
+              {row.reason && (
+                <p className="text-muted-foreground">
+                  {fill(s.securityLogReason, { reason: row.reason })}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function WeeklyGoalCard() {
   const { t } = useAppT();
   const s = t.profileSettings;

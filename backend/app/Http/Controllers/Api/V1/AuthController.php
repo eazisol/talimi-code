@@ -43,7 +43,11 @@ class AuthController extends Controller
     public function onboarding(OnboardingRequest $request): JsonResponse
     {
         $user = $request->user();
-        $user->update($request->validated());
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user) {
+            // Administrator-defined custom questions are validated first (a missing required answer refuses the whole submit).
+            app(\App\Services\OnboardingForm::class)->saveAnswers($user, $user->role === 'student' ? 'student' : 'provider', (array) $request->input('custom', []));
+            $user->update($request->validated());
+        });
 
         return response()->json([
             'message' => 'Onboarding completed',
@@ -62,10 +66,19 @@ class AuthController extends Controller
             ], 401);
         }
 
+        $user->liftExpiredSuspension();
+
         if ($user->status === 'suspended') {
             return response()->json([
                 'message' => 'Account suspended',
                 'code' => 'ACCOUNT_SUSPENDED'
+            ], 403);
+        }
+
+        if ($user->status === 'deactivated') {
+            return response()->json([
+                'message' => 'Account deactivated',
+                'code' => 'ACCOUNT_DEACTIVATED'
             ], 403);
         }
 
@@ -101,11 +114,12 @@ class AuthController extends Controller
                 'status' => $user->latestStudentVerification->status,
                 'rejection_reason' => $user->latestStudentVerification->rejection_reason,
             ] : null,
-            'plan' => [
+            // Null when plans haven't been seeded: a session must still resolve, never 500.
+            'plan' => $plan ? [
                 'id' => $plan->id,
                 'code' => $plan->code,
                 'name' => $plan->name,
-            ],
+            ] : null,
             'usage' => $usage,
             // Present only during impersonation, so the UI can warn loudly.
             'impersonation' => $impersonatorId ? [

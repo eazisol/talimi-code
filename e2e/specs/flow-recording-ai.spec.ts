@@ -146,10 +146,12 @@ test.describe("recording -> processing -> AI summary (fake Gemini)", () => {
   test("summarisation failure -> Failed with a reason -> retry succeeds", async ({ request }) => {
     const owner = await createStudent(request, "PipeFail");
     const a = apiAs(request, owner.token);
-    await stubControl("gemini", { mode: "500", stage: "summarize", times: 0 });
+    await stubControl("gemini", { mode: "400", stage: "summarize", times: 0 });
 
     const created = await uploadLecture(a, { title: "Failing lecture" });
     const lectureId = Number(created.lecture.id);
+    // A provider 5xx is treated as a transient outage (the lecture stays queued, "retrying after provider
+    // outage", with bounded re-dispatches). A rejected request is deterministic, so it ends as Failed.
     runQueue(stubBackendEnv());
     const failed = await waitForLectureStatus(a, lectureId, "failed");
     expect(

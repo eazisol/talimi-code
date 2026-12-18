@@ -62,7 +62,8 @@ class MessageController extends Controller
         $profile = null;
 
         if (! empty($data['mentor'])) {
-            $profile = MentorProfile::where('slug', $data['mentor'])->firstOrFail();
+            // Same visibility rule as the public profile: hidden providers cannot be contacted by slug.
+            $profile = MentorProfile::where('slug', $data['mentor'])->publiclyVisible()->firstOrFail();
             $mentorId = $profile->user_id;
             $studentId = $user->id;
         } else {
@@ -74,9 +75,10 @@ class MessageController extends Controller
 
         abort_if($mentorId === $studentId, 422, 'Cannot message yourself.');
 
-        if (config('services.messaging.restrict_new_conversations')) {
-            $this->assertMayStartConversation($user, $studentId, $mentorId, $profile);
-        }
+        // Client decision 2026-11-27 (#34): a student may write directly to any eligible provider, no booking needed; a provider
+        // may only continue with students they already share a conversation or session with; nobody else may start a thread.
+        abort_unless(in_array($user->role, ['student', 'mentor'], true), 403, 'You cannot start a conversation with this user.');
+        $this->assertMayStartConversation($user, $studentId, $mentorId, $profile);
         $conversation = Conversation::firstOrCreate(
             ['student_id' => $studentId, 'mentor_id' => $mentorId],
             ['mentor_profile_id' => $profile?->id, 'subject' => $data['subject'] ?? null]
@@ -106,7 +108,7 @@ class MessageController extends Controller
         $limit = $request->query('limit') !== null
             ? min(200, max(1, (int) $request->query('limit')))
             : \App\Support\ListCap::max();
-        $query = $conversation->messages()->with('sender');
+        $query = $conversation->messages()->with(['sender', 'offer', 'meeting']);
         if ($before = (int) $request->query('before_id', 0)) {
             $query->where('id', '<', $before);
         }
@@ -145,7 +147,7 @@ class MessageController extends Controller
 
         do {
             $messages = $conversation->messages()
-                ->with('sender')
+                ->with(['sender', 'offer', 'meeting'])
                 ->where('id', '>', $afterId)
                 ->orderBy('id')
                 ->get();
@@ -180,20 +182,28 @@ class MessageController extends Controller
     {
         $data = $request->validate(['body' => ['required', 'string', 'max:5000']]);
         $conversation = $this->find($request, $id);
+        $this->assertCounterpartAvailable($request->user(), $conversation);
         $message = $this->append($conversation, $request->user()->id, $data['body']);
-        $this->broadcastMessage($message);
+        $broadcasted = $this->broadcastMessage($message);
 
-        return response()->json(['data' => new ConversationMessageResource($message->load('sender'))], 201);
+        // Message is persisted either way; clients fall back to long-poll when broadcast fails.
+        $payload = (new ConversationMessageResource($message->load('sender')))->resolve();
+        $payload['broadcasted'] = $broadcasted;
+
+        return response()->json(['data' => $payload], 201);
     }
 
     /**
-     * Who may open a NEW conversation (audit AUD-P2-012): a student may write to
-     * a mentor who is publicly bookable; a mentor may write only to a student
-     * they already share a session or conversation with. Existing threads and
-     * booking participants are always allowed.
+     * Who may open a NEW conversation: a student may write to a provider who is approved, listed, active and on an active
+     * provider plan (publicly available), without a booking; a provider may write only to a student they already share a
+     * session or conversation with. Existing threads and booking participants are always allowed, as long as the other side
+     * is still an active account.
      */
     private function assertMayStartConversation(User $actor, int $studentId, int $mentorId, ?MentorProfile $profile): void
     {
+        $counterpartId = $actor->id === $studentId ? $mentorId : $studentId;
+        abort_unless(User::whereKey($counterpartId)->where('status', 'active')->exists(), 403, 'This account is no longer available.');
+
         $known = Conversation::where('student_id', $studentId)->where('mentor_id', $mentorId)->exists()
             || MentorSession::where('student_id', $studentId)->where('mentor_id', $mentorId)->exists();
         if ($known) {
@@ -208,21 +218,34 @@ class MessageController extends Controller
         }
     }
 
+    /** Nobody can write into a thread whose other participant has been deactivated or suspended. */
+    private function assertCounterpartAvailable(User $actor, Conversation $conversation): void
+    {
+        $counterpartId = $conversation->student_id === $actor->id ? $conversation->mentor_id : $conversation->student_id;
+        abort_unless(User::whereKey($counterpartId)->where('status', 'active')->exists(), 403, 'This account is no longer available.');
+    }
+
     private function append(Conversation $conversation, int $senderId, string $body): ConversationMessage
     {
         $message = $conversation->messages()->create(['sender_id' => $senderId, 'body' => $body]);
         $conversation->update(['last_message_at' => now()]);
+        app(\App\Services\ChatPackageService::class)->recordMessage($message); // no-op until the counting rule is confirmed and a package is active
         $this->notifications->messageReceived($message);
 
         return $message;
     }
 
-    private function broadcastMessage(ConversationMessage $message): void
+    /** @return bool true when the event was handed to the broadcaster without throwing */
+    private function broadcastMessage(ConversationMessage $message): bool
     {
         try {
             broadcast(new ConversationMessageSent($message));
+
+            return true;
         } catch (\Throwable $e) {
             report($e);
+
+            return false;
         }
     }
 

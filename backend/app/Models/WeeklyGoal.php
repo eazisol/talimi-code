@@ -25,10 +25,20 @@ class WeeklyGoal extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** Monday of the week containing the given moment. */
+    /** The day boundaries the student sees (Asia/Jerusalem by default), not UTC. */
+    public static function localNow(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->setTimezone((string) config('app.calendar_timezone', 'Asia/Jerusalem'));
+    }
+
+    /** First day of the week containing the given moment; one setting (services.lectures.week_starts_on, Sunday by default) drives quotas, goals and the dashboard strip. */
     public static function weekStart(?CarbonImmutable $at = null): CarbonImmutable
     {
-        return ($at ?? CarbonImmutable::now())->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
+        $names = ['sunday' => 0, 'monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4, 'friday' => 5, 'saturday' => 6];
+        $first = $names[strtolower((string) config('services.lectures.week_starts_on', 'sunday'))] ?? 0;
+        $day = ($at ?? self::localNow())->startOfDay();
+
+        return $day->subDays(($day->dayOfWeek - $first + 7) % 7);
     }
 
     /**

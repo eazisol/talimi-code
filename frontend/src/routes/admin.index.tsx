@@ -15,8 +15,11 @@ import {
 import { AdminActionsMenu } from "@/components/admin/AdminActionsMenu";
 import { ApprovalBadge } from "@/components/admin/PeopleAdmin";
 import { useQuery } from "@tanstack/react-query";
+import { ErrorState } from "@/components/app/StateViews";
+import { errorMessage } from "@/lib/api";
 import { fetchAdminStats, fetchPeople } from "@/lib/admin-api";
-import { fill, useAppT } from "@/lib/i18n-app";
+import { timeAgo } from "@/lib/forum-api";
+import { fill, monthLabel, planLabel, useAppT } from "@/lib/i18n-app";
 import {
   Users,
   GraduationCap,
@@ -65,7 +68,7 @@ function formatBytes(bytes: number) {
 
 function AdminDashboard() {
   const navigate = useNavigate();
-  const { t } = useAppT();
+  const { t, lang } = useAppT();
   const statsQuery = useQuery({ queryKey: ["admin", "stats"], queryFn: fetchAdminStats });
   const mentorsQuery = useQuery({
     queryKey: ["admin", "people", "mentor"],
@@ -109,27 +112,81 @@ function AdminDashboard() {
   const growthMax = Math.max(1, ...rawGrowth.map((g) => g.value));
   const growth = rawGrowth.map((g) => ({
     month: g.month,
-    value: Math.round((g.value / growthMax) * 100),
+    count: g.value,
+    // a month with users always shows a visible bar; an empty month shows a thin baseline
+    value: g.value > 0 ? Math.max(6, Math.round((g.value / growthMax) * 100)) : 2,
   }));
+  const growthEmpty = rawGrowth.every((g) => g.value === 0);
   const reports = stats?.reports ?? [];
   const goToMentors = () => navigate({ to: "/admin/mentors" });
   const system = stats?.system;
-  const services: { name: string; ok: boolean | null; okLabel?: string; badLabel?: string }[] = [
+  const registry = system?.integrations ?? null;
+  const services: {
+    name: string;
+    ok: boolean | null;
+    okLabel?: string;
+    badLabel?: string;
+    to?: string;
+    key?: string;
+  }[] = [
     { name: t.adminB5.healthApi, ok: !statsQuery.isError },
+    { name: t.integrationsAdmin.health.database, ok: system ? (system.database_ok ?? null) : null },
     { name: t.adminB5.healthQueue, ok: system?.queue_healthy ?? null },
+    // The Scheduler writes a heartbeat; until it has ever run the status is honestly unknown.
     {
-      name: t.adminB5.healthGemini,
-      ok: system ? system.gemini_configured : null,
-      okLabel: t.adminB5.configured,
-      badLabel: t.adminB5.notConfigured,
+      name: t.integrationsAdmin.health.scheduler,
+      ok: system?.scheduler === "running" ? true : system?.scheduler === "stalled" ? false : null,
     },
-    {
-      name: t.adminB5.healthOpenai,
-      ok: system ? system.openai_configured : null,
-      okLabel: t.adminB5.configured,
-      badLabel: t.adminB5.notConfigured,
-    },
+    // Registered integrations: health comes from the integration registry and each row opens its tab.
+    ...(registry
+      ? registry.items
+          .filter((i) => i.criticality === "critical" || i.status !== "not_configured")
+          .filter((i) => i.status !== "disabled" || i.criticality === "critical")
+          .map((i) => ({
+            key: i.key,
+            name: t.integrationsAdmin.providers[i.key]?.name ?? i.name,
+            // Optional integrations that are simply unconfigured or disabled are neutral, never "degraded".
+            ok:
+              i.status === "connected"
+                ? true
+                : ["not_tested", "not_configured", "disabled", "unsupported", "stale"].includes(
+                      i.status,
+                    ) && i.criticality !== "critical"
+                  ? null
+                  : false,
+            okLabel: t.integrationsAdmin.status[i.status] ?? i.status,
+            badLabel: t.integrationsAdmin.status[i.status] ?? i.status,
+            to: `/admin/integrations?tab=${i.key}`,
+          }))
+      : [
+          {
+            name: t.adminB5.healthGemini,
+            ok: system ? system.gemini_configured : null,
+            okLabel: t.adminB5.configured,
+            badLabel: t.adminB5.notConfigured,
+          },
+          {
+            name: t.adminB5.healthOpenai,
+            ok: system ? system.openai_configured : null,
+            okLabel: t.adminB5.configured,
+            badLabel: t.adminB5.notConfigured,
+          },
+        ]),
   ];
+
+  if (statsQuery.isError && !stats) {
+    return (
+      <AppShell title={t.admin.pageTitle} role="admin" activeLabel="Overview">
+        <ErrorState
+          message={errorMessage(statsQuery.error, t.states.errorMessage)}
+          onRetry={() => {
+            void statsQuery.refetch();
+            void mentorsQuery.refetch();
+          }}
+        />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -171,14 +228,21 @@ function AdminDashboard() {
               <h3 className="text-lg font-bold">{t.admin.userGrowth}</h3>
               <Badge variant="secondary">{t.admin.lastSixMonths}</Badge>
             </div>
+            {growthEmpty && (
+              <p className="mb-2 text-sm text-muted-foreground">{t.admin.noGrowth}</p>
+            )}
             <div className="flex h-52 items-end gap-3">
               {growth.map((g) => (
-                <div key={g.month} className="flex flex-1 flex-col items-center gap-2">
+                <div
+                  key={g.month}
+                  className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+                >
+                  <span className="text-xs font-semibold">{g.count}</span>
                   <div
-                    className="w-full rounded-t-lg bg-gradient-brand transition-all"
-                    style={{ height: `${g.value}%` }}
+                    className={`w-full rounded-t-lg transition-all ${g.count > 0 ? "bg-gradient-brand" : "bg-border"}`}
+                    style={{ height: `${g.value * 0.8}%` }}
                   />
-                  <span className="text-xs text-muted-foreground">{g.month}</span>
+                  <span className="text-xs text-muted-foreground">{monthLabel(g.month, lang)}</span>
                 </div>
               ))}
             </div>
@@ -208,7 +272,11 @@ function AdminDashboard() {
                 {mentors.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                      {mentorsQuery.isLoading ? t.admin.loadingMentors : t.admin.noMentors}
+                      {mentorsQuery.isLoading
+                        ? t.admin.loadingMentors
+                        : mentorsQuery.isError
+                          ? errorMessage(mentorsQuery.error, t.states.errorMessage)
+                          : t.admin.noMentors}
                     </TableCell>
                   </TableRow>
                 )}
@@ -242,7 +310,7 @@ function AdminDashboard() {
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">
                         <Badge className={subColor[m.subscription ?? "Free"]}>
-                          {m.subscription}
+                          {planLabel(t, m.subscription ?? "Free")}
                         </Badge>
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
@@ -289,22 +357,36 @@ function AdminDashboard() {
                     <Flag className="h-3.5 w-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{r.type}</p>
+                    <p className="truncate text-sm font-semibold">
+                      {r.target_type === "thread"
+                        ? t.adminCommunity.thread
+                        : r.target_type === "reply"
+                          ? t.adminCommunity.reply
+                          : r.type}
+                    </p>
                     <p className="truncate text-xs text-muted-foreground">{r.detail}</p>
-                    <p className="text-xs text-muted-foreground">{r.when}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {r.created_at ? timeAgo(r.created_at, t.communityB4.time, lang) : r.when}
+                    </p>
                   </div>
                   <Badge
                     variant={r.status === "open" ? "destructive" : "secondary"}
                     className="shrink-0"
                   >
-                    {r.status}
+                    {r.status === "open"
+                      ? t.adminCommunity.open
+                      : r.status === "reviewed"
+                        ? t.adminCommunity.reviewed
+                        : r.status === "dismissed"
+                          ? t.adminCommunity.dismissed
+                          : r.status}
                   </Badge>
                 </div>
               ))}
             </div>
             <Button asChild variant="outline" size="sm" className="mt-4 w-full">
               <Link to="/admin/community">
-                {t.admin.openModeration} <ArrowRight className="h-4 w-4" />
+                {t.admin.openModeration} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
               </Link>
             </Button>
           </Card>
@@ -315,8 +397,21 @@ function AdminDashboard() {
             </h3>
             <div className="mt-4 space-y-3">
               {services.map((s) => (
-                <div key={s.name} className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{s.name}</span>
+                <div
+                  key={s.name}
+                  className="flex items-center justify-between"
+                  data-testid={s.key ? `system-health-${s.key}` : undefined}
+                >
+                  {s.to ? (
+                    <a
+                      href={s.to}
+                      className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      {s.name}
+                    </a>
+                  ) : (
+                    <span className="text-sm font-medium">{s.name}</span>
+                  )}
                   <span
                     className={`flex items-center gap-1 text-xs font-medium ${s.ok === null ? "text-muted-foreground" : s.ok ? "text-success" : "text-destructive"}`}
                   >
@@ -334,6 +429,16 @@ function AdminDashboard() {
                 </div>
               ))}
             </div>
+            {registry ? (
+              <p className="mt-3 text-xs text-muted-foreground" data-testid="system-health-summary">
+                {registry.critical_failures.length > 0
+                  ? `${t.integrationsAdmin.labels.criticalFailures}: ${registry.critical_failures.length}`
+                  : t.integrationsAdmin.labels.allHealthy}
+                {registry.pending_changes > 0
+                  ? ` · ${t.integrationsAdmin.labels.pendingChanges}: ${registry.pending_changes}`
+                  : ""}
+              </p>
+            ) : null}
           </Card>
 
           <Card className="border-border/70 p-5 shadow-soft">

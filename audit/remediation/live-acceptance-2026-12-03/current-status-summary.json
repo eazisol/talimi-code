@@ -1,0 +1,64 @@
+{
+  "summary": {
+    "original-70": {
+      "LIVE PASS": 42,
+      "PARTIAL": 18,
+      "EXTERNAL DEPENDENCY": 6,
+      "NOT RE-VERIFIED ON CURRENT RELEASE": 1,
+      "OUT OF SCOPE": 2,
+      "LIVE N/A - verified by suites": 1
+    },
+    "four-modules": {
+      "LIVE PASS": 21,
+      "PARTIAL": 11,
+      "NOT RE-VERIFIED ON CURRENT RELEASE": 3,
+      "CLIENT CONFIRMATION REQUIRED": 1,
+      "OUT OF SCOPE": 1,
+      "BLOCKED": 1,
+      "EXTERNAL DEPENDENCY": 4
+    },
+    "dec3-decisions": {
+      "LIVE PASS": 9,
+      "CLIENT CONFIRMATION REQUIRED": 1,
+      "PARTIAL": 2
+    },
+    "client-qa-126": {
+      "EXTERNAL DEPENDENCY": 3,
+      "PARTIAL": 5,
+      "NOT INDIVIDUALLY RE-VERIFIED": 43,
+      "CLIENT CONFIRMATION REQUIRED": 27,
+      "LIVE PASS": 12,
+      "OUT OF APPROVED SCOPE (recorded for client clarification)": 33,
+      "NOT RE-VERIFIED ON CURRENT RELEASE": 3
+    },
+    "meeting-114": {
+      "NOT RE-VERIFIED ON CURRENT RELEASE": 6,
+      "PARTIAL": 55,
+      "LIVE PASS": 18,
+      "EXTERNAL DEPENDENCY": 11,
+      "DEFERRED / HOLD (not counted)": 24
+    },
+    "integrations-12": {
+      "PARTIAL": 5,
+      "EXTERNAL DEPENDENCY": 1,
+      "NOT CONFIGURED": 2,
+      "NOT ACTIVATED": 2,
+      "LIVE PASS": 1,
+      "LIVE PASS (safe-disabled)": 1
+    }
+  },
+  "unique_universe": {
+    "total": 120,
+    "live_pass": 72,
+    "partial": 31,
+    "dev_complete": 109,
+    "pct_live_pass": 60.0,
+    "pct_live_pass_or_partial": 85.8,
+    "pct_dev_complete": 90.8
+  },
+  "results_today": {
+    "PASS": 134,
+    "PARTIAL": 11,
+    "BLOCKED": 24
+  }
+}
